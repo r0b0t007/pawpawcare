@@ -21,6 +21,13 @@ on:
         required: false
         default: ""
 
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
 env:
   HOST: pawpawcare.app
   KEY: f8b7482642c74525b9431d5804b27521
@@ -29,45 +36,59 @@ jobs:
   submit:
     name: Submit changed URLs
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Work out which URLs changed
         id: urls
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_URLS: ${{ github.event.inputs.urls }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           sitemap_urls() { grep -o '<loc>[^<]*</loc>' website/sitemap.xml | sed 's#</\?loc>##g'; }
 
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            if [ -n "${{ github.event.inputs.urls }}" ]; then
-              urls="${{ github.event.inputs.urls }}"
+          urls=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT_URLS" ]; then
+              urls="$INPUT_URLS"
             else
               urls="$(sitemap_urls | tr '\n' ' ')"
             fi
           else
-            changed="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- website/ || true)"
-            echo "Changed files:"; echo "$changed"
-            urls=""
             full=0
-            while IFS= read -r f; do
-              [ -z "$f" ] && continue
-              case "$f" in
-                website/index.html)         urls="$urls https://$HOST/" ;;
-                website/*/index.html)       dir="${f#website/}"; urls="$urls https://$HOST/${dir%index.html}" ;;
-                website/*.html)             rel="${f#website/}"; urls="$urls https://$HOST/$rel" ;;
-                website/sitemap.xml|website/robots.txt|website/_headers) ;;  # not pages
-                website/fonts/*|website/images/*|website/*.png|website/*.txt) ;;  # assets don't change indexed content
-                website/functions/*|website/email/*|website/_routes.json) ;;  # server code and email assets, not pages
-                *)                          full=1 ;;  # shared CSS/JS etc. → resubmit everything
-              esac
-            done <<< "$changed"
+            if [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              full=1
+            else
+              changed="$(git diff --name-only "$BEFORE_SHA" "$HEAD_SHA" -- website/ || true)"
+              echo "Changed files:"; echo "$changed"
+              while IFS= read -r f; do
+                [ -z "$f" ] && continue
+                case "$f" in
+                  website/thanks.html|website/*/thanks.html) ;;  # noindex thank-you pages
+                  website/index.html)         urls="$urls https://$HOST/" ;;
+                  website/*/index.html)       dir="${f#website/}"; urls="$urls https://$HOST/${dir%index.html}" ;;
+                  website/*.html)             rel="${f#website/}"; urls="$urls https://$HOST/$rel" ;;
+                  website/sitemap.xml|website/robots.txt|website/_headers) ;;  # not pages
+                  website/fonts/*|website/images/*|website/*.png|website/*.webp|website/*.txt) ;;  # assets don't change indexed content
+                  website/functions/*|website/email/*|website/_routes.json) ;;  # server code and email assets, not pages
+                  *)                          full=1 ;;  # shared CSS/JS etc. → resubmit everything
+                esac
+              done <<< "$changed"
+            fi
             if [ "$full" = "1" ]; then urls="$(sitemap_urls | tr '\n' ' ')"; fi
           fi
 
-          urls="$(echo $urls | tr ' ' '\n' | sort -u | tr '\n' ' ')"
+          urls="$(RAW_URLS="$urls" node -e '
+            const list = [...new Set((process.env.RAW_URLS || "").trim().split(/\s+/).filter(Boolean))].sort();
+            process.stdout.write(list.join(" "));
+          ')"
           echo "urls=$urls" >> "$GITHUB_OUTPUT"
           echo "Will submit: ${urls:-<nothing>}"
 
@@ -89,10 +110,21 @@ jobs:
       - name: POST to api.indexnow.org
         if: steps.urls.outputs.urls != ''
         shell: bash
+        env:
+          URLS: ${{ steps.urls.outputs.urls }}
         run: |
           set -euo pipefail
-          list="$(for u in ${{ steps.urls.outputs.urls }}; do printf '"%s",' "$u"; done)"
-          body="{\"host\":\"$HOST\",\"key\":\"$KEY\",\"keyLocation\":\"https://$HOST/$KEY.txt\",\"urlList\":[${list%,}]}"
+          body="$(node -e '
+            const host = process.env.HOST;
+            const key = process.env.KEY;
+            const urlList = (process.env.URLS || "").trim().split(/\s+/).filter(Boolean);
+            process.stdout.write(JSON.stringify({
+              host,
+              key,
+              keyLocation: `https://${host}/${key}.txt`,
+              urlList,
+            }));
+          ')"
           echo "$body"
           code="$(curl -sS -o /tmp/resp.txt -w '%{http_code}' \
             -H 'Content-Type: application/json; charset=utf-8' \
