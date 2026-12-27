@@ -31,16 +31,23 @@ on:
         type: choice
         options: ["true", "false"]
 
-# The repo's default token is read-only; the version commit and the GitHub
-# Release both need write.
+# Least-privilege default: only sync-version (version bump push) and release
+# (GitHub Release creation) elevate to contents: write.
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
 
 jobs:
   # ── 1. Sync version in frontend/app.json to the git tag ─────────────────────
   sync-version:
     name: Sync app version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
       sha: ${{ steps.commit.outputs.sha }}
@@ -110,6 +117,7 @@ jobs:
     name: EAS Production Build
     needs: sync-version
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: ./frontend
@@ -132,6 +140,7 @@ jobs:
         run: npm ci
 
       - name: Setup EAS
+        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
         uses: expo/expo-github-action@v9
         with:
           eas-version: latest
@@ -150,6 +159,7 @@ jobs:
     name: Submit to stores
     needs: [sync-version, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: ${{ github.event_name == 'push' || github.event.inputs.submit == 'true' }}
     defaults:
       run:
@@ -172,14 +182,18 @@ jobs:
         run: npm ci
 
       - name: Setup EAS
+        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
         uses: expo/expo-github-action@v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Write Google service account key
+        env:
+          GOOGLE_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SERVICE_ACCOUNT }}
         run: |
-          echo "${{ secrets.GOOGLE_SERVICE_ACCOUNT }}" | base64 -d > google-service-account.json
+          printf '%s' "$GOOGLE_SERVICE_ACCOUNT" | base64 -d > google-service-account.json
+          chmod 600 google-service-account.json
 
       - name: Submit to Google Play (internal track)
         run: |
@@ -188,10 +202,6 @@ jobs:
             --platform android \
             --latest \
             --non-interactive
-        env:
-          EXPO_APPLE_ID: ${{ secrets.APPLE_ID }}
-          EXPO_ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
-          EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
       - name: Submit to App Store Connect (TestFlight)
         run: |
@@ -211,12 +221,16 @@ jobs:
         run: rm -f google-service-account.json
 
   # ── 4. Create GitHub Release ─────────────────────────────────────────────────
-  # Tag builds only: a manual run has no tag to release.
+  # Tag builds only: a manual run has no tag to release. Waits for `submit` so
+  # the release notes only publish after store submissions succeed.
   release:
     name: Create GitHub Release
-    needs: build
+    needs: [build, submit]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -243,6 +257,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Create Release
+        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
