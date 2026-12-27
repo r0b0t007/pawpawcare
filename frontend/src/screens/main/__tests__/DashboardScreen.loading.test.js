@@ -9,8 +9,9 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
 jest.mock('../../../services/observe', () => ({ useObserve: () => ({ markInteractive: jest.fn() }) }));
+const mockRefetchGamification = jest.fn(() => Promise.resolve());
 jest.mock('../../../hooks/useGamification', () => ({
-  useGamificationSummary: () => ({ data: undefined, refetch: jest.fn(), isStale: false }),
+  useGamificationSummary: () => ({ data: undefined, refetch: mockRefetchGamification, isStale: false }),
   useGamificationRecap: () => ({ data: undefined, refetch: jest.fn(), isStale: false }),
   milestoneLabel: () => null,
 }));
@@ -25,16 +26,21 @@ jest.mock('../../../services/storeReview', () => ({ noteGoodMoment: jest.fn() })
 jest.mock('../../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', name: 'Sam' } }) }));
 
 let mockStore = {};
-const mockWithoutPets = ({ pets, reminders, ...rest }) => rest;
+const mockWithoutPets = ({ pets, reminders, petsLoadError, ...rest }) => rest;
 const mockNoReminders = [];
+const mockReloadData = jest.fn(() => Promise.resolve());
 jest.mock('../../../hooks/useReminders', () => ({ useReminders: () => mockStore.reminders ?? mockNoReminders, useRefreshRemindersOnFocus: jest.fn() }));
-jest.mock('../../../hooks/usePetRecords', () => ({ usePetRecords: () => mockStore.pets ?? [] }));
+jest.mock('../../../hooks/usePetRecords', () => ({
+  usePetRecords: () => mockStore.pets ?? [],
+  usePetRecordsLoadError: () => mockStore.petsLoadError ?? false,
+}));
 jest.mock('../../../context/DataContext', () => ({
   useData: () => ({
     medDoseDays: {},
     medDoseCounts: {},
     markVaccinationComplete: jest.fn(),
     logMedicationDose: jest.fn(),
+    reloadData: mockReloadData,
     ...mockWithoutPets(mockStore),
   }),
 }));
@@ -43,16 +49,18 @@ const mockUsePetsQuery = jest.fn(() => ({ data: mockEarlyPets }));
 jest.mock('../../../hooks/usePets', () => ({
   usePetsQuery: (opts) => mockUsePetsQuery(opts),
 }));
+const mockRefetchUnread = jest.fn(() => Promise.resolve());
 jest.mock('../../../hooks/useNotifications', () => ({
-  useUnreadCount: () => ({ data: 0, isStale: false, refetch: jest.fn() }),
+  useUnreadCount: () => ({ data: 0, isStale: false, refetch: mockRefetchUnread }),
 }));
 let mockPostCount = 0;
+const mockRefetchFeed = jest.fn(() => Promise.resolve());
 jest.mock('../../../hooks/useFeed', () => ({
-  useFeedCount: () => ({ data: mockPostCount, isStale: false, refetch: jest.fn() }),
+  useFeedCount: () => ({ data: mockPostCount, isStale: false, refetch: mockRefetchFeed }),
 }));
 
 import React from 'react';
-import { Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import DashboardScreen from '../DashboardScreen';
 import PetCard from '../../../components/PetCard';
@@ -189,5 +197,41 @@ describe('the community teaser', () => {
     mockPostCount = 3;
     const shown = await render({ store, early: [BISCUIT] });
     expect(shown).toContain('3 recent posts');
+  });
+});
+
+describe('initial pet-load failure vs empty state and pull-to-refresh', () => {
+  it('shows a retry error card instead of the 0-pets welcome state when initial pet load fails', async () => {
+    const shown = await render({ store: { dataLoaded: true, pets: [], petsLoadError: true }, early: undefined });
+
+    expect(shown).toContain("Couldn't load your pets");
+    expect(shown).toContain('Retry');
+    expect(shown).not.toContain('Add your first pet');
+    expect(shown).not.toContain("Let's meet your pets");
+
+    const retryBtn = tree.root.find((n) => n.props.label === 'Retry' && typeof n.props.onPress === 'function');
+    await act(async () => { await retryBtn.props.onPress(); });
+    expect(mockReloadData).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the welcome empty state only when the load succeeded with 0 pets', async () => {
+    const shown = await render({ store: { dataLoaded: true, pets: [], petsLoadError: false }, early: [] });
+
+    expect(shown).toContain('Welcome to PawPawCare, Sam');
+    expect(shown).toContain('Add your first pet');
+    expect(shown).not.toContain("Couldn't load your pets");
+  });
+
+  it('supports pull-to-refresh on the dashboard ScrollView', async () => {
+    await render({ store: { dataLoaded: true, pets: [BISCUIT] }, early: [BISCUIT] });
+
+    const scroll = tree.root.findAllByType(ScrollView).find((s) => s.props.refreshControl);
+    expect(scroll).toBeDefined();
+    await act(async () => { await scroll.props.refreshControl.props.onRefresh(); });
+
+    expect(mockReloadData).toHaveBeenCalledTimes(1);
+    expect(mockRefetchFeed).toHaveBeenCalledTimes(1);
+    expect(mockRefetchUnread).toHaveBeenCalledTimes(1);
+    expect(mockRefetchGamification).toHaveBeenCalledTimes(1);
   });
 });

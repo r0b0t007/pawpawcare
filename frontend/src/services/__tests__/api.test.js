@@ -7,7 +7,7 @@ jest.mock('../tokenStorage', () => ({
 }));
 jest.mock('expo-file-system', () => ({ File: function File() {} }));
 
-import { get, uploadImage, uploadDocument } from '../api';
+import { get, post, netFetch, uploadImage, uploadDocument, isUpgradeRequired } from '../api';
 import i18n from '../../i18n';
 import { clearTokens } from '../tokenStorage';
 
@@ -138,5 +138,117 @@ describe('Accept-Language', () => {
     await uploadImage('file:///tmp/photo.jpg');
     await uploadDocument('p1', { uri: 'file:///tmp/scan.pdf', name: 'scan.pdf' });
     expect(global.fetch.mock.calls.map(lang)).toEqual(['fr', 'fr']);
+  });
+});
+
+describe('upload error metadata (402 paywall gates)', () => {
+  test('uploadDocument attaches status, code, and feature so isUpgradeRequired works', async () => {
+    global.__DEV__ = false;
+    global.fetch = jest.fn(() => Promise.resolve(json(402, {
+      detail: 'Upgrade to upload more documents',
+      code: 'upgrade_required',
+      feature: 'documents',
+    })));
+
+    const err = await uploadDocument('p1', { uri: 'file:///tmp/scan.pdf', name: 'scan.pdf' }).catch((e) => e);
+
+    expect(err.message).toBe('Upgrade to upload more documents');
+    expect(err.status).toBe(402);
+    expect(err.code).toBe('upgrade_required');
+    expect(err.feature).toBe('documents');
+    expect(isUpgradeRequired(err)).toBe(true);
+  });
+
+  test('uploadImage attaches status, code, and feature on non-OK responses', async () => {
+    global.__DEV__ = false;
+    global.fetch = jest.fn(() => Promise.resolve(json(402, {
+      detail: 'Upgrade required',
+      code: 'upgrade_required',
+      feature: 'photos',
+    })));
+
+    const err = await uploadImage('file:///tmp/photo.jpg').catch((e) => e);
+
+    expect(err.status).toBe(402);
+    expect(err.code).toBe('upgrade_required');
+    expect(err.feature).toBe('photos');
+    expect(isUpgradeRequired(err)).toBe(true);
+  });
+});
+
+describe('dev-only tunnel bypass header', () => {
+  test('omits bypass-tunnel-reminder in release builds across request, refresh, and uploads', async () => {
+    global.__DEV__ = false;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(json(401))
+      .mockResolvedValueOnce(json(200, { access_token: 'a2', refresh_token: 'r2' }))
+      .mockResolvedValueOnce(json(200, []))
+      .mockResolvedValueOnce(json(200, { url: '/storage/x.jpg' }))
+      .mockResolvedValueOnce(json(200, { id: 'd1' }));
+
+    await get('/pets');
+    await uploadImage('file:///tmp/photo.jpg');
+    await uploadDocument('p1', { uri: 'file:///tmp/scan.pdf', name: 'scan.pdf' });
+
+    for (const [, init] of global.fetch.mock.calls) {
+      expect(init.headers['bypass-tunnel-reminder']).toBeUndefined();
+    }
+  });
+
+  test('includes bypass-tunnel-reminder in dev builds', async () => {
+    global.__DEV__ = true;
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    global.fetch = jest.fn().mockResolvedValue(json(200, []));
+
+    await get('/pets');
+
+    expect(global.fetch.mock.calls[0][1].headers['bypass-tunnel-reminder']).toBe('true');
+  });
+});
+
+describe('netFetch timeouts and AbortError handling', () => {
+  test('aborts stalled requests after timeoutMs and reports a networkError', async () => {
+    global.__DEV__ = false;
+    global.fetch = jest.fn((_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        const abortErr = new Error('Aborted');
+        abortErr.name = 'AbortError';
+        reject(abortErr);
+      });
+    }));
+
+    const err = await netFetch('https://api.test/slow', {}, { timeoutMs: 25 }).catch((e) => e);
+
+    expect(err.isNetworkError).toBe(true);
+    expect(err.message).toBe('Network error: Request timed out');
+  });
+
+  test('translates AbortError into a networkError', async () => {
+    global.__DEV__ = false;
+    const abortErr = new Error('The operation was aborted');
+    abortErr.name = 'AbortError';
+    global.fetch = jest.fn(() => Promise.reject(abortErr));
+
+    const err = await netFetch('https://api.test/abort', {}).catch((e) => e);
+
+    expect(err.isNetworkError).toBe(true);
+    expect(err.message).toContain('Network error:');
+  });
+
+  test('honors per-call timeoutMs overrides (e.g. long-running extraction POST)', async () => {
+    global.__DEV__ = false;
+    const spy = jest.spyOn(global, 'setTimeout');
+    global.fetch = jest.fn().mockResolvedValue(json(200, { ok: true }));
+
+    await post('/pets/1/documents/2/extract', undefined, { timeoutMs: 120000 });
+    await post('/pets', { name: 'Rex' });
+    await get('/pets');
+
+    const timeouts = spy.mock.calls.map((c) => c[1]);
+    expect(timeouts).toContain(120000);
+    expect(timeouts).toContain(30000);
+    expect(timeouts).toContain(15000);
+    spy.mockRestore();
   });
 });

@@ -487,7 +487,7 @@ export default function PetProfileScreen({ navigation, route }) {
   const latestWeight = normWeights[normWeights.length - 1];
 
   const expenses = pet.expenses || [];
-  const monthPrefix = new Date().toISOString().slice(0, 7); // YYYY-MM
+  const monthPrefix = dayKey(today).slice(0, 7); // local YYYY-MM
   const thisMonthSpend = expenses
     .filter((e) => (e.incurredOn || '').startsWith(monthPrefix))
     .reduce((sum, e) => sum + Number(e.amount || 0), 0);

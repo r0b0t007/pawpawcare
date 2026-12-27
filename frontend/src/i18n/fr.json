@@ -560,6 +560,11 @@
       "action": "Ajoutez votre premier animal",
       "benefitsTitle": "Ce que vous obtiendrez"
     },
+    "loadFailed": {
+      "title": "Impossible de charger vos animaux",
+      "body": "Vérifiez votre connexion, puis réessayez. Vos dossiers restent en sécurité.",
+      "action": "Réessayer"
+    },
     "celebration": {
       "birthday": "Joyeux anniversaire, {{name}} !",
       "gotchaDay_one": "Jour d'adoption — {{count}} an avec {{name}}",
@@ -1773,6 +1778,7 @@
     "errors": {
       "network": "Erreur réseau : {{cause}}",
       "networkUnknown": "inconnue",
+      "timeout": "La requête a expiré",
       "refreshFailed": "Impossible de renouveler votre session ({{status}})",
       "requestFailed": "La requête a échoué ({{status}})",
       "validation": "Erreur de validation",

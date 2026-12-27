@@ -62,7 +62,10 @@ export const vaultKeys = {
   pet: (userId, petId) => ['vault', userId ?? null, petId],
 };
 
+// Weekly care streaks + milestone badges + trailing-7-day recap, scoped per
+// signed-in account so switching users can never show another account's cache.
 export const gamificationKeys = {
-  summary: ['gamification', 'summary'],
-  recap: ['gamification', 'recap'],
+  all: ['gamification'],
+  summary: (userId) => ['gamification', 'summary', userId ?? null],
+  recap: (userId) => ['gamification', 'recap', userId ?? null],
 };

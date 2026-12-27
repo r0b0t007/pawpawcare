@@ -17,6 +17,19 @@ export { getTokens, storeTokens, clearTokens, storePendingLogout, getPendingLogo
  */
 export const languageHeaders = () => ({ 'Accept-Language': currentLocale() });
 
+/** Localtunnel reminder bypass is only ever sent in dev builds. */
+export const devHeaders = () =>
+  typeof __DEV__ !== 'undefined' && __DEV__ ? { 'bypass-tunnel-reminder': 'true' } : {};
+
+export const DEFAULT_TIMEOUT_MS = 15000;
+export const WRITE_TIMEOUT_MS = 30000;
+// Multipart uploads can reach 10 MB (medical scans); allow 3 min for slow 3G/LTE.
+export const UPLOAD_TIMEOUT_MS = 180000;
+// Synchronous AI document extraction can take up to 90 s on the server;
+// keep the client ceiling comfortably above that so reads aren't aborted
+// mid-flight (leaving the document locked 'pending' for 5 min).
+export const EXTRACTION_TIMEOUT_MS = 120000;
+
 /**
  * A transport failure (offline, DNS, TLS) as an Error tagged isNetworkError,
  * so callers and the crash-report filter (scrub.js) can tell "no connection"
@@ -30,12 +43,44 @@ export function networkError(cause, url) {
   return err;
 }
 
-/** fetch() whose transport failures are tagged via networkError(). */
-export async function netFetch(url, init) {
+/** fetch() whose transport failures (and timeouts) are tagged via networkError(). */
+export async function netFetch(url, init = {}, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const controller = typeof AbortController !== 'undefined' && timeoutMs > 0 ? new AbortController() : null;
+  let timedOut = false;
+  let timer = null;
+  let onExternalAbort = null;
+
+  if (controller) {
+    if (init?.signal) {
+      if (init.signal.aborted) {
+        controller.abort(init.signal.reason);
+      } else {
+        onExternalAbort = () => controller.abort(init.signal.reason);
+        init.signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
   try {
-    return await fetch(url, init);
+    const fetchInit = controller ? { ...init, signal: controller.signal } : init;
+    return await fetch(url, fetchInit);
   } catch (e) {
+    if (timedOut || e?.name === 'AbortError') {
+      const reason = timedOut
+        ? i18n.t('common.errors.timeout')
+        : e?.message || i18n.t('common.errors.timeout');
+      throw networkError(new Error(reason), url);
+    }
     throw networkError(e, url);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    if (onExternalAbort && init?.signal) {
+      init.signal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 
@@ -59,9 +104,9 @@ export async function refreshAccessToken() {
 
     const res = await netFetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'bypass-tunnel-reminder': 'true', ...languageHeaders() },
+      headers: { 'Content-Type': 'application/json', ...devHeaders(), ...languageHeaders() },
       body: JSON.stringify({ refresh_token: refresh }),
-    });
+    }, { timeoutMs: WRITE_TIMEOUT_MS });
 
     if (SESSION_ENDED.has(res.status)) {
       await clearTokens();
@@ -87,12 +132,12 @@ export async function refreshAccessToken() {
 
 // ── Core request ──────────────────────────────────────────────────────────────
 
-export async function request(method, path, body, { skipAuth = false } = {}) {
+export async function request(method, path, body, { skipAuth = false, timeoutMs } = {}) {
   const { access } = await getTokens();
 
   const headers = {
     'Content-Type': 'application/json',
-    'bypass-tunnel-reminder': 'true',
+    ...devHeaders(),
     ...languageHeaders(),
   };
   if (!skipAuth && access) headers['Authorization'] = `Bearer ${access}`;
@@ -100,11 +145,12 @@ export async function request(method, path, body, { skipAuth = false } = {}) {
   const init = { method, headers };
   if (body !== undefined) init.body = JSON.stringify(body);
 
+  const effectiveTimeout = timeoutMs ?? (method === 'GET' ? DEFAULT_TIMEOUT_MS : WRITE_TIMEOUT_MS);
   const url = `${API_URL}${path}`;
   // Request logs are dev-only: release builds would write record ids and
   // signed URLs to the device log.
   if (__DEV__) console.log('[API]', method, url);
-  let res = await netFetch(url, init);
+  let res = await netFetch(url, init, { timeoutMs: effectiveTimeout });
   if (__DEV__) console.log('[API]', res.status, url);
 
   // Auto-refresh on 401. A rejected refresh throws SESSION_EXPIRED; offline or
@@ -114,7 +160,7 @@ export async function request(method, path, body, { skipAuth = false } = {}) {
     res = await netFetch(url, {
       ...init,
       headers: { ...headers, Authorization: `Bearer ${newToken}` },
-    });
+    }, { timeoutMs: effectiveTimeout });
   }
 
   if (res.status === 204) return null;
@@ -171,12 +217,12 @@ export async function uploadImage(localUri) {
       method: 'POST',
       headers: {
         Accept: 'application/json',
-        'bypass-tunnel-reminder': 'true',
+        ...devHeaders(),
         ...languageHeaders(),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: form,
-    });
+    }, { timeoutMs: UPLOAD_TIMEOUT_MS });
   };
 
   const { access } = await getTokens();
@@ -189,7 +235,11 @@ export async function uploadImage(localUri) {
 
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(data?.detail || i18n.t('common.errors.imageUploadFailed', { status: res.status }));
+    const err = new Error(data?.detail || i18n.t('common.errors.imageUploadFailed', { status: res.status }));
+    err.status = res.status;
+    if (data?.code) err.code = data.code;
+    if (data?.feature) err.feature = data.feature;
+    throw err;
   }
   const data = await res.json();
   return data.url; // relative /storage/... path, resolved client-side
@@ -213,12 +263,12 @@ export async function uploadDocument(petId, file, fields = {}) {
       method: 'POST',
       headers: {
         Accept: 'application/json',
-        'bypass-tunnel-reminder': 'true',
+        ...devHeaders(),
         ...languageHeaders(),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: form,
-    });
+    }, { timeoutMs: UPLOAD_TIMEOUT_MS });
   };
 
   const { access } = await getTokens();
@@ -231,7 +281,11 @@ export async function uploadDocument(petId, file, fields = {}) {
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(data?.detail || i18n.t('common.errors.documentUploadFailed', { status: res.status }));
+    const err = new Error(data?.detail || i18n.t('common.errors.documentUploadFailed', { status: res.status }));
+    err.status = res.status;
+    if (data?.code) err.code = data.code;
+    if (data?.feature) err.feature = data.feature;
+    throw err;
   }
   return data; // the created document record
 }

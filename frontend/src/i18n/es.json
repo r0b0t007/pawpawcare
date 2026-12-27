@@ -560,6 +560,11 @@
       "action": "Añada su primera mascota",
       "benefitsTitle": "Lo que obtendrá"
     },
+    "loadFailed": {
+      "title": "No se han podido cargar sus mascotas",
+      "body": "Compruebe su conexión y vuelva a intentarlo. Sus registros siguen a salvo.",
+      "action": "Reintentar"
+    },
     "celebration": {
       "birthday": "¡Feliz cumpleaños, {{name}}!",
       "gotchaDay_one": "Día de adopción: {{count}} año con {{name}}",
@@ -1773,6 +1778,7 @@
     "errors": {
       "network": "Error de red: {{cause}}",
       "networkUnknown": "desconocido",
+      "timeout": "La solicitud ha agotado el tiempo de espera",
       "refreshFailed": "No se ha podido renovar su sesión ({{status}})",
       "requestFailed": "La solicitud ha fallado ({{status}})",
       "validation": "Error de validación",

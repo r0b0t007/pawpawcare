@@ -18,6 +18,8 @@ jest.mock('../api', () => ({
   netFetch: jest.fn(),
   networkError: (cause) => Object.assign(new Error(`Network error: ${cause?.message}`), { isNetworkError: true }),
   languageHeaders: () => ({ 'Accept-Language': 'fr' }),
+  devHeaders: () => (typeof global.__DEV__ !== 'undefined' && global.__DEV__ ? { 'bypass-tunnel-reminder': 'true' } : {}),
+  EXTRACTION_TIMEOUT_MS: 120000,
 }));
 
 import { exportRecords } from '../exportRecords';
@@ -25,9 +27,14 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { getTokens, refreshAccessToken } from '../api';
 
+const originalDev = global.__DEV__;
 beforeEach(() => {
   jest.clearAllMocks();
+  global.__DEV__ = false;
   getTokens.mockResolvedValue({ access: 'access-1' });
+});
+afterEach(() => {
+  global.__DEV__ = originalDev;
 });
 
 // jest-expo defaults Platform.OS to 'ios', so these hit the native path.
@@ -46,6 +53,7 @@ describe('exportRecords (native)', () => {
     expect(opts.headers.Authorization).toBe('Bearer access-1');
     expect(opts.headers.Accept).toBe('application/pdf');
     expect(opts.headers['Accept-Language']).toBe('fr');
+    expect(opts.headers['bypass-tunnel-reminder']).toBeUndefined();
     expect(Sharing.shareAsync).toHaveBeenCalledWith(
       'file:///cache/out.pdf',
       expect.objectContaining({ mimeType: 'application/pdf' }),
@@ -119,5 +127,14 @@ describe('exportRecords (native)', () => {
 
     expect(err.isNetworkError).toBe(true);
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
+
+  it('includes bypass-tunnel-reminder only in dev builds', async () => {
+    global.__DEV__ = true;
+    FileSystem.downloadAsync.mockResolvedValue({ status: 200, uri: 'file:///cache/out.pdf' });
+
+    await exportRecords('pdf', []);
+
+    expect(FileSystem.downloadAsync.mock.calls[0][2].headers['bypass-tunnel-reminder']).toBe('true');
   });
 });
