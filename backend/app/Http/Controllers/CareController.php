@@ -131,7 +131,13 @@ class CareController extends Controller
                 'profile' => $pet->careProfile,
                 'expiresAt' => Carbon::createFromTimestamp((int) $request->query('expires')),
             ])
-            ->header('X-Robots-Tag', 'noindex, nofollow');
+            ->withHeaders([
+                'X-Robots-Tag' => 'noindex, nofollow',
+                'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer',
+                'X-Content-Type-Options' => 'nosniff',
+                'X-Frame-Options' => 'DENY',
+            ]);
     }
 
     private function accessiblePetOr404(Request $request, string $petId): Pet

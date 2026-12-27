@@ -35,6 +35,12 @@ class DocumentController extends Controller
      */
     public const MAX_APPLY_ITEMS = 50;
 
+    /**
+     * Minutes after which a 'pending' extraction is treated as stale (crashed or
+     * timed-out PHP worker) and can be reclaimed by a subsequent extract call.
+     */
+    public const EXTRACTION_STALE_MINUTES = 5;
+
     public function index(Request $request, string $petId): JsonResponse
     {
         $this->petOr404($request, $petId);
@@ -82,13 +88,13 @@ class DocumentController extends Controller
         Document::abortIfOverQuota($ownerId, $isPdf ? (int) $file->getSize() : 1);
 
         // Stored on the PRIVATE disk — never web-accessible without a signed URL.
-        [$path, $size] = $isPdf
+        [$path, $size, $mime] = $isPdf
             ? Uploads::storePrivatePdf($file, 'documents')
             : Uploads::storePrivateImage($file, 'documents');
 
         try {
             $userId = $request->user()->id;
-            $doc = DB::transaction(function () use ($ownerId, $userId, $petId, $data, $path, $size, $isPdf, $file) {
+            $doc = DB::transaction(function () use ($ownerId, $userId, $petId, $data, $path, $size, $mime) {
                 // The owner's row lock must be the transaction's first read:
                 // MySQL fixes a REPEATABLE READ snapshot at the first plain
                 // read, and one taken before the wait would miss the documents
@@ -107,7 +113,8 @@ class DocumentController extends Controller
                     'title' => $data['title'],
                     'category' => $data['category'] ?? 'other',
                     'file_path' => $path,
-                    'mime' => $isPdf ? 'application/pdf' : $file->getMimeType(),
+                    // Record the actual stored MIME (e.g. image/jpeg when webp falls back).
+                    'mime' => $mime,
                     // Record the actual stored size (images are re-encoded, so it differs).
                     'size_bytes' => $size,
                 ]);
@@ -165,7 +172,17 @@ class DocumentController extends Controller
                 abort(404, __('Document not found'));
             }
 
-            return $disk->response($doc->file_path, $name, ['Content-Type' => $type]);
+            $headers = [
+                'Content-Type' => $type,
+                'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer',
+                'X-Content-Type-Options' => 'nosniff',
+            ];
+            if ($type === 'application/pdf') {
+                $headers['Content-Security-Policy'] = 'sandbox';
+            }
+
+            return $disk->response($doc->file_path, $name, $headers);
         }
 
         $url = $disk->temporaryUrl($doc->file_path, now()->addMinutes(5), [
@@ -216,21 +233,60 @@ class DocumentController extends Controller
         if ($doc->extraction_status === 'done' && $doc->extraction) {
             return response()->json($doc->toApi());
         }
-        if ($doc->extraction_status === 'pending') {
-            abort(409, __('Extraction already in progress'));
-        }
-        // Capability gate before any tokens are spent — e.g. OpenAI-compatible
-        // providers read images but not PDFs (no rasterization step).
+        // Capability gate before any tokens or free reads are spent — e.g.
+        // OpenAI-compatible providers read images but not PDFs (no rasterization step).
         if (! $extractor->supports($doc)) {
             abort(422, __('The configured AI provider cannot read this document type.'));
         }
+
+        $now = now();
+        $staleBefore = $now->copy()->subMinutes(self::EXTRACTION_STALE_MINUTES);
+        if ($doc->extraction_status === 'pending' && $doc->updated_at && $doc->updated_at->gte($staleBefore)) {
+            abort(409, __('Extraction already in progress'));
+        }
+
         // Plan gate (inert unless PAYWALL_ENABLED + GATE_AI_EXTRACTION): 402
         // upgrade_required. The pet owner's plan covers co-owners; without a
         // plan this uses one of the owner's free monthly reads.
         $usedFreeRead = $entitlements->authorize($request->user(), 'ai_extraction', $pet);
 
-        // Columns are guarded (not fillable) — set explicitly, never from input.
-        $doc->forceFill(['extraction_status' => 'pending'])->save();
+        // Atomic conditional claim before spending AI tokens: prevents concurrent
+        // double-extraction races and automatically recovers 'pending' locks left
+        // behind by crashed or timed-out workers after 5 minutes.
+        $claimed = Document::where('id', $doc->id)
+            ->where('pet_id', $petId)
+            ->where(function ($q) use ($staleBefore) {
+                $q->whereNull('extraction_status')
+                    ->orWhereIn('extraction_status', ['none', 'failed'])
+                    ->orWhere(function ($stale) use ($staleBefore) {
+                        $stale->where('extraction_status', 'pending')
+                            ->where(function ($ts) use ($staleBefore) {
+                                $ts->whereNull('updated_at')
+                                    ->orWhere('updated_at', '<', $staleBefore);
+                            });
+                    })
+                    ->orWhere(function ($emptyDone) {
+                        $emptyDone->where('extraction_status', 'done')
+                            ->whereNull('extraction');
+                    });
+            })
+            ->update([
+                'extraction_status' => 'pending',
+                'updated_at' => $now,
+            ]);
+
+        if ($claimed === 0) {
+            if ($usedFreeRead) {
+                $entitlements->refund($request->user(), 'ai_extraction', $pet);
+            }
+            $fresh = Document::where('id', $doc->id)->where('pet_id', $petId)->first();
+            if ($fresh && $fresh->extraction_status === 'done' && $fresh->extraction) {
+                return response()->json($fresh->toApi());
+            }
+            abort(409, __('Extraction already in progress'));
+        }
+
+        $doc->refresh();
 
         $startedAt = hrtime(true);
         $track = fn (string $status) => $analytics->capture($request->user(), 'server_document_extracted', [
@@ -309,7 +365,7 @@ class DocumentController extends Controller
             'expense.notes' => 'sometimes|nullable|string|max:200',
             'clinic' => 'sometimes|nullable|array',
             'clinic.name' => 'required_with:clinic|string|min:1|max:150',
-            'clinic.phone' => 'sometimes|nullable|string|max:50',
+            'clinic.phone' => 'sometimes|nullable|string|max:40',
             'clinic.address' => 'sometimes|nullable|string|max:255',
             'set_title' => 'sometimes|boolean',
             'set_category' => 'sometimes|boolean',

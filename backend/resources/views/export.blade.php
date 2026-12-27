@@ -9,12 +9,13 @@
     h1 { font-size: 19px; margin: 0 0 2px; color: #8a5300; }
     .meta { color: #7a6f60; margin: 0 0 6px; }
     .promise { color: #7a6f60; font-style: italic; margin: 0 0 18px; }
-    .pet { margin-top: 22px; page-break-inside: avoid; }
-    .pet-header { background: #f7efe3; border: 1px solid #e8dcc8; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; }
+    .pet { margin-top: 22px; }
+    .pet-header { background: #f7efe3; border: 1px solid #e8dcc8; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; page-break-inside: avoid; }
     .pet-name { font-size: 15px; font-weight: bold; margin: 0; }
     .pet-sub { color: #7a6f60; margin: 2px 0 0; }
-    h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; color: #8a5300; margin: 14px 0 5px; }
+    h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; color: #8a5300; margin: 14px 0 5px; page-break-after: avoid; }
     table { width: 100%; border-collapse: collapse; }
+    tr { page-break-inside: avoid; }
     th { text-align: left; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.4px; color: #7a6f60; border-bottom: 1px solid #e8dcc8; padding: 4px 8px 4px 0; }
     td { border-bottom: 1px solid #f1ead9; padding: 5px 8px 5px 0; vertical-align: top; }
     .empty { color: #a89b88; font-style: italic; }

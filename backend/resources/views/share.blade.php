@@ -159,7 +159,7 @@
       @foreach ($documents as $doc)
         <div class="row">
           <div>
-            <a class="doc" href="{{ $doc['url'] }}" target="_blank" rel="noopener">{{ $doc['title'] }}</a>
+            <a class="doc" href="{{ $doc['url'] }}" target="_blank" rel="noopener noreferrer">{{ $doc['title'] }}</a>
             <div class="sub">{{ $L::label('categories', $doc['category'], ucfirst($doc['category'])) }}</div>
           </div>
           <div class="right sub">{{ $L::date($doc['created_at'], 'share.date_format') }}</div>

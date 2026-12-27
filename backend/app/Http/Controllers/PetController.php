@@ -40,7 +40,7 @@ class PetController extends Controller
             'gender' => 'sometimes|nullable|string|max:20',
             'microchipped' => 'sometimes|boolean',
             'color' => 'sometimes|nullable|string|max:30',
-            'avatar_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:#^(https?://|/(?!/))#i'],
+            'avatar_url' => ['sometimes', 'nullable', 'string', 'max:255', 'regex:#^(https?://|/(?!/))#i'],
             'heart_rate' => 'sometimes|nullable|integer',
             'activity_level' => 'sometimes|nullable|string|max:30',
         ]);
@@ -76,7 +76,7 @@ class PetController extends Controller
             'gender' => 'sometimes|nullable|string|max:20',
             'microchipped' => 'sometimes|nullable|boolean',
             'color' => 'sometimes|nullable|string|max:30',
-            'avatar_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:#^(https?://|/(?!/))#i'],
+            'avatar_url' => ['sometimes', 'nullable', 'string', 'max:255', 'regex:#^(https?://|/(?!/))#i'],
             'heart_rate' => 'sometimes|nullable|integer',
             'activity_level' => 'sometimes|nullable|string|max:30',
         ]);

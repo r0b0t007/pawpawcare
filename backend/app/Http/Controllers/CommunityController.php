@@ -18,15 +18,18 @@ class CommunityController extends Controller
     public function listPosts(Request $request): JsonResponse
     {
         $skip = max(0, (int) $request->query('skip', 0));
-        $limit = max(1, (int) $request->query('limit', 50));
+        $limit = min(100, max(1, (int) $request->query('limit', 50)));
         $userId = $request->user()->id;
 
-        $posts = Post::with(['author', 'pawedBy'])
-            ->withCount('comments')
+        $posts = Post::with('author')
+            ->withCount(['comments', 'pawedBy'])
+            ->withExists([
+                'pawedBy as pawed_by_me' => fn ($q) => $q->where('users.id', $userId),
+                'reports as reported_by_me' => fn ($q) => $q->where('user_id', $userId)->whereNull('dismissed_at'),
+            ])
             // Heavily-reported posts vanish for everyone but their author;
             // the client hides the requester's own reports via `reported_by_me`.
             ->visibleTo($userId)
-            ->withExists(['reports as reported_by_me' => fn ($q) => $q->where('user_id', $userId)->whereNull('dismissed_at')])
             ->orderByDesc('created_at')
             ->skip($skip)
             ->take($limit)
@@ -41,16 +44,22 @@ class CommunityController extends Controller
             'content' => 'required|string|min:1|max:5000',
             // App uploads are stored as `/storage/...` paths; also allow full
             // http(s) URLs — but never `javascript:`/`data:` and the like.
-            'image_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:#^(https?://|/(?!/))#i'],
+            'image_url' => ['sometimes', 'nullable', 'string', 'max:255', 'regex:#^(https?://|/(?!/))#i'],
             'group_id' => 'sometimes|nullable|string|exists:groups,id',
         ]);
 
-        Uploads::assertUsableUrl($data['image_url'] ?? null, [$request->user()->id], null, 'image_url');
+        $userId = $request->user()->id;
+        Uploads::assertUsableUrl($data['image_url'] ?? null, [$userId], null, 'image_url');
 
-        $post = Post::create(array_merge($data, ['author_id' => $request->user()->id]));
-        $post->load(['author', 'pawedBy']);
+        $post = Post::create(array_merge($data, ['author_id' => $userId]));
+        $post->load('author')
+            ->loadCount(['comments', 'pawedBy'])
+            ->loadExists([
+                'pawedBy as pawed_by_me' => fn ($q) => $q->where('users.id', $userId),
+                'reports as reported_by_me' => fn ($q) => $q->where('user_id', $userId)->whereNull('dismissed_at'),
+            ]);
 
-        return response()->json($post->toApi($request->user()->id), 201);
+        return response()->json($post->toApi($userId), 201);
     }
 
     public function deletePost(Request $request, string $postId): JsonResponse
@@ -69,19 +78,22 @@ class CommunityController extends Controller
 
     public function togglePaw(Request $request, string $postId): JsonResponse
     {
-        $post = Post::with(['author', 'pawedBy'])->withCount('comments')->find($postId);
+        $post = Post::with('author')->withCount('comments')->find($postId);
         if (! $post) {
             abort(404, __('Post not found'));
         }
 
         $userId = $request->user()->id;
 
-        if ($post->pawedBy->contains('id', $userId)) {
+        if ($post->pawedBy()->where('users.id', $userId)->exists()) {
             $post->pawedBy()->detach($userId);
         } else {
-            $post->pawedBy()->attach($userId);
+            $post->pawedBy()->syncWithoutDetaching([$userId]);
         }
-        $post->load('pawedBy');
+        $post->loadCount('pawedBy')->loadExists([
+            'pawedBy as pawed_by_me' => fn ($q) => $q->where('users.id', $userId),
+            'reports as reported_by_me' => fn ($q) => $q->where('user_id', $userId)->whereNull('dismissed_at'),
+        ]);
 
         return response()->json($post->toApi($userId));
     }
@@ -91,7 +103,7 @@ class CommunityController extends Controller
     /** Flag a post for moderation. Idempotent: reporting twice is a 200 no-op. */
     public function reportPost(Request $request, string $postId): JsonResponse
     {
-        $post = $this->postOr404($postId)->load(['author', 'pawedBy'])->loadCount('comments');
+        $post = $this->postOr404($postId)->load('author')->loadCount(['comments', 'pawedBy']);
         $userId = $request->user()->id;
 
         try {
@@ -108,13 +120,18 @@ class CommunityController extends Controller
             // Raced with a concurrent identical report — same outcome, keep 200.
         }
 
+        $post->loadExists([
+            'pawedBy as pawed_by_me' => fn ($q) => $q->where('users.id', $userId),
+            'reports as reported_by_me' => fn ($q) => $q->where('user_id', $userId)->whereNull('dismissed_at'),
+        ]);
+
         return response()->json($post->toApi($userId));
     }
 
     /** Undo the requesting user's own report ("Undo" on the hidden card). */
     public function unreportPost(Request $request, string $postId): JsonResponse
     {
-        $post = $this->postOr404($postId)->load(['author', 'pawedBy'])->loadCount('comments');
+        $post = $this->postOr404($postId)->load('author')->loadCount(['comments', 'pawedBy']);
         $userId = $request->user()->id;
 
         // Only an OPEN report can be undone. A report an admin already
@@ -125,6 +142,11 @@ class CommunityController extends Controller
             ->where('post_id', $postId)
             ->whereNull('dismissed_at')
             ->delete();
+
+        $post->loadExists([
+            'pawedBy as pawed_by_me' => fn ($q) => $q->where('users.id', $userId),
+            'reports as reported_by_me' => fn ($q) => $q->where('user_id', $userId)->whereNull('dismissed_at'),
+        ]);
 
         return response()->json($post->toApi($userId));
     }
@@ -193,26 +215,29 @@ class CommunityController extends Controller
     {
         $userId = $request->user()->id;
 
-        $groups = Group::with('members')->get();
+        $groups = Group::withCount('members')
+            ->withExists(['members as joined_by_me' => fn ($q) => $q->where('users.id', $userId)])
+            ->get();
 
         return response()->json($groups->map(fn (Group $g) => $g->toApi($userId)));
     }
 
     public function toggleGroup(Request $request, string $groupId): JsonResponse
     {
-        $group = Group::with('members')->find($groupId);
+        $group = Group::find($groupId);
         if (! $group) {
             abort(404, __('Group not found'));
         }
 
         $userId = $request->user()->id;
 
-        if ($group->members->contains('id', $userId)) {
+        if ($group->members()->where('users.id', $userId)->exists()) {
             $group->members()->detach($userId);
         } else {
-            $group->members()->attach($userId);
+            $group->members()->syncWithoutDetaching([$userId]);
         }
-        $group->load('members');
+        $group->loadCount('members')
+            ->loadExists(['members as joined_by_me' => fn ($q) => $q->where('users.id', $userId)]);
 
         return response()->json($group->toApi($userId));
     }

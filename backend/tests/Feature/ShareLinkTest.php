@@ -216,6 +216,11 @@ class ShareLinkTest extends TestCase
         $res->assertDontSee('Old Med');
         // Crawlers are told to stay away.
         $res->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->assertStringContainsString('private', (string) $res->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
+        $res->assertHeader('Referrer-Policy', 'no-referrer');
+        $res->assertHeader('X-Content-Type-Options', 'nosniff');
+        $res->assertHeader('X-Frame-Options', 'DENY');
     }
 
     public function test_share_page_does_not_leak_owner_identity(): void
@@ -287,6 +292,9 @@ class ShareLinkTest extends TestCase
 
         $page = $this->get($this->mintUrl($token, $pet, '1h'))->assertOk();
         $page->assertSee('Bloodwork panel');
+        // Opening a vault document from the share page must never leak the signed share URL in Referer.
+        $page->assertSee('rel="noopener noreferrer"', false);
+        $page->assertDontSee('rel="noopener">', false);
 
         // The embedded document link is a working signed URL...
         preg_match('/href="([^"]*\/documents\/[^"]*)"/', $page->getContent(), $m);

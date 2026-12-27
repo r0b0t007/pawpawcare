@@ -74,14 +74,21 @@ class ExportController extends Controller
             'pet_count' => $pets->count(),
         ]);
 
+        $privacyHeaders = [
+            'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+        ];
+
         if ($data['format'] === 'csv') {
-            return response($body, 200, [
+            return response($body, 200, $privacyHeaders + [
                 'Content-Type' => 'text/csv; charset=UTF-8',
                 'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             ]);
         }
 
-        return response($body, 200, [
+        return response($body, 200, $privacyHeaders + [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
