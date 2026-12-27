@@ -10,11 +10,13 @@ if (!TEXT) TEXT = { openMenu: 'Open menu', closeMenu: 'Close menu', joining: 'Jo
 
 // Sticky header shadow once the page scrolls
 var header = document.getElementById('site-header');
-var onScroll = function () {
-  header.classList.toggle('scrolled', window.scrollY > 8);
-};
-onScroll();
-window.addEventListener('scroll', onScroll, { passive: true });
+if (header) {
+  var onScroll = function () {
+    header.classList.toggle('scrolled', window.scrollY > 8);
+  };
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+}
 
 // Mobile nav toggle
 var navToggle = document.querySelector('.nav-toggle');
@@ -61,11 +63,30 @@ if ('IntersectionObserver' in window) {
 
 // Prevent double submits; button shows progress while the POST is in flight
 document.querySelectorAll('form[name="waitlist"]').forEach(function (form) {
+  var btn = form.querySelector('button[type="submit"]');
+  if (btn && !btn.dataset.originalText) {
+    btn.dataset.originalText = btn.textContent;
+  }
   form.addEventListener('submit', function () {
-    var btn = form.querySelector('button[type="submit"]');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = TEXT.joining;
+    var submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      if (!submitBtn.dataset.originalText) {
+        submitBtn.dataset.originalText = submitBtn.textContent;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = TEXT.joining;
+    }
+  });
+});
+
+// Restore waitlist submit buttons if the page is restored from bfcache (Back navigation)
+window.addEventListener('pageshow', function () {
+  document.querySelectorAll('form[name="waitlist"] button[type="submit"]').forEach(function (btn) {
+    if (btn.disabled) {
+      btn.disabled = false;
+      if (btn.dataset.originalText) {
+        btn.textContent = btn.dataset.originalText;
+      }
     }
   });
 });

@@ -1,7 +1,7 @@
 // Content-hash versions for the website's same-URL assets.
 //
-// Pages are revalidated on every load, but /style.css, /script.js and
-// /analytics.js keep the same URL across deploys. Without a version, a deploy
+// Pages are revalidated on every load, but /style.css, /script.js,
+// /analytics.js and /vaccine-calculator.js keep the same URL across deploys. Without a version, a deploy
 // can pair new HTML with an old cached asset. So every page references them
 // as /<asset>?v=<first 10 hex chars of the file's SHA-256>, and _headers can
 // cache them for a year as immutable.
@@ -17,7 +17,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SITE = fileURLToPath(new URL("../website/", import.meta.url));
-export const ASSETS = ["style.css", "script.js", "analytics.js"];
+export const ASSETS = ["style.css", "script.js", "analytics.js", "vaccine-calculator.js"];
 
 // Only functions/ is skipped: it's bundled into the Pages Function, not served.
 const SKIP_DIRS = new Set(["functions"]);
@@ -26,7 +26,7 @@ const SKIP_DIRS = new Set(["functions"]);
 // absolute URL, single quotes, unquoted, any query), so a malformed reference
 // is caught instead of silently ignored.
 const REF_RE =
-  /\b(href|src)(\s*=\s*)(["']?)([^"'\s>]*?(?<![\w.-])(style\.css|script\.js|analytics\.js)(?:[?#][^"'\s>]*)?)\3/gi;
+  /\b(href|src)(\s*=\s*)(["']?)([^"'\s>]*?(?<![\w.-])(style\.css|script\.js|analytics\.js|vaccine-calculator\.js)(?:[?#][^"'\s>]*)?)\3/gi;
 
 export function htmlFiles(dir = SITE) {
   return readdirSync(dir).flatMap((name) => {

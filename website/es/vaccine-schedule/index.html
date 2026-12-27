@@ -31,9 +31,10 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/style.css?v=76659a278a">
-  <script src="/script.js?v=9acbec862d" defer></script>
+  <link rel="stylesheet" href="/style.css?v=02112c3bb8">
+  <script src="/script.js?v=83bab60506" defer></script>
   <script src="/analytics.js?v=7250edbaf3" defer></script>
+  <script src="/vaccine-calculator.js?v=e24704c464" defer></script>
 
   <!-- Note: general pet-health info written by the founder, not a veterinarian.
        A DVM review would further strengthen E-E-A-T — if one happens, add a
@@ -207,60 +208,29 @@
     </div>
   </footer>
 
-  <script>
-    (function () {
-      var SCHEDULES = {
-        dog: [
-          { v: 'Polivalente (DHPPi), 1.ª dosis', age: '6–8 semanas', lo: 6, hi: 8 },
-          { v: 'Polivalente (DHPPi), 2.ª dosis', age: '10–12 semanas', lo: 10, hi: 12 },
-          { v: 'Polivalente (DHPPi), 3.ª dosis', age: '14–16 semanas', lo: 14, hi: 16 },
-          { v: 'Rabia', age: '12–16 semanas', lo: 12, hi: 16 },
-          { v: 'Refuerzo de la polivalente', age: '~12 meses', lo: 52, hi: 52 }
-        ],
-        cat: [
-          { v: 'Trivalente felina, 1.ª dosis', age: '6–8 semanas', lo: 6, hi: 8 },
-          { v: 'Trivalente felina, 2.ª dosis', age: '10–12 semanas', lo: 10, hi: 12 },
-          { v: 'Trivalente felina, 3.ª dosis', age: '14–16 semanas', lo: 14, hi: 16 },
-          { v: 'Rabia', age: '12–16 semanas', lo: 12, hi: 16 },
-          { v: 'Refuerzo de la trivalente felina', age: '~12 meses', lo: 52, hi: 52 }
-        ]
-      };
-      var species = document.getElementById('vx-species');
-      var dob = document.getElementById('vx-dob');
-      var out = document.getElementById('vx-results');
-      if (!species || !dob || !out) return;
-
-      var fmt = new Intl.DateTimeFormat('es-ES', { month: 'short', day: 'numeric', year: 'numeric' });
-      function addWeeks(date, w) { var d = new Date(date.getTime()); d.setDate(d.getDate() + w * 7); return d; }
-
-      function render() {
-        out.innerHTML = '';
-        var val = dob.value;
-        if (!val) return;
-        var birth = new Date(val + 'T00:00:00');
-        if (isNaN(birth.getTime())) return;
-        var today = new Date(); today.setHours(0, 0, 0, 0);
-        SCHEDULES[species.value].forEach(function (item) {
-          var start = addWeeks(birth, item.lo);
-          var end = addWeeks(birth, item.hi);
-          var when = item.lo === item.hi ? fmt.format(start) : fmt.format(start) + ' – ' + fmt.format(end);
-          var past = end < today;
-          var row = document.createElement('div');
-          row.className = 'vx-row';
-          row.innerHTML = '<span><span class="vx-vac">' + item.v + '</span><br><span class="vx-age">Edad habitual: ' + item.age + '</span></span>' +
-            '<span class="vx-date' + (past ? ' past' : '') + '">' + when + (past ? ' · seguramente ya puesta' : '') + '</span>';
-          out.appendChild(row);
-        });
-        var note = document.createElement('p');
-        note.className = 'vx-age';
-        note.style.marginTop = '14px';
-        note.textContent = 'Fechas estimadas a partir de las franjas de edad habituales indicadas arriba: confirme las fechas exactas con su veterinario.';
-        out.appendChild(note);
-      }
-      species.addEventListener('change', render);
-      dob.addEventListener('change', render);
-      dob.addEventListener('input', render);
-    })();
+  <script type="application/json" id="vx-config">
+  {
+    "locale": "es-ES",
+    "usualAgePrefix": "Edad habitual: ",
+    "pastSuffix": " · seguramente ya puesta",
+    "note": "Fechas estimadas a partir de las franjas de edad habituales indicadas arriba: confirme las fechas exactas con su veterinario.",
+    "schedules": {
+      "dog": [
+        { "v": "Polivalente (DHPPi), 1.ª dosis", "age": "6–8 semanas", "lo": 6, "hi": 8 },
+        { "v": "Polivalente (DHPPi), 2.ª dosis", "age": "10–12 semanas", "lo": 10, "hi": 12 },
+        { "v": "Polivalente (DHPPi), 3.ª dosis", "age": "14–16 semanas", "lo": 14, "hi": 16 },
+        { "v": "Rabia", "age": "12–16 semanas", "lo": 12, "hi": 16 },
+        { "v": "Refuerzo de la polivalente", "age": "~12 meses", "lo": 52, "hi": 52 }
+      ],
+      "cat": [
+        { "v": "Trivalente felina, 1.ª dosis", "age": "6–8 semanas", "lo": 6, "hi": 8 },
+        { "v": "Trivalente felina, 2.ª dosis", "age": "10–12 semanas", "lo": 10, "hi": 12 },
+        { "v": "Trivalente felina, 3.ª dosis", "age": "14–16 semanas", "lo": 14, "hi": 16 },
+        { "v": "Rabia", "age": "12–16 semanas", "lo": 12, "hi": 16 },
+        { "v": "Refuerzo de la trivalente felina", "age": "~12 meses", "lo": 52, "hi": 52 }
+      ]
+    }
+  }
   </script>
 </body>
 </html>

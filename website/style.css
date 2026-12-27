@@ -199,11 +199,11 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
 .cta-short { display: none; }
 
 @media (max-width: 640px) {
-  .site-header nav { display: none; }
+  .site-header #primary-nav { display: none; }
   .cta-long { display: none; }
   .cta-short { display: inline; }
   .nav-toggle { display: inline-flex; }
-  .site-header.nav-open nav {
+  .site-header.nav-open #primary-nav {
     display: block;
     position: absolute;
     top: var(--header-h);

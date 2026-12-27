@@ -31,9 +31,10 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/style.css?v=76659a278a">
-  <script src="/script.js?v=9acbec862d" defer></script>
+  <link rel="stylesheet" href="/style.css?v=02112c3bb8">
+  <script src="/script.js?v=83bab60506" defer></script>
   <script src="/analytics.js?v=7250edbaf3" defer></script>
+  <script src="/vaccine-calculator.js?v=e24704c464" defer></script>
 
   <!-- Note: general pet-health info written by the founder, not a veterinarian.
        A DVM review would further strengthen E-E-A-T — if one happens, add a
@@ -207,60 +208,29 @@
     </div>
   </footer>
 
-  <script>
-    (function () {
-      var SCHEDULES = {
-        dog: [
-          { v: 'CHPPi n° 1', age: '6 à 8 semaines', lo: 6, hi: 8 },
-          { v: 'CHPPi n° 2', age: '10 à 12 semaines', lo: 10, hi: 12 },
-          { v: 'CHPPi n° 3', age: '14 à 16 semaines', lo: 14, hi: 16 },
-          { v: 'Rage', age: '12 à 16 semaines', lo: 12, hi: 16 },
-          { v: 'Rappel CHPPi', age: 'vers 12 mois', lo: 52, hi: 52 }
-        ],
-        cat: [
-          { v: 'Typhus-coryza (RCP) n° 1', age: '6 à 8 semaines', lo: 6, hi: 8 },
-          { v: 'Typhus-coryza (RCP) n° 2', age: '10 à 12 semaines', lo: 10, hi: 12 },
-          { v: 'Typhus-coryza (RCP) n° 3', age: '14 à 16 semaines', lo: 14, hi: 16 },
-          { v: 'Rage', age: '12 à 16 semaines', lo: 12, hi: 16 },
-          { v: 'Rappel typhus-coryza (RCP)', age: 'vers 12 mois', lo: 52, hi: 52 }
-        ]
-      };
-      var species = document.getElementById('vx-species');
-      var dob = document.getElementById('vx-dob');
-      var out = document.getElementById('vx-results');
-      if (!species || !dob || !out) return;
-
-      var fmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', day: 'numeric', year: 'numeric' });
-      function addWeeks(date, w) { var d = new Date(date.getTime()); d.setDate(d.getDate() + w * 7); return d; }
-
-      function render() {
-        out.innerHTML = '';
-        var val = dob.value;
-        if (!val) return;
-        var birth = new Date(val + 'T00:00:00');
-        if (isNaN(birth.getTime())) return;
-        var today = new Date(); today.setHours(0, 0, 0, 0);
-        SCHEDULES[species.value].forEach(function (item) {
-          var start = addWeeks(birth, item.lo);
-          var end = addWeeks(birth, item.hi);
-          var when = item.lo === item.hi ? fmt.format(start) : fmt.format(start) + ' – ' + fmt.format(end);
-          var past = end < today;
-          var row = document.createElement('div');
-          row.className = 'vx-row';
-          row.innerHTML = '<span><span class="vx-vac">' + item.v + '</span><br><span class="vx-age">Âge habituel : ' + item.age + '</span></span>' +
-            '<span class="vx-date' + (past ? ' past' : '') + '">' + when + (past ? ' · probablement déjà fait' : '') + '</span>';
-          out.appendChild(row);
-        });
-        var note = document.createElement('p');
-        note.className = 'vx-age';
-        note.style.marginTop = '14px';
-        note.textContent = 'Estimation fondée sur les tranches d\'âge habituelles ci-dessus : confirmez les dates exactes avec votre vétérinaire.';
-        out.appendChild(note);
-      }
-      species.addEventListener('change', render);
-      dob.addEventListener('change', render);
-      dob.addEventListener('input', render);
-    })();
+  <script type="application/json" id="vx-config">
+  {
+    "locale": "fr-FR",
+    "usualAgePrefix": "Âge habituel\u00a0: ",
+    "pastSuffix": " · probablement déjà fait",
+    "note": "Estimation fondée sur les tranches d'âge habituelles ci-dessus\u00a0: confirmez les dates exactes avec votre vétérinaire.",
+    "schedules": {
+      "dog": [
+        { "v": "CHPPi n°\u00a01", "age": "6 à 8\u00a0semaines", "lo": 6, "hi": 8 },
+        { "v": "CHPPi n°\u00a02", "age": "10 à 12\u00a0semaines", "lo": 10, "hi": 12 },
+        { "v": "CHPPi n°\u00a03", "age": "14 à 16\u00a0semaines", "lo": 14, "hi": 16 },
+        { "v": "Rage", "age": "12 à 16\u00a0semaines", "lo": 12, "hi": 16 },
+        { "v": "Rappel CHPPi", "age": "vers 12\u00a0mois", "lo": 52, "hi": 52 }
+      ],
+      "cat": [
+        { "v": "Typhus-coryza (RCP) n°\u00a01", "age": "6 à 8\u00a0semaines", "lo": 6, "hi": 8 },
+        { "v": "Typhus-coryza (RCP) n°\u00a02", "age": "10 à 12\u00a0semaines", "lo": 10, "hi": 12 },
+        { "v": "Typhus-coryza (RCP) n°\u00a03", "age": "14 à 16\u00a0semaines", "lo": 14, "hi": 16 },
+        { "v": "Rage", "age": "12 à 16\u00a0semaines", "lo": 12, "hi": 16 },
+        { "v": "Rappel typhus-coryza (RCP)", "age": "vers 12\u00a0mois", "lo": 52, "hi": 52 }
+      ]
+    }
+  }
   </script>
 </body>
 </html>

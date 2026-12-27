@@ -28,7 +28,7 @@ const all = (html, re) => [...html.matchAll(re)].map((m) => m[1]);
 
 // Links that stay the same in every language: English-only pages, the form
 // endpoint and static files.
-const SHARED = /^\/(privacy\/|terms\/|api\/|fonts\/|images\/|email\/|style\.css|script\.js|analytics\.js|logo-mark\.png|favicon|apple-touch-icon\.png|og-image)/;
+const SHARED = /^\/(privacy\/|terms\/|api\/|fonts\/|images\/|email\/|style\.css|script\.js|analytics\.js|vaccine-calculator\.js|logo-mark\.png|favicon|apple-touch-icon\.png|og-image)/;
 
 for (const { file, path, indexed } of PAGES) {
   for (const lang of LANGS) {
