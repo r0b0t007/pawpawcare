@@ -18,9 +18,35 @@
 import { CONTACT_EMAIL, LANGUAGES, LIST_UNSUBSCRIBE, welcomeEmail } from "../_lib/welcome-email.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 254; // RFC 5321 maximum path length for an email address
+
+function isCrossOrigin(request, expectedOrigin) {
+  const requestOrigin = request.headers.get("origin");
+  if (requestOrigin !== null) {
+    let parsedOrigin = null;
+    try {
+      parsedOrigin = new URL(requestOrigin).origin;
+    } catch {
+      parsedOrigin = null;
+    }
+    if (parsedOrigin !== expectedOrigin) return true;
+  }
+
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite.toLowerCase() === "cross-site") return true;
+
+  return false;
+}
 
 export async function onRequestPost({ request, env, waitUntil }) {
   const origin = new URL(request.url).origin;
+
+  if (isCrossOrigin(request, origin)) {
+    return new Response("Forbidden", {
+      status: 403,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  }
 
   let form;
   try {
@@ -45,8 +71,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
     return Response.redirect(thanksUrl, 303);
   }
 
-  const email = String(form.get("email") || "").trim();
-  if (!EMAIL_RE.test(email)) {
+  const email = String(form.get("email") || "").trim().toLowerCase();
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(email)) {
     return Response.redirect(`${homeUrl}#waitlist`, 303);
   }
 
@@ -62,10 +88,11 @@ export async function onRequestPost({ request, env, waitUntil }) {
   // one thing a stranger could aim at someone else. Its content is fixed (no
   // visitor input is rendered) and Resend honours the idempotency key for
   // 24h, so resubmitting the same address sends it at most once a day.
-  // Resend rejects a reused key whose payload differs (409), so the key covers
-  // everything that varies: the exact `to` value (no case-folding — "Foo@"
-  // then "foo@" would 409) and a hash of the template (an email edit deployed
-  // within 24h of someone's signup would otherwise 409 their resubmit).
+  // Because `email` is normalized to lowercase before both `to` and the key,
+  // case variants ("Foo@" / "foo@") produce the same `to` payload and the same
+  // idempotency key (avoiding both 2^N case-variant inbox bombing and Resend
+  // 409 payload mismatches). The key also covers a hash of the template so an
+  // email edit deployed within 24h won't 409 a resubmit.
   // Spraying many different addresses is throttled by a Cloudflare
   // rate-limiting rule on /api/waitlist (see docs/deploy-website-cloudflare.md).
   const welcomeKey = `waitlist-welcome/${await welcomeVersion(lang)}/${await sha256Hex(email)}`;
