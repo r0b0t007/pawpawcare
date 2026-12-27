@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { API_URL } from '../config';
-import { getTokens, refreshAccessToken, netFetch, networkError, languageHeaders, devHeaders, EXTRACTION_TIMEOUT_MS } from './api';
+import { getTokens, refreshAccessToken, netFetch, networkError, languageHeaders, devHeaders, EXPORT_TIMEOUT_MS } from './api';
 import { dayKey } from '../utils/streaks';
 import i18n from '../i18n';
 
@@ -42,9 +42,9 @@ export async function exportRecords(format, petIds = []) {
   if (Platform.OS === 'web') {
     // No file system / share sheet on web — fetch as a blob and click a link.
     const { access } = await getTokens();
-    let res = await netFetch(url, { headers: authHeaders(format, access) }, { timeoutMs: EXTRACTION_TIMEOUT_MS });
+    let res = await netFetch(url, { headers: authHeaders(format, access) }, { timeoutMs: EXPORT_TIMEOUT_MS });
     if (res.status === 401) {
-      res = await netFetch(url, { headers: authHeaders(format, await refreshAccessToken()) }, { timeoutMs: EXTRACTION_TIMEOUT_MS });
+      res = await netFetch(url, { headers: authHeaders(format, await refreshAccessToken()) }, { timeoutMs: EXPORT_TIMEOUT_MS });
     }
     if (!res.ok) throw new Error(i18n.t('records.export.failed', { status: res.status }));
 

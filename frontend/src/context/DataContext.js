@@ -743,7 +743,9 @@ export function DataProvider({ children }) {
     // stamps it too — the schedule listener — so a reminders-only recovery
     // still updates the line).
     if (!failed.length) dispatch({ type: 'SET_LAST_SYNCED', payload: Date.now() });
-    return failed.length === 0;
+    // Return whether pets loaded cleanly (callers like Dashboard pull-to-refresh
+    // use this to decide whether to show the "Couldn't load your pets" toast).
+    return results[0]?.status === 'fulfilled';
   };
 
   // Merge the persisted dose-day history with each med's server-side
@@ -1000,6 +1002,7 @@ export function DataProvider({ children }) {
         updatePetRecord(petId, (existing) => ({
           ...existing,
           ...toPet(updated),
+          color: updated.color || existing.color,
           // Keep all six already-mapped client sub-resources directly rather
           // than round-tripping client objects back through API mappers.
           vaccinations: existing.vaccinations || [],

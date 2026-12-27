@@ -3,6 +3,7 @@ import {
   Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
+import { useReducedMotion } from 'react-native-reanimated';
 import { ui, type, radii } from '../theme';
 import { useTranslation } from '../i18n';
 
@@ -35,6 +36,7 @@ function DateTimePickerBody({
   onClose,
 }) {
   const { t } = useTranslation();
+  const reduced = useReducedMotion();
   // Snapshot whether the caller had an actual date on mount so iOS inline mode
   // can commit live on every wheel tick (preventing stale saves if the user
   // taps the parent Sheet's Save button directly) while still reverting cleanly
@@ -141,7 +143,7 @@ function DateTimePickerBody({
           <Text style={styles.cancel}>{cancelText}</Text>
         </Pressable>
         {title ? (
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          <Text style={styles.title} numberOfLines={2}>{title}</Text>
         ) : (
           <View style={styles.titleSpacer} />
         )}
@@ -164,7 +166,7 @@ function DateTimePickerBody({
   if (inline) return body;
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={handleCancel}>
+    <Modal visible transparent animationType={reduced ? 'fade' : 'slide'} onRequestClose={handleCancel}>
       <View style={styles.overlay}>
         <Pressable
           style={StyleSheet.absoluteFill}

@@ -407,26 +407,26 @@ export default function DashboardScreen({ navigation }) {
   const noPets = dataLoaded && !loadFailed && pets.length === 0;
 
   const [refreshing, setRefreshing] = useState(false);
-  const refreshAll = async () => {
+  const refreshAll = async ({ notifyOnFail = false } = {}) => {
     const [reloadRes] = await Promise.allSettled([
       reloadData?.(),
       refetchFeed?.(),
       refetchUnread?.(),
       refetchGamification?.(),
     ]);
-    if (reloadRes.status === 'rejected' || reloadRes.value === false) {
+    if (notifyOnFail && (reloadRes.status === 'rejected' || reloadRes.value === false)) {
       showToast(t('home.loadFailed.title'));
     }
   };
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await refreshAll();
+      await refreshAll({ notifyOnFail: !loadFailed });
     } finally {
       setRefreshing(false);
     }
   };
-  const handleRetry = () => run('retry', refreshAll);
+  const handleRetry = () => run('retry', () => refreshAll({ notifyOnFail: false }));
 
   // `interactive` is false mid-load: the cards show, but opening a pet (or
   // adding one) waits until DataContext has the whole record, so nothing

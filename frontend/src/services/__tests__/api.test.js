@@ -236,7 +236,7 @@ describe('netFetch timeouts and AbortError handling', () => {
     expect(err.message).toContain('Network error:');
   });
 
-  test('honors per-call timeoutMs overrides (e.g. long-running extraction POST)', async () => {
+  test('applies 15s default timeout to GETs, no client timeout to writes, and honors explicit timeoutMs overrides', async () => {
     global.__DEV__ = false;
     const spy = jest.spyOn(global, 'setTimeout');
     global.fetch = jest.fn().mockResolvedValue(json(200, { ok: true }));
@@ -247,8 +247,8 @@ describe('netFetch timeouts and AbortError handling', () => {
 
     const timeouts = spy.mock.calls.map((c) => c[1]);
     expect(timeouts).toContain(120000);
-    expect(timeouts).toContain(30000);
     expect(timeouts).toContain(15000);
+    expect(timeouts).not.toContain(30000);
     spy.mockRestore();
   });
 });

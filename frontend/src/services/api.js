@@ -22,13 +22,14 @@ export const devHeaders = () =>
   typeof __DEV__ !== 'undefined' && __DEV__ ? { 'bypass-tunnel-reminder': 'true' } : {};
 
 export const DEFAULT_TIMEOUT_MS = 15000;
-export const WRITE_TIMEOUT_MS = 30000;
 // Multipart uploads can reach 10 MB (medical scans); allow 3 min for slow 3G/LTE.
 export const UPLOAD_TIMEOUT_MS = 180000;
 // Synchronous AI document extraction can take up to 90 s on the server;
 // keep the client ceiling comfortably above that so reads aren't aborted
 // mid-flight (leaving the document locked 'pending' for 5 min).
 export const EXTRACTION_TIMEOUT_MS = 120000;
+// Web PDF/CSV exports generate on the server before response headers arrive.
+export const EXPORT_TIMEOUT_MS = 120000;
 
 /**
  * A transport failure (offline, DNS, TLS) as an Error tagged isNetworkError,
@@ -102,11 +103,14 @@ export async function refreshAccessToken() {
     const { refresh } = await getTokens();
     if (!refresh) throw new Error('SESSION_EXPIRED');
 
+    // No client timeout on token refresh: aborting after the server rotates the
+    // refresh token would leave the app holding the invalidated token and log
+    // the user out on the next 401.
     const res = await netFetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...devHeaders(), ...languageHeaders() },
       body: JSON.stringify({ refresh_token: refresh }),
-    }, { timeoutMs: WRITE_TIMEOUT_MS });
+    }, { timeoutMs: 0 });
 
     if (SESSION_ENDED.has(res.status)) {
       await clearTokens();
@@ -145,7 +149,10 @@ export async function request(method, path, body, { skipAuth = false, timeoutMs 
   const init = { method, headers };
   if (body !== undefined) init.body = JSON.stringify(body);
 
-  const effectiveTimeout = timeoutMs ?? (method === 'GET' ? DEFAULT_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  // Default to 15 s on idempotent GETs only; non-idempotent writes wait unless
+  // a caller sets timeoutMs explicitly so slow commits aren't aborted into
+  // duplicate retries.
+  const effectiveTimeout = timeoutMs ?? (method === 'GET' ? DEFAULT_TIMEOUT_MS : 0);
   const url = `${API_URL}${path}`;
   // Request logs are dev-only: release builds would write record ids and
   // signed URLs to the device log.

@@ -19,7 +19,7 @@ jest.mock('../api', () => ({
   networkError: (cause) => Object.assign(new Error(`Network error: ${cause?.message}`), { isNetworkError: true }),
   languageHeaders: () => ({ 'Accept-Language': 'fr' }),
   devHeaders: () => (typeof global.__DEV__ !== 'undefined' && global.__DEV__ ? { 'bypass-tunnel-reminder': 'true' } : {}),
-  EXTRACTION_TIMEOUT_MS: 120000,
+  EXPORT_TIMEOUT_MS: 120000,
 }));
 
 import { exportRecords } from '../exportRecords';
