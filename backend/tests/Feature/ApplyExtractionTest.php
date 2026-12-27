@@ -284,4 +284,22 @@ class ApplyExtractionTest extends TestCase
         $this->assertSame('kg', $log->unit);
         $this->assertSame(18.14, $log->weight); // 40 lb → 18.14 kg
     }
+
+    public function test_rejects_clinic_phone_longer_than_40_characters(): void
+    {
+        Storage::fake('local');
+        [$owner, $token] = $this->user();
+        $pet = $this->pet($owner);
+        $doc = $this->extractedDocument($token, $pet);
+
+        $this->withToken($token)->postJson("/pets/{$pet->id}/documents/{$doc->id}/apply", [
+            'clinic' => ['name' => 'Happy Paws Vet', 'phone' => str_repeat('5', 41)],
+        ])->assertStatus(422);
+
+        $this->withToken($token)->postJson("/pets/{$pet->id}/documents/{$doc->id}/apply", [
+            'clinic' => ['name' => 'Happy Paws Vet', 'phone' => str_repeat('5', 40)],
+        ])->assertOk();
+
+        $this->assertSame(str_repeat('5', 40), Clinic::where('pet_id', $pet->id)->value('phone'));
+    }
 }

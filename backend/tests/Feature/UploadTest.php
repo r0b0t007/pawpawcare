@@ -153,4 +153,82 @@ class UploadTest extends TestCase
         $disk->assertExists($jpeg);
         $disk->assertExists($bmp);
     }
+
+    /** Minimal valid PNG bytes whose IHDR claims arbitrary width x height (no pixel payload). */
+    private function pngWithDimensions(int $width, int $height): string
+    {
+        $chunk = fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        $ihdr = pack('NNCCCCC', $width, $height, 8, 2, 0, 0, 0);
+
+        return "\x89PNG\r\n\x1a\n".$chunk('IHDR', $ihdr).$chunk('IEND', '');
+    }
+
+    /** Valid JPEG bytes with an EXIF APP1 Orientation tag injected right after SOI. */
+    private function jpegWithExifOrientation(int $width, int $height, int $orientation): string
+    {
+        $im = imagecreatetruecolor($width, $height);
+        ob_start();
+        imagejpeg($im, null, 90);
+        $jpeg = (string) ob_get_clean();
+        imagedestroy($im);
+
+        $tiff = 'II'.pack('vV', 42, 8).pack('v', 1).pack('vvVvv', 0x0112, 3, 1, $orientation, 0).pack('V', 0);
+        $exif = "Exif\0\0".$tiff;
+        $app1 = "\xFF\xE1".pack('n', strlen($exif) + 2).$exif;
+
+        return substr($jpeg, 0, 2).$app1.substr($jpeg, 2);
+    }
+
+    public function test_rejects_images_with_oversized_dimensions_or_pixel_count(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        [$user, $token] = $this->user();
+        $pet = Pet::create(['owner_id' => $user->id, 'name' => 'Luna']);
+
+        // Exceeds single-side cap (10,000 px) — rejected before GD allocates memory.
+        $wide = UploadedFile::fake()->createWithContent('wide.png', $this->pngWithDimensions(10_001, 10));
+        $this->withToken($token)->post('/uploads', ['file' => $wide], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonPath('detail', 'Image dimensions are too large.');
+
+        // Both sides <= 10,000, but 4,000 * 3,500 = 14M > 12M pixel cap.
+        $bomb = UploadedFile::fake()->createWithContent('bomb.png', $this->pngWithDimensions(4000, 3500));
+        $this->withToken($token)->post('/uploads', ['file' => $bomb], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonPath('detail', 'Image dimensions are too large.');
+
+        // Vault document uploads enforce the exact same cap before decoding.
+        $docBomb = UploadedFile::fake()->createWithContent('bomb.png', $this->pngWithDimensions(4000, 3500));
+        $this->withToken($token)->post("/pets/{$pet->id}/documents", [
+            'file' => $docBomb,
+            'title' => 'Bomb',
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonPath('detail', 'Image dimensions are too large.');
+
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_auto_rotates_jpeg_according_to_exif_orientation(): void
+    {
+        if (! function_exists('exif_read_data')) {
+            $this->markTestSkipped('exif extension not available');
+        }
+
+        Storage::fake('public');
+        [, $token] = $this->user();
+
+        // Landscape 40x20 raw sensor data flagged Orientation=6 (90 deg CW → 20x40 portrait).
+        $file = UploadedFile::fake()->createWithContent('portrait.jpg', $this->jpegWithExifOrientation(40, 20, 6));
+
+        $url = $this->withToken($token)->post('/uploads', ['file' => $file])
+            ->assertCreated()
+            ->json('url');
+
+        $stored = Storage::disk('public')->get($this->diskPath($url));
+        [$width, $height] = getimagesizefromstring($stored);
+        $this->assertSame([20, 40], [$width, $height]);
+    }
 }

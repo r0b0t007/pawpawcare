@@ -29,6 +29,7 @@
     "Happy birthday, :pet!": "¡Feliz cumpleaños, :pet!",
     "Hi,": "Hola:",
     "Identity provider unavailable": "El proveedor de identidad no está disponible",
+    "Image dimensions are too large.": "Las dimensiones de la imagen son demasiado grandes.",
     "Invalid email or password": "Correo electrónico o contraseña incorrectos",
     "Invalid identity token": "Token de identidad no válido",
     "Invalid or expired access token": "Token de acceso no válido o caducado",

@@ -122,7 +122,7 @@ class DocumentExtractor
         if ($clinicName !== null) {
             $clinic = [
                 'name' => $clinicName,
-                'phone' => $str($raw['clinic']['phone'] ?? null, 50),
+                'phone' => $str($raw['clinic']['phone'] ?? null, 40),
                 'address' => $str($raw['clinic']['address'] ?? null, 255),
             ];
         }

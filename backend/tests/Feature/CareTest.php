@@ -160,6 +160,11 @@ class CareTest extends TestCase
         // Inactive meds are not shown to the sitter.
         $res->assertDontSee('Retired');
         $res->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->assertStringContainsString('private', (string) $res->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
+        $res->assertHeader('Referrer-Policy', 'no-referrer');
+        $res->assertHeader('X-Content-Type-Options', 'nosniff');
+        $res->assertHeader('X-Frame-Options', 'DENY');
     }
 
     public function test_page_does_not_leak_owner_identity(): void

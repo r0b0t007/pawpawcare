@@ -255,6 +255,38 @@ class VaultTest extends TestCase
         $this->get($url.'tampered')->assertStatus(403);
     }
 
+    public function test_local_raw_document_response_includes_privacy_headers_and_pdf_sandbox_csp(): void
+    {
+        Storage::fake('local');
+        [$owner, $token] = $this->user();
+        $pet = $this->pet($owner);
+
+        $imgId = $this->withToken($token)->post("/pets/{$pet->id}/documents", [
+            'file' => UploadedFile::fake()->image('scan.jpg', 80, 80), 'title' => 'Scan',
+        ])->assertCreated()->json('id');
+        $imgUrl = $this->withToken($token)->getJson("/pets/{$pet->id}/documents/{$imgId}/url")->json('url');
+
+        $imgRes = $this->get($imgUrl)->assertOk();
+        $this->assertStringContainsString('private', (string) $imgRes->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', (string) $imgRes->headers->get('Cache-Control'));
+        $imgRes->assertHeader('Referrer-Policy', 'no-referrer');
+        $imgRes->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertNull($imgRes->headers->get('Content-Security-Policy'));
+
+        $pdfId = $this->withToken($token)->post("/pets/{$pet->id}/documents", [
+            'file' => UploadedFile::fake()->createWithContent('lab.pdf', "%PDF-1.4\n%body\n%%EOF"),
+            'title' => 'Lab PDF',
+        ])->assertCreated()->json('id');
+        $pdfUrl = $this->withToken($token)->getJson("/pets/{$pet->id}/documents/{$pdfId}/url")->json('url');
+
+        $pdfRes = $this->get($pdfUrl)->assertOk();
+        $this->assertStringContainsString('private', (string) $pdfRes->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', (string) $pdfRes->headers->get('Cache-Control'));
+        $pdfRes->assertHeader('Referrer-Policy', 'no-referrer');
+        $pdfRes->assertHeader('X-Content-Type-Options', 'nosniff');
+        $pdfRes->assertHeader('Content-Security-Policy', 'sandbox');
+    }
+
     public function test_signed_url_expires(): void
     {
         Storage::fake('local');

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\DocumentExtractor;
 use App\Services\Extraction\ExtractionClient;
 use App\Services\JwtService;
+use App\Services\Subscriptions\Entitlements;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -137,6 +138,83 @@ class ExtractionTest extends TestCase
             ->shouldReceive('extract')->once()->andReturn($this->payload());
         $this->withToken($token)->postJson("/pets/{$pet->id}/documents/{$docId}/extract")
             ->assertOk()->assertJsonPath('extraction_status', 'done');
+    }
+
+    public function test_active_pending_extraction_is_rejected_with_409(): void
+    {
+        Storage::fake('local');
+        [$owner, $token] = $this->user();
+        $pet = $this->pet($owner);
+        $docId = $this->uploadDocument($token, $pet);
+
+        Document::whereKey($docId)->update(['extraction_status' => 'pending', 'updated_at' => now()]);
+        $this->mockExtractor()->shouldReceive('extract')->never();
+
+        $this->withToken($token)->postJson("/pets/{$pet->id}/documents/{$docId}/extract")
+            ->assertStatus(409)
+            ->assertJsonPath('detail', 'Extraction already in progress');
+
+        // Still active at 4 minutes (< 5 minute stale timeout).
+        $this->travel(4)->minutes();
+        $this->withToken($token)->postJson("/pets/{$pet->id}/documents/{$docId}/extract")
+            ->assertStatus(409);
+    }
+
+    public function test_stale_pending_extraction_older_than_five_minutes_is_reclaimed(): void
+    {
+        Storage::fake('local');
+        [$owner, $token] = $this->user();
+        $pet = $this->pet($owner);
+        $docId = $this->uploadDocument($token, $pet);
+
+        Document::whereKey($docId)->update(['extraction_status' => 'pending', 'updated_at' => now()]);
+        $this->travel(6)->minutes();
+
+        $this->mockExtractor()
+            ->shouldReceive('extract')->once()->andReturn($this->payload());
+
+        $this->withToken($token)->postJson("/pets/{$pet->id}/documents/{$docId}/extract")
+            ->assertOk()
+            ->assertJsonPath('extraction_status', 'done');
+    }
+
+    public function test_race_losing_claim_refunds_free_read_and_returns_409(): void
+    {
+        Storage::fake('local');
+        [$owner, $token] = $this->user();
+        $pet = $this->pet($owner);
+        $docId = $this->uploadDocument($token, $pet);
+
+        config([
+            'entitlements.paywall_enabled' => true,
+            'entitlements.gates.ai_extraction' => true,
+            'entitlements.free_ai_extractions' => 1,
+        ]);
+
+        // Simulate a concurrent worker winning the lock right after authorize().
+        $this->app->bind(Entitlements::class, fn () => new class($docId) extends Entitlements
+        {
+            public function __construct(private string $docId) {}
+
+            public function authorize(User $user, string $feature, ?Pet $pet = null): bool
+            {
+                $used = parent::authorize($user, $feature, $pet);
+                Document::whereKey($this->docId)->update([
+                    'extraction_status' => 'pending',
+                    'updated_at' => now(),
+                ]);
+
+                return $used;
+            }
+        });
+
+        $this->mockExtractor()->shouldReceive('extract')->never();
+
+        $this->withToken($token)->postJson("/pets/{$pet->id}/documents/{$docId}/extract")
+            ->assertStatus(409);
+
+        // The consumed free read was refunded when the atomic claim returned 0 rows.
+        $this->assertTrue((new Entitlements)->allows($owner, 'ai_extraction', $pet));
     }
 
     // ── Access scoping ───────────────────────────────────────────────────────
@@ -361,7 +439,7 @@ class ExtractionTest extends TestCase
             'document_type' => 'malware',                       // not in the enum
             'matches_pet' => false,
             'document_date' => 'yesterday',                     // not a date
-            'clinic' => ['name' => str_repeat('A', 999)],       // over column limit
+            'clinic' => ['name' => str_repeat('A', 999), 'phone' => str_repeat('5', 60)],       // over column limits
             'vaccinations' => [
                 ['name' => '  Rabies  ', 'administered_date' => '2026-05-12', 'due_date' => 'soon'],
                 ['administered_date' => '2026-05-12'],          // no name → dropped
@@ -381,6 +459,7 @@ class ExtractionTest extends TestCase
         $this->assertFalse($clean['matches_pet']);
         $this->assertNull($clean['document_date']);
         $this->assertSame(150, mb_strlen($clean['clinic']['name']));
+        $this->assertSame(40, mb_strlen($clean['clinic']['phone']));
         $this->assertCount(1, $clean['vaccinations']);
         $this->assertSame('Rabies', $clean['vaccinations'][0]['name']);
         $this->assertNull($clean['vaccinations'][0]['due_date']);

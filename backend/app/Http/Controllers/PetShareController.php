@@ -126,8 +126,15 @@ class PetShareController extends Controller
                 'weightInsight' => WeightInsight::for($pet->weightLogs()->get(), $pet->weight_unit ?: 'kg', $locale),
                 'expiresAt' => $expiresAt,
             ])
-            // Medical data behind a capability URL — keep crawlers away.
-            ->header('X-Robots-Tag', 'noindex, nofollow');
+            // Medical data behind a capability URL — keep crawlers, caches,
+            // referrers, sniffing and framing away.
+            ->withHeaders([
+                'X-Robots-Tag' => 'noindex, nofollow',
+                'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer',
+                'X-Content-Type-Options' => 'nosniff',
+                'X-Frame-Options' => 'DENY',
+            ]);
     }
 
     /**
