@@ -7,7 +7,7 @@ import { useAuth } from './AuthContext';
 import { PET_COLOR_PAIRS } from '../theme';
 
 const PET_BGS = PET_COLOR_PAIRS.map((p) => p.bg);
-import { get, post, patch, put, del, uploadDocument } from '../services/api';
+import { get, post, patch, put, del, uploadDocument, EXTRACTION_TIMEOUT_MS } from '../services/api';
 import { cancelAllLocalReminders, scheduleLocalReminders } from '../services/notifications';
 import { track } from '../services/analytics';
 import { getPref, setPref } from '../services/prefs';
@@ -19,7 +19,7 @@ import { parseDecimal } from '../utils/numbers';
 import { useTickAt } from '../hooks/useTickAt';
 import { useQueryCacheData } from '../hooks/useQueryCacheData';
 import {
-  petsKeys, petRecordsKeys, remindersKeys, gamificationKeys, communityKeys, invitesKeys, lostPetsKeys, notificationsKeys,
+  petsKeys, petRecordsKeys, remindersKeys, gamificationKeys, subscriptionKeys, communityKeys, invitesKeys, lostPetsKeys, notificationsKeys,
   vaultKeys,
 } from '../hooks/queryKeys';
 import i18n from '../i18n';
@@ -33,10 +33,10 @@ const parseToISO = (str) => {
   const trimmed = str.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
   const d = new Date(trimmed);
-  if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+  if (!isNaN(d.getTime())) return dayKey(d);
   const fallback = new Date();
   fallback.setDate(fallback.getDate() + 30);
-  return fallback.toISOString().split('T')[0];
+  return dayKey(fallback);
 };
 
 // ── API → frontend shape mappers ──────────────────────────────────────────────
@@ -596,6 +596,8 @@ export function DataProvider({ children }) {
       loadData();
     } else {
       queryClient.removeQueries({ queryKey: petsKeys.all });
+      queryClient.removeQueries({ queryKey: gamificationKeys.all });
+      queryClient.removeQueries({ queryKey: subscriptionKeys.all });
       queryClient.removeQueries({ queryKey: communityKeys.all });
       queryClient.removeQueries({ queryKey: invitesKeys.all });
       queryClient.removeQueries({ queryKey: lostPetsKeys.all });
@@ -651,7 +653,7 @@ export function DataProvider({ children }) {
   // its review sheet; applying that extraction is the good moment instead.
   const trackCareAction = (actionType) => {
     track('care_action_completed', { action_type: actionType });
-    queryClient.invalidateQueries({ queryKey: gamificationKeys.summary });
+    queryClient.invalidateQueries({ queryKey: gamificationKeys.summary(session.current.userId) });
     if (actionType !== 'document_uploaded') noteGoodMoment('care_action');
   };
 
@@ -741,6 +743,9 @@ export function DataProvider({ children }) {
     // stamps it too — the schedule listener — so a reminders-only recovery
     // still updates the line).
     if (!failed.length) dispatch({ type: 'SET_LAST_SYNCED', payload: Date.now() });
+    // Return whether pets loaded cleanly (callers like Dashboard pull-to-refresh
+    // use this to decide whether to show the "Couldn't load your pets" toast).
+    return results[0]?.status === 'fulfilled';
   };
 
   // Merge the persisted dose-day history with each med's server-side
@@ -994,26 +999,19 @@ export function DataProvider({ children }) {
 
       if (Object.keys(apiUpdate).length > 0) {
         const updated = await patch(`/pets/${petId}`, apiUpdate);
-        updatePetRecord(petId, (existing) => {
-          const merged = {
-            ...existing,
-            ...toPet(updated, {
-              // Map the frontend shape back to the API keys toVax reads — both
-              // dates, or the round-trip silently drops administered_date.
-              vaccinations: existing.vaccinations.map((v) => ({
-                ...v,
-                due_date: v.dueDate,
-                administered_date: v.administeredDate,
-              })),
-              activities: existing.activities,
-              foods: existing.favoriteFoods,
-            }),
-          };
-          // Preserve sub-resources that toPet would otherwise re-map from frontend shape.
-          merged.medications = existing.medications || [];
-          merged.weights = existing.weights || [];
-          return merged;
-        });
+        updatePetRecord(petId, (existing) => ({
+          ...existing,
+          ...toPet(updated),
+          color: updated.color || existing.color,
+          // Keep all six already-mapped client sub-resources directly rather
+          // than round-tripping client objects back through API mappers.
+          vaccinations: existing.vaccinations || [],
+          activities: existing.activities || [],
+          favoriteFoods: existing.favoriteFoods || [],
+          medications: existing.medications || [],
+          weights: existing.weights || [],
+          expenses: existing.expenses || [],
+        }));
         // A weight edit creates a server-side log; refetch so the tracker stays in sync.
         if (updates.weight !== undefined) refreshPetWeights(petId);
       }
@@ -1494,7 +1492,9 @@ export function DataProvider({ children }) {
   // Read a document with the AI and store structured suggestions on it.
   // Throws on failure so the screen can show why (timeout, unsupported type…).
   const extractDocument = async (petId, id) => {
-    const d = await post(`/pets/${petId}/documents/${id}/extract`);
+    const d = await post(`/pets/${petId}/documents/${id}/extract`, undefined, {
+      timeoutMs: EXTRACTION_TIMEOUT_MS,
+    });
     track('document_extracted', { category: d.category });
     // The reading may also have changed the document's title or category.
     await writeQueryCache(vaultKey(petId), (vault) => ({
@@ -1667,11 +1667,14 @@ export function DataProvider({ children }) {
     }
   };
 
+  const reloadData = () => loadData({ fresh: true });
+
   return (
     <DataContext.Provider
       value={{
         dataLoaded: state.dataLoaded,
         lastSyncedAt: state.lastSyncedAt,
+        reloadData,
         rescheduleReminders,
         cancelReminderNotifications,
         medDoseDays: state.medDoseDays,

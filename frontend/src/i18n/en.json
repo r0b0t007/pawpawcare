@@ -541,6 +541,11 @@
       "action": "Add your first pet",
       "benefitsTitle": "What you'll get"
     },
+    "loadFailed": {
+      "title": "Couldn't load your pets",
+      "body": "Check your connection, then try again. Your records are still safe.",
+      "action": "Retry"
+    },
     "celebration": {
       "birthday": "Happy birthday, {{name}}!",
       "gotchaDay_one": "Gotcha day — {{count}} year with {{name}}",
@@ -1713,6 +1718,7 @@
     "errors": {
       "network": "Network error: {{cause}}",
       "networkUnknown": "unknown",
+      "timeout": "Request timed out",
       "refreshFailed": "Couldn't refresh your session ({{status}})",
       "requestFailed": "Request failed ({{status}})",
       "validation": "Validation error",

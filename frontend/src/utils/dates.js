@@ -2,6 +2,13 @@
 // profile word dates and times the same way. Pure functions of their inputs
 // and the app language, unit-tested in en, fr and es.
 import i18n, { intlLocale } from '../i18n';
+import { dayKey } from './streaks';
+
+export { dayKey };
+
+// Local-calendar month key ('YYYY-MM') — same device-local rule as dayKey, so
+// monthly totals never shift into the previous/next month around UTC midnight.
+export const monthKey = (date = new Date()) => dayKey(date)?.slice(0, 7) ?? null;
 
 const t = (key, options) => i18n.t(key, options);
 

@@ -1,19 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet, Modal, Platform,
+  View, Text, ScrollView, Pressable, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
 import { ui, type, radii, petPair, photos } from '../../theme';
 import { emptyPhotoFor } from '../../utils/pets';
 import { Card, Button, Sheet, ConfirmDialog, EmptyState, PetFace, StatusPill, showToast, ScreenHeader, DeleteButton, TextField } from '../../components';
+import DateTimePickerModal from '../../components/DateTimePickerModal';
 import { useInFlight } from '../../hooks/useInFlight';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useToday } from '../../hooks/useToday';
-import { fmtFull, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
+import { dayKey, fmtFull, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
 import { useLocale, useTranslation } from '../../i18n';
 
 // "Lively & Light" vaccine tracker: the pet's face on its identity tint, one
@@ -21,9 +21,6 @@ import { useLocale, useTranslation } from '../../i18n';
 // the Health hub groups them — Needs attention / Upcoming / Done. Each open
 // record shows its status exactly once (a pill, or a quiet relative date for
 // records that aren't due yet). One primary action: "Add vaccine".
-
-const hit = { top: 8, bottom: 8, left: 8, right: 8 };
-// 44pt target around a small icon.
 
 // 'Oct 12, 2026' (null for a missing date, so callers can fall back).
 const formatDisplay = (iso) => (iso ? fmtFull(parseDay(iso)) : null);
@@ -81,17 +78,28 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   const hasAny = needs.length + upcoming.length + done.length > 0;
   const pair = petPair(pet.color);
 
-  const dueDateObj = form.dueDate ? parseDay(form.dueDate) : new Date();
+  const dueDateObj = form.dueDate ? parseDay(form.dueDate) : null;
+  const [savedDueDate, setSavedDueDate] = useState('');
 
-  const onDateChange = (event, selectedDate) => {
-    if (Platform.OS === 'android') setShowDatePicker(false);
-    if (event.type === 'dismissed') return;
-    if (selectedDate) {
-      setForm((f) => ({ ...f, dueDate: selectedDate.toISOString().split('T')[0] }));
-    }
+  const openDatePicker = () => {
+    setSavedDueDate(form.dueDate);
+    setShowDatePicker(true);
   };
 
-  const closeSheet = () => { setModal(false); setForm({ name: '', dueDate: '' }); };
+  const onDateConfirm = (selectedDate) => {
+    const iso = dayKey(selectedDate);
+    if (iso) setForm((f) => ({ ...f, dueDate: iso }));
+  };
+
+  const onDateCancel = () => {
+    setForm((f) => ({ ...f, dueDate: savedDueDate }));
+  };
+
+  const closeSheet = () => {
+    setShowDatePicker(false);
+    setModal(false);
+    setForm({ name: '', dueDate: '' });
+  };
   // A vaccine reminder was just scheduled: the moment to offer notifications
   // (CHW-230). maybeAsk waits for the sheet to finish closing.
   const { maybeAsk, prompt: notificationsPrompt } = useNotificationsPrompt();
@@ -228,7 +236,13 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
       </ScrollView>
 
       {/* Add vaccine sheet */}
-      <Sheet visible={modal} onClose={closeSheet} title={t('vaccines.sheet.title')}>
+      <Sheet visible={modal} onClose={closeSheet} title={t('vaccines.sheet.title')} style={{ maxHeight: '88%' }}>
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ gap: 14 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         <View>
           <Text style={[type.sectionLabel, styles.fieldLabel]}>{t('vaccines.sheet.name')}</Text>
           <TextField
@@ -244,7 +258,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           <Text style={[type.sectionLabel, styles.fieldLabel]}>{t('vaccines.sheet.dueDate')}</Text>
           <Pressable
             style={({ pressed }) => [styles.dateBtn, pressed && { backgroundColor: ui.pressTint }]}
-            onPress={() => setShowDatePicker(true)}
+            onPress={openDatePicker}
             accessibilityRole="button"
             accessibilityLabel={t('vaccines.sheet.dueDateA11y', { date: form.dueDate ? formatDisplay(form.dueDate) : t('vaccines.sheet.notSet') })}
           >
@@ -256,47 +270,27 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           </Pressable>
         </View>
 
+        {/* Inline inside the Sheet so iOS never opens a dropped sibling Modal. */}
+        <DateTimePickerModal
+          visible={showDatePicker}
+          value={dueDateObj}
+          mode="date"
+          inline
+          title={t('vaccines.sheet.dueDate')}
+          cancelLabel={t('vaccines.picker.cancel')}
+          doneLabel={t('vaccines.picker.done')}
+          onConfirm={onDateConfirm}
+          onCancel={onDateCancel}
+          onClose={() => setShowDatePicker(false)}
+        />
+        </ScrollView>
+
         <Button
           label={t('vaccines.sheet.schedule')}
           onPress={handleAdd}
           disabled={!form.name.trim() || !form.dueDate || isBusy('add')}
         />
       </Sheet>
-
-      {showDatePicker && Platform.OS === 'android' && (
-        <DateTimePicker
-          value={dueDateObj}
-          mode="date"
-          display="default"
-          onChange={onDateChange}
-        />
-      )}
-
-      {Platform.OS === 'ios' && (
-        <Modal visible={showDatePicker} transparent animationType="slide">
-          <View style={styles.iosOverlay}>
-            <View style={styles.iosSheet}>
-              <View style={styles.iosHandle} />
-              <View style={styles.iosHeader}>
-                <Pressable accessibilityRole="button" onPress={() => setShowDatePicker(false)} hitSlop={hit}>
-                  <Text style={styles.iosCancel}>{t('vaccines.picker.cancel')}</Text>
-                </Pressable>
-                <Text style={styles.iosTitle}>{t('vaccines.sheet.dueDate')}</Text>
-                <Pressable accessibilityRole="button" onPress={() => setShowDatePicker(false)} hitSlop={hit}>
-                  <Text style={styles.iosDone}>{t('vaccines.picker.done')}</Text>
-                </Pressable>
-              </View>
-              <DateTimePicker
-                value={dueDateObj}
-                mode="date"
-                display="spinner"
-                onChange={onDateChange}
-                style={{ width: '100%' }}
-              />
-            </View>
-          </View>
-        </Modal>
-      )}
 
       <ConfirmDialog
         visible={!!confirm}
@@ -378,36 +372,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: ui.ink,
   },
-  iosOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: ui.overlay,
-  },
-  iosSheet: {
-    backgroundColor: ui.surface,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
-    borderCurve: 'continuous',
-    paddingTop: 14,
-    paddingBottom: 30,
-  },
-  iosHandle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: ui.controlBorder,
-  },
-  iosHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.hairline,
-  },
-  iosTitle: { ...type.cardTitleSm, color: ui.ink },
-  iosCancel: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 13.5, color: ui.sub },
-  iosDone: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: ui.accent },
 });

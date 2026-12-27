@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet,
+  View, Text, ScrollView, Pressable, RefreshControl, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
@@ -9,7 +9,7 @@ import { useObserve } from '../../services/observe';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { usePetsQuery } from '../../hooks/usePets';
-import { usePetRecords } from '../../hooks/usePetRecords';
+import { usePetRecords, usePetRecordsLoadError } from '../../hooks/usePetRecords';
 import { useReminders, useRefreshRemindersOnFocus } from '../../hooks/useReminders';
 import { useFeedCount } from '../../hooks/useFeed';
 import { useUnreadCount } from '../../hooks/useNotifications';
@@ -79,9 +79,10 @@ export default function DashboardScreen({ navigation }) {
   const { user } = useAuth();
   const {
     dataLoaded, medDoseDays, medDoseCounts,
-    markVaccinationComplete, logMedicationDose,
+    markVaccinationComplete, logMedicationDose, reloadData,
   } = useData();
   const pets = usePetRecords();
+  const petsLoadError = usePetRecordsLoadError();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
   const reminders = useReminders();
   useRefreshRemindersOnFocus();
@@ -402,7 +403,30 @@ export default function DashboardScreen({ navigation }) {
   const goPet = (pet) =>
     navigation.navigate('Pets', { screen: 'PetProfile', params: { petId: pet.id } });
   const addPet = () => navigation.navigate('Pets', { screen: 'AddPet' });
-  const noPets = dataLoaded && pets.length === 0;
+  const loadFailed = dataLoaded && petsLoadError && pets.length === 0;
+  const noPets = dataLoaded && !loadFailed && pets.length === 0;
+
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshAll = async ({ notifyOnFail = false } = {}) => {
+    const [reloadRes] = await Promise.allSettled([
+      reloadData?.(),
+      refetchFeed?.(),
+      refetchUnread?.(),
+      refetchGamification?.(),
+    ]);
+    if (notifyOnFail && (reloadRes.status === 'rejected' || reloadRes.value === false)) {
+      showToast(t('home.loadFailed.title'));
+    }
+  };
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshAll({ notifyOnFail: !loadFailed });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const handleRetry = () => run('retry', () => refreshAll({ notifyOnFail: false }));
 
   // `interactive` is false mid-load: the cards show, but opening a pet (or
   // adding one) waits until DataContext has the whole record, so nothing
@@ -451,7 +475,18 @@ export default function DashboardScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
+      >
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.greeting}>
@@ -514,6 +549,25 @@ export default function DashboardScreen({ navigation }) {
               </View>
             </View>
           )
+        ) : loadFailed ? (
+          <Card padded style={styles.errorCard} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <View style={styles.errorIcon}>
+              <MaterialCommunityIcons name="cloud-off-outline" size={24} color={ui.sub} />
+            </View>
+            <Text style={[type.cardTitleSm, styles.errorTitle]}>
+              {t('home.loadFailed.title')}
+            </Text>
+            <Text style={styles.errorBody}>
+              {t('home.loadFailed.body')}
+            </Text>
+            <Button
+              icon="refresh"
+              label={t('home.loadFailed.action')}
+              onPress={handleRetry}
+              disabled={isBusy('retry')}
+              style={styles.errorAction}
+            />
+          </Card>
         ) : noPets ? (
           <View style={styles.empty}>
             <EmptyState
@@ -836,6 +890,24 @@ const styles = StyleSheet.create({
     color: ui.sub,
   },
   empty: { paddingHorizontal: 24, paddingTop: 8 },
+  errorCard: {
+    marginHorizontal: 16,
+    padding: 24,
+    alignItems: 'center',
+    gap: 10,
+  },
+  errorIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: ui.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  errorTitle: { color: ui.ink, textAlign: 'center' },
+  errorBody: { ...type.body, color: ui.sub, textAlign: 'center' },
+  errorAction: { alignSelf: 'stretch', marginTop: 6 },
   loading: { paddingHorizontal: 16 },
   loadingHero: { marginBottom: 22 },
   loadingRow: { flexDirection: 'row', gap: 12, marginTop: 14 },

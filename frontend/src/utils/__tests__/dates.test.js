@@ -1,6 +1,6 @@
 import i18n from '../../i18n';
 import {
-  fmtShort, fmtDay, fmtTime, fmtFull, fmtMonth, fmtClock, fmtDayTime, fmtDate, fmtWeekday, dayDiff, relativeDay, timeAgo, daysOverdue,
+  dayKey, monthKey, fmtShort, fmtDay, fmtTime, fmtFull, fmtMonth, fmtClock, fmtDayTime, fmtDate, fmtWeekday, dayDiff, relativeDay, timeAgo, daysOverdue,
   overdueLabel, parseDay,
 } from '../dates';
 
@@ -89,7 +89,7 @@ describe('daysOverdue / overdueLabel', () => {
   });
 });
 
-describe('parseDay / fmtFull / fmtMonth', () => {
+describe('parseDay / fmtFull / fmtMonth / dayKey / monthKey', () => {
   it('parses calendar dates (or the date part of a timestamp) at local noon', () => {
     expect(parseDay('2026-10-05').getDate()).toBe(5);
     expect(parseDay('2026-10-05T23:30:00Z').getDate()).toBe(5);
@@ -97,6 +97,15 @@ describe('parseDay / fmtFull / fmtMonth', () => {
     expect(fmtFull(parseDay('2026-10-05'))).toBe('Oct 5, 2026');
     expect(fmtMonth(parseDay('2026-10-05'))).toBe('OCT');
     expect(fmtMonth(parseDay(''))).toBe('');
+  });
+
+  it('serializes local dayKey and monthKey without UTC shift', () => {
+    const localDate = new Date(2026, 0, 1, 0, 5, 0);
+    jest.spyOn(localDate, 'toISOString').mockReturnValue('2025-12-31T23:05:00.000Z');
+    expect(dayKey(localDate)).toBe('2026-01-01');
+    expect(monthKey(localDate)).toBe('2026-01');
+    expect(monthKey(new Date('nope'))).toBeNull();
+    jest.restoreAllMocks();
   });
 });
 

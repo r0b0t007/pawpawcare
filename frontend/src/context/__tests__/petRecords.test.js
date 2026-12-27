@@ -29,10 +29,10 @@ jest.mock('../AuthContext', () => ({
 }));
 
 import { DataProvider, useData } from '../DataContext';
-import { usePetRecords, usePetRecordsQuery } from '../../hooks/usePetRecords';
+import { usePetRecords, usePetRecordsLoadError, usePetRecordsQuery } from '../../hooks/usePetRecords';
 import { usePetsQuery } from '../../hooks/usePets';
 import { get, post, patch, del } from '../../services/api';
-import { petsKeys } from '../../hooks/queryKeys';
+import { gamificationKeys, petsKeys, subscriptionKeys } from '../../hooks/queryKeys';
 
 const PET = { id: 'p1', owner_id: 'u1', name: 'Rex', type: 'dog' };
 const MEDS = [
@@ -42,7 +42,7 @@ const MEDS = [
 
 let data;
 function Probe() {
-  data = { ...useData(), pets: usePetRecords() };
+  data = { ...useData(), pets: usePetRecords(), petsLoadError: usePetRecordsLoadError() };
   return null;
 }
 
@@ -180,12 +180,45 @@ describe('pet records in the cache', () => {
   it('are dropped at logout', async () => {
     await mount();
     expect(data.pets).toHaveLength(1);
+    client.setQueryData(gamificationKeys.summary('u1'), { streaks: [{ pet_id: 'p1', current_weeks: 3 }], milestones: [] });
+    client.setQueryData(gamificationKeys.recap('u1'), { since: '2026-10-08', per_pet: [] });
+    client.setQueryData(subscriptionKeys.offerings('u1'), { current: { identifier: 'default' } });
 
     mockUser = null;
     await act(async () => { tree.update(element()); });
 
     expect(data.pets).toEqual([]);
     expect(client.getQueryCache().findAll({ queryKey: ['petRecords'] })).toHaveLength(0);
+    expect(client.getQueryCache().findAll({ queryKey: gamificationKeys.all })).toHaveLength(0);
+    expect(client.getQueryCache().findAll({ queryKey: subscriptionKeys.all })).toHaveLength(0);
+  });
+
+  it('invalidates the signed-in user gamification summary on care actions', async () => {
+    vaccinations = [{ id: 'v1', pet_id: 'p1', name: 'Rabies', status: 'due_soon', due_date: '2026-10-20' }];
+    await mount();
+    client.setQueryData(gamificationKeys.summary('u1'), { streaks: [], milestones: [] });
+    const invalidateSpy = jest.spyOn(client, 'invalidateQueries');
+    patch.mockResolvedValue({ id: 'v1', pet_id: 'p1', name: 'Rabies', status: 'completed', due_date: '2026-10-20', administered_date: '2026-10-15' });
+
+    await act(async () => { await data.markVaccinationComplete('p1', 'v1'); });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: gamificationKeys.summary('u1') });
+  });
+
+  it('reports petsLoadError on failed first load and clears it once reloadData succeeds', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    get.mockImplementation((path) => (path === '/pets' ? Promise.reject(new Error('Network error')) : Promise.resolve([])));
+    await mount();
+    expect(data.dataLoaded).toBe(true);
+    expect(data.pets).toEqual([]);
+    expect(data.petsLoadError).toBe(true);
+
+    get.mockImplementation((path) => (path === '/pets' ? Promise.resolve([PET]) : Promise.resolve([])));
+    await act(async () => { await data.reloadData(); });
+
+    expect(data.petsLoadError).toBe(false);
+    expect(data.pets.map((p) => p.id)).toEqual(['p1']);
+    console.warn.mockRestore();
   });
 });
 
@@ -516,6 +549,57 @@ describe('changes to one pet', () => {
 
     expect(data.pets[0].name).toBe('Max');
     expect(data.pets[0].weights.map((w) => w.id)).toEqual(['w1']);
+  });
+
+  // Regression: updatePet must preserve all six already-mapped client
+  // sub-resources verbatim (not wipe expenses or reset activities[].timeOfDay
+  // by round-tripping client arrays through toPet/toAct/toVax).
+  it('updatePet preserves expenses, activities.timeOfDay, vaccinations.administeredDate, foods, meds, and weights', async () => {
+    get.mockImplementation((path) => {
+      if (path === '/pets') return Promise.resolve([PET]);
+      if (path === '/pets/p1/vaccinations') {
+        return Promise.resolve([
+          { id: 'v1', pet_id: 'p1', name: 'Rabies', due_date: '2026-09-01', status: 'completed', administered_date: '2026-08-30', notes: '3-year' },
+        ]);
+      }
+      if (path === '/pets/p1/activities') {
+        return Promise.resolve([
+          { id: 'a1', pet_id: 'p1', name: 'Evening walk', duration: 45, time_of_day: 'evening', icon: 'walk' },
+        ]);
+      }
+      if (path === '/pets/p1/foods') return Promise.resolve([{ id: 'f1', pet_id: 'p1', name: 'Salmon' }]);
+      if (path === '/pets/p1/medications') return Promise.resolve(MEDS);
+      if (path === '/pets/p1/weights') {
+        return Promise.resolve([{ id: 'w1', pet_id: 'p1', weight: 22.5, unit: 'kg', logged_at: '2026-10-10T08:00:00Z', notes: 'Vet scale' }]);
+      }
+      if (path === '/pets/p1/expenses') {
+        return Promise.resolve([{ id: 'e1', pet_id: 'p1', category: 'vet', amount: 120, incurred_on: '2026-10-12', notes: 'Annual exam' }]);
+      }
+      if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
+      return Promise.resolve([]);
+    });
+    await mount();
+    patch.mockResolvedValue({ ...PET, name: 'Rexy', breed: 'Husky' });
+
+    await act(async () => { await data.updatePet('p1', { name: 'Rexy', breed: 'Husky' }); });
+
+    const updated = data.pets[0];
+    expect(updated.name).toBe('Rexy');
+    expect(updated.breed).toBe('Husky');
+    expect(updated.expenses).toEqual([
+      { id: 'e1', category: 'vet', amount: 120, incurredOn: '2026-10-12', notes: 'Annual exam' },
+    ]);
+    expect(updated.activities).toEqual([
+      { id: 'a1', name: 'Evening walk', duration: 45, timeOfDay: 'evening', icon: 'walk' },
+    ]);
+    expect(updated.vaccinations[0]).toEqual(expect.objectContaining({
+      id: 'v1', name: 'Rabies', dueDate: '2026-09-01', status: 'completed', administeredDate: '2026-08-30', notes: '3-year',
+    }));
+    expect(updated.favoriteFoods).toEqual([{ id: 'f1', name: 'Salmon' }]);
+    expect(updated.medications.map((m) => m.id)).toEqual(['m1', 'm2']);
+    expect(updated.weights).toEqual([
+      { id: 'w1', weight: 22.5, unit: 'kg', loggedAt: '2026-10-10T08:00:00Z', notes: 'Vet scale' },
+    ]);
   });
 
   // Saved on the server: no "couldn't save" because the pet isn't listed.

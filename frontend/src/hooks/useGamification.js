@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
 import { get } from '../services/api';
 import { gamificationKeys } from './queryKeys';
 import i18n from '../i18n';
@@ -25,9 +26,11 @@ async function fetchSummary() {
 const SUMMARY_STALE_MS = 60 * 60 * 1000;
 
 export function useGamificationSummary() {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: gamificationKeys.summary,
+    queryKey: gamificationKeys.summary(user?.id),
     queryFn: fetchSummary,
+    enabled: !!user?.id,
     staleTime: SUMMARY_STALE_MS,
   });
 }
@@ -37,10 +40,11 @@ export function useGamificationSummary() {
 // the Dashboard shows it around the week boundary (Sun–Mon), so there is no
 // point requesting it midweek.
 export function useGamificationRecap(enabled = true) {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: gamificationKeys.recap,
+    queryKey: gamificationKeys.recap(user?.id),
     queryFn: () => get('/gamification/recap'),
-    enabled,
+    enabled: enabled && !!user?.id,
   });
 }
 
