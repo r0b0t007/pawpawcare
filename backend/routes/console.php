@@ -17,22 +17,25 @@ Artisan::command('inspire', function () {
 Schedule::command('reminders:send')->everyMinute()->withoutOverlapping()
     ->sentryMonitor(checkInMargin: 5, maxRuntime: 10, failureIssueThreshold: 3, recoveryThreshold: 1);
 
-// Keep the refresh_tokens table from growing without bound.
-Schedule::command('auth:prune-tokens')->daily();
+// Nightly maintenance jobs are staggered off 00:00 UTC so they never pile on
+// Namecheap's CloudLinux entry-process ceiling alongside hourly / 15-min runs.
+
+// Keep refresh_tokens, password_reset_codes and email_verification_codes bounded.
+Schedule::command('auth:prune-tokens')->dailyAt('01:10')->withoutOverlapping();
 
 // Sweep uploaded images that are no longer referenced (e.g. abandoned picks).
-Schedule::command('uploads:prune')->daily();
+Schedule::command('uploads:prune')->dailyAt('01:35')->withoutOverlapping();
 
 // Permanently purge accounts whose 30-day deletion grace period has passed.
-Schedule::command('accounts:purge-deleted')->daily();
+Schedule::command('accounts:purge-deleted')->dailyAt('02:05')->withoutOverlapping();
 
 // Recompute per-pet weekly care streaks and award new milestones.
-Schedule::command('gamification:nightly')->daily()->withoutOverlapping();
+Schedule::command('gamification:nightly')->dailyAt('02:25')->withoutOverlapping();
 
 // Birthday / gotcha-day / weekly-recap pushes at each user's LOCAL hour —
-// hourly so every timezone gets its morning; the engagement_pushes unique
-// ledger makes reruns no-ops.
-Schedule::command('engagement:send')->hourly()->withoutOverlapping(55);
+// hourly at :05 (off :00 so it doesn't collide with subscriptions:reconcile);
+// the engagement_pushes unique ledger makes reruns no-ops.
+Schedule::command('engagement:send')->hourlyAt(5)->withoutOverlapping(55);
 
 // RevenueCat: retry webhook events that failed, and sync from RevenueCat's API
 // what webhooks can't settle alone (transfers, plan changes). The daily sweep

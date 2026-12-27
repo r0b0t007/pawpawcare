@@ -56,7 +56,9 @@ Route::get('/share/{pet}', [PetShareController::class, 'show'])
 // A read-only sitter handoff: care notes, feeding, active meds, emergency
 // contact. Minted via POST /pets/{pet}/care-link, expiring in days.
 Route::get('/care/{pet}', [CareController::class, 'page'])
-    ->middleware(['signed', 'throttle:60,1,care-page:'])
+    // `hl` (viewer display language) is left out of the signature check:
+    // CareController only feeds it to App::setLocale, never to the data.
+    ->middleware(['signed:'.PublicPageLocale::DISPLAY_PARAM, 'throttle:60,1,care-page:'])
     ->name('pets.care');
 
 // ── Auth (public, rate-limited to blunt brute-force) ─────────────────────────
@@ -135,6 +137,7 @@ Route::middleware(['auth.jwt', 'throttle:api'])->group(function () {
     // Vaccinations
     Route::get('/pets/{pet}/vaccinations', [PetController::class, 'listVaccinations']);
     Route::post('/pets/{pet}/vaccinations', [PetController::class, 'addVaccination']);
+    Route::patch('/pets/{pet}/vaccinations/{vax}', [PetController::class, 'updateVaccination']);
     Route::patch('/pets/{pet}/vaccinations/{vax}/complete', [PetController::class, 'completeVaccination']);
     Route::delete('/pets/{pet}/vaccinations/{vax}', [PetController::class, 'deleteVaccination']);
 

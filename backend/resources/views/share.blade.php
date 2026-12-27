@@ -7,8 +7,9 @@
 <meta name="robots" content="noindex, nofollow">
 <title>{{ __('share.title', ['name' => $pet->name]) }}</title>
 <style>
-  :root { --ink:#27211b; --sub:#7a7066; --line:#eee7de; --card:#fffdf9; --bg:#f6f1ea;
-          --green:#3e7d4f; --green-bg:#e8f3ea; --amber:#a05a00; --amber-bg:#fdf0dd; --accent:#c4663a; }
+  :root { --ink:#27211b; --sub:#655c53; --line:#eee7de; --card:#fffdf9; --bg:#f6f1ea;
+          --green:#2b653b; --green-bg:#e8f3ea; --amber:#8a4c00; --amber-bg:#fdf0dd;
+          --rose:#9f223c; --rose-bg:#fbe9ec; --accent:#a34a20; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink);
          font:15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -22,14 +23,16 @@
   h2 { font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--sub);
        margin:26px 4px 8px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
-  .row { display:flex; align-items:baseline; gap:10px; padding:12px 16px; border-top:1px solid var(--line); }
+  .row { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; padding:12px 16px; border-top:1px solid var(--line); }
   .row:first-child { border-top:0; }
+  .row > :first-child { min-width:0; }
   .row .name { font-weight:600; }
   .row .sub { color:var(--sub); font-size:13px; }
-  .row .right { margin-left:auto; text-align:right; white-space:nowrap; }
+  .row .right { margin-left:auto; text-align:right; max-width:100%; overflow-wrap:anywhere; }
   .badge { display:inline-block; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; }
   .badge.done { background:var(--green-bg); color:var(--green); }
   .badge.due { background:var(--amber-bg); color:var(--amber); }
+  .badge.overdue { background:var(--rose-bg); color:var(--rose); }
   .chart { padding:14px 16px 6px; }
   .chart svg { width:100%; height:auto; display:block; }
   .trend { display:flex; align-items:center; gap:8px; padding:14px 16px 4px; }
@@ -39,10 +42,22 @@
   .trend-flag { padding:0 16px 12px; color:var(--amber); font-size:13px; }
   .empty { padding:14px 16px; color:var(--sub); }
   a.doc { color:var(--accent); text-decoration:none; font-weight:600; }
+  a.doc:hover, a.doc:focus-visible { text-decoration:underline; }
   .langs { display:flex; justify-content:flex-end; gap:12px; margin:0 4px 10px; font-size:13px; }
   .langs a { color:var(--sub); text-decoration:none; }
   .langs a[aria-current] { color:var(--ink); font-weight:600; }
   .foot { margin-top:32px; text-align:center; color:var(--sub); font-size:12.5px; }
+  @media (max-width:480px) {
+    .row .right { text-align:left; margin-left:0; flex-basis:100%; }
+  }
+  @media print {
+    body { background:#fff; color:#000; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .wrap { max-width:none; padding:0; }
+    .langs { display:none; }
+    .hero, .card { border-color:#d8d0c7; box-shadow:none; overflow:visible; }
+    .hero, .row { break-inside:avoid; page-break-inside:avoid; }
+    h2 { break-after:avoid; page-break-after:avoid; }
+  }
 </style>
 </head>
 <body>
@@ -54,7 +69,7 @@
     @endforeach
   </nav>
 
-  <div class="hero">
+  <header class="hero">
     <h1>{{ $pet->name }}</h1>
     <div class="meta">
       {{ $L::label('types', $pet->type, ucfirst($pet->type)) }}{{ $pet->breed ? ' · '.$pet->breed : '' }}{{ $pet->gender ? ' · '.$L::label('genders', $pet->gender, ucfirst($pet->gender)) : '' }}
@@ -65,11 +80,14 @@
       @if ($pet->weight)<span class="fact"><b>{{ __('share.weight') }}</b> {{ $L::decimal($pet->weight) }} {{ $pet->weight_unit }}</span>@endif
       <span class="fact"><b>{{ __('share.microchipped') }}</b> {{ $pet->microchipped ? __('share.yes') : __('share.no') }}</span>
     </div>
-  </div>
+  </header>
 
+  <main>
   <h2>{{ __('share.vaccinations') }}</h2>
   <div class="card">
+    @php($today = \Illuminate\Support\Carbon::today())
     @forelse ($pet->vaccinations as $vax)
+      @php($isOverdue = $vax->status === 'overdue' || ($vax->status !== 'completed' && $vax->due_date && $vax->due_date->lt($today)))
       <div class="row">
         <div>
           <div class="name">{{ $vax->name }}</div>
@@ -78,6 +96,8 @@
         <div class="right">
           @if ($vax->status === 'completed')
             <span class="badge done">{{ __('share.completed') }}</span>
+          @elseif ($isOverdue)
+            <span class="badge overdue">{{ __('share.overdue', ['date' => $L::date($vax->due_date, 'share.date_format')]) }}</span>
           @else
             <span class="badge due">{{ __('share.due', ['date' => $L::date($vax->due_date, 'share.date_format')]) }}</span>
           @endif
@@ -123,7 +143,7 @@
     @if ($weightPath)
       <div class="chart">
         <svg viewBox="0 0 280 72" preserveAspectRatio="none" aria-hidden="true">
-          <polyline points="{{ $weightPath }}" fill="none" stroke="#c4663a" stroke-width="2"
+          <polyline points="{{ $weightPath }}" fill="none" stroke="#a34a20" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
@@ -167,10 +187,11 @@
       @endforeach
     </div>
   @endif
+  </main>
 
-  <div class="foot">
+  <footer class="foot">
     {{ __('share.footer', ['expires' => $L::expiry($expiresAt, 'share.expires_format')]) }}
-  </div>
+  </footer>
 
 </div>
 </body>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\UploadUrl;
+use App\Support\Uploads;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,12 +32,22 @@ class LostPetReport extends Model
 
     protected static function booted(): void
     {
+        // Delete the old photo file once it's been replaced or cleared. Runs
+        // after the write so this row no longer references the file.
+        static::updated(function (LostPetReport $report) {
+            if ($report->wasChanged('photo_url')) {
+                Uploads::deleteIfOrphaned($report->getOriginal('photo_url'));
+            }
+        });
+
         // Defensive: an explicit report delete also removes its broadcast post.
         static::deleting(function (LostPetReport $report) {
             if ($report->post_id) {
                 Post::where('id', $report->post_id)->delete();
             }
         });
+
+        static::deleted(fn (LostPetReport $report) => Uploads::deleteIfOrphaned($report->photo_url));
     }
 
     public function pet(): BelongsTo

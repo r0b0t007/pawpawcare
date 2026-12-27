@@ -1,10 +1,12 @@
 # PawPawCare Laravel API
 FROM php:8.4-cli
 
-# System deps + PHP extensions needed by Laravel + MySQL
+# System deps + PHP extensions needed by Laravel, MySQL, GD image re-encoding, and EXIF rotation
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git unzip libzip-dev libonig-dev \
-    && docker-php-ext-install pdo_mysql mbstring zip bcmath \
+        git unzip libzip-dev libonig-dev libicu-dev \
+        libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype6-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype \
+    && docker-php-ext-install pdo_mysql mbstring zip bcmath intl gd exif \
     && rm -rf /var/lib/apt/lists/*
 
 # Composer

@@ -111,6 +111,24 @@ class MedicationTest extends TestCase
         $this->assertNotNull($list[0]['last_administered_at']);
     }
 
+    public function test_updating_medication_preserves_last_administered_at(): void
+    {
+        [, $token, $pet] = $this->userWithPet();
+        $med = $this->withToken($token)->postJson("/pets/{$pet->id}/medications", [
+            'name' => 'Apoquel', 'dosage' => '5mg', 'frequency' => 'daily', 'times' => ['08:00'],
+        ])->assertCreated()->json();
+
+        $logged = $this->withToken($token)->postJson("/pets/{$pet->id}/medications/{$med['id']}/log", [])
+            ->assertCreated()->json();
+
+        $updated = $this->withToken($token)->patchJson("/pets/{$pet->id}/medications/{$med['id']}", [
+            'dosage' => '10mg',
+        ])->assertOk()->json();
+
+        $this->assertSame('10mg', $updated['dosage']);
+        $this->assertSame($logged['administered_at'], $updated['last_administered_at']);
+    }
+
     public function test_medications_are_owner_scoped(): void
     {
         [, $ownerToken, $pet] = $this->userWithPet();

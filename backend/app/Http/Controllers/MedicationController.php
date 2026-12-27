@@ -73,7 +73,7 @@ class MedicationController extends Controller
             return $med;
         });
 
-        return response()->json($med->fresh()->toApi());
+        return response()->json($med->fresh()->loadMax('logs', 'administered_at')->toApi());
     }
 
     public function destroy(Request $request, string $petId, string $medicationId): JsonResponse

@@ -20,6 +20,9 @@ class Pet extends Model
 
     public $incrementing = false;
 
+    /** @var list<string> photo URLs captured before FK cascade drops lost_pet_reports */
+    private array $pendingLostPetPhotoUrls = [];
+
     protected static function booted(): void
     {
         // Delete the old avatar file once it's been replaced or cleared. Runs
@@ -30,15 +33,26 @@ class Pet extends Model
             }
         });
 
-        static::deleted(fn (Pet $pet) => Uploads::deleteIfOrphaned($pet->avatar_url));
+        static::deleted(function (Pet $pet) {
+            Uploads::deleteIfOrphaned($pet->avatar_url);
+            foreach ($pet->pendingLostPetPhotoUrls as $url) {
+                Uploads::deleteIfOrphaned($url);
+            }
+            $pet->pendingLostPetPhotoUrls = [];
+        });
 
         static::deleting(function (Pet $pet) {
             // DB-level FK cascades bypass Eloquent events, so clean up the lost-pet
-            // broadcast posts here before the pet (and its reports) are removed.
+            // broadcast posts and capture their photo URLs before the pet (and its
+            // reports) are removed.
             $postIds = $pet->lostPetReports()->whereNotNull('post_id')->pluck('post_id');
             if ($postIds->isNotEmpty()) {
                 Post::whereIn('id', $postIds)->delete();
             }
+            $pet->pendingLostPetPhotoUrls = $pet->lostPetReports()
+                ->whereNotNull('photo_url')
+                ->pluck('photo_url')
+                ->all();
 
             // Likewise, the DB cascade would drop document rows without firing their
             // model hook — delete the underlying files here so nothing is orphaned.

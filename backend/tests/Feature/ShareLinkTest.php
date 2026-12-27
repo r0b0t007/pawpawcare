@@ -554,4 +554,33 @@ class ShareLinkTest extends TestCase
         $this->get($url.'&hl=')->assertOk()->assertSee('<html lang="fr">', false);
         $this->get($url.'&hl=%3Cscript%3E')->assertOk()->assertSee('<html lang="fr">', false)->assertDontSee('<script>', false);
     }
+
+    public function test_share_page_distinguishes_overdue_from_upcoming_vaccinations_and_has_landmarks(): void
+    {
+        [$owner, $token] = $this->user();
+        $pet = $this->pet($owner);
+
+        // Even a stale `upcoming` row with a past due_date must render as Overdue.
+        Vaccination::create([
+            'pet_id' => $pet->id, 'name' => 'Bordetella', 'status' => 'upcoming',
+            'due_date' => Carbon::today()->subDays(10)->format('Y-m-d'),
+        ]);
+        Vaccination::create([
+            'pet_id' => $pet->id, 'name' => 'DHPP', 'status' => 'upcoming',
+            'due_date' => Carbon::today()->addDays(20)->format('Y-m-d'),
+        ]);
+
+        $url = $this->mintUrl($token, $pet);
+        $res = $this->get($url)->assertOk();
+        $res->assertSee('badge overdue', false);
+        $res->assertSee('Overdue ·');
+        $res->assertSee('badge due', false);
+        $res->assertSee('<header class="hero">', false);
+        $res->assertSee('<main>', false);
+        $res->assertSee('<footer class="foot">', false);
+        $res->assertSee('@media print', false);
+
+        $this->get($url.'&hl=fr')->assertOk()->assertSee('En retard ·');
+        $this->get($url.'&hl=es')->assertOk()->assertSee('Atrasada ·');
+    }
 }

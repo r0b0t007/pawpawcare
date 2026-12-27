@@ -45,8 +45,16 @@ class GamificationRecap
             ->selectRaw('pet_id, count(*) as n')
             ->groupBy('pet_id')->pluck('n', 'pet_id');
 
+        // Derive overdue from due_date as well as status: vaccinations start as
+        // `upcoming` and are only promoted to `overdue` lazily on list reads, so
+        // checking only `status = 'overdue'` would miss overdue shots for users
+        // who haven't opened the vaccine tracker recently.
+        $today = CarbonImmutable::today()->toDateString();
         $overdue = DB::table('vaccinations')->whereIn('pet_id', $petIds)
-            ->where('status', 'overdue')
+            ->where(function ($q) use ($today) {
+                $q->where('status', 'overdue')
+                    ->orWhere(fn ($sub) => $sub->where('status', 'upcoming')->where('due_date', '<', $today));
+            })
             ->selectRaw('pet_id, count(*) as n')
             ->groupBy('pet_id')->pluck('n', 'pet_id');
 
