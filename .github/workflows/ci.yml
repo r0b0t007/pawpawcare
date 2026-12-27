@@ -72,7 +72,7 @@ jobs:
         run: npx expo export --platform android --output-dir ./dist-ci
 
   website:
-    name: Website tests
+    name: Website & tooling tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -84,7 +84,7 @@ jobs:
           node-version: 22
 
       - name: Run tests
-        run: node --test "tests/website/*.test.mjs"
+        run: node --test "tests/website/*.test.mjs" "tests/tools/*.test.mjs"
 
   audit:
     name: Dependency audit

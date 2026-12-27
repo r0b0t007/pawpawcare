@@ -1,9 +1,54 @@
-# EAS Build archives the whole git repo (the app lives in frontend/). Exclude
-# everything the native build doesn't need — this also drops backend/'s Laravel
-# `public/storage` symlink, which can't be recreated during the shallow clone on
-# Windows (EPERM: symlink) and aborts the upload.
-backend/
-website/
-docs/
-.github/
-.claude/
+# EAS Build archives the whole git repo (the app lives in frontend/), and
+# when .easignore exists it COMPLETELY REPLACES .gitignore. Mirror every
+# secret, build output, and non-app directory here so local `eas build` runs
+# never upload keystores, .env files, node_modules, or design assets.
+
+# Non-app root directories (anchored with leading `/` so future folders under
+# frontend/src/ like `tools/` aren't accidentally excluded; also drops
+# backend/public/storage symlink on Windows).
+/backend/
+/website/
+/docs/
+/design/
+/experiments/
+/loadtest/
+/tests/
+/tools/
+/.github/
+/.claude/
+/.agents/
+/.netlify/
+/.wrangler/
+/.reviews/
+/review.cmd
+/skills-lock.json
+
+# Dependencies & local build outputs
+node_modules/
+**/node_modules/
+/.expo/
+/frontend/.expo/
+/frontend/dist/
+/frontend/dist-ci/
+/frontend/web-build/
+/frontend/modules/*/android/build/
+
+# Signing credentials & secrets — NEVER upload
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+google-service-account.json
+/frontend/google-service-account.json
+
+# Environment files
+.env
+.env.local
+.env.*
+/frontend/.env*
+
+# OS junk
+.DS_Store
+Thumbs.db
