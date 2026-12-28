@@ -71,25 +71,29 @@ gh workflow run mobile-agent-testers.yml \
 
 ## Safety & Isolation Guarantees
 
-- **Zero production API or Sentry traffic on mobile runs:** Every Android and
-  iOS job boots a fresh ephemeral Laravel + SQLite API on `127.0.0.1:8080`
-  seeded by `backend/database/seeders/E2eSeeder.php` (allow-listed to `local`
-  and `testing` on both runtime and config env, plus `E2E_SEEDING=1`). Both E2E
-  builds set `EXPO_PUBLIC_SENTRY_DSN=off` and `SENTRY_DISABLE_AUTO_UPLOAD=true`,
-  and `api.pawpawcare.app`, `o4512223191105536.ingest.us.sentry.io`, and
-  analytics hosts are blocked at DNS and firewall level.
+- **Zero production API, Sentry, or EAS Observe traffic on mobile runs:** Every
+  Android and iOS job boots a fresh ephemeral Laravel + SQLite API on
+  `127.0.0.1:8080` seeded by `backend/database/seeders/E2eSeeder.php`
+  (allow-listed to `local` and `testing` on both runtime and config env, plus
+  `E2E_SEEDING=1`). Both E2E builds set `EXPO_PUBLIC_SENTRY_DSN=off` and
+  `SENTRY_DISABLE_AUTO_UPLOAD=true`, and `api.pawpawcare.app`,
+  `o4512223191105536.ingest.us.sentry.io`, `o.expo.dev`, `u.expo.dev`, and
+  analytics hosts are always blocked at DNS and firewall level.
 - **Read-only web persona:** The opt-in `web-en` persona uses
   `tests/mobile-agents/WEB_BRIEF.md`, which prohibits submitting the waitlist
-  form; prefer pointing `web_url` at a Cloudflare Pages preview deployment when
-  testing website changes.
+  form on any URL; `plan` also rejects custom briefs or `bug_report` runs
+  against `pawpawcare.app`, `www.pawpawcare.app`, and
+  `pawpawcare-website.pages.dev`.
 - **Zero EAS fingerprint impact:** Both E2E builds compile directly in GitHub
   Actions via Expo CNG with `ENVIRONMENT=e2e`. `frontend/eas.json` is
   untouched, and `frontend/app.config.js` returns the base `app.json` config
   unchanged whenever `ENVIRONMENT !== 'e2e'`.
 - **Prompt-injection & secret guards:** `bug_report` accepts maintainer-typed
   repro steps only (public GitHub issue URLs / `#N` references are rejected by
-  `plan`), `ANTHROPIC_API_KEY` is scoped only to persona jobs, and a pre-upload
-  check blocks uploading any artifact containing key material.
+  `plan`), `ANTHROPIC_API_KEY` is scoped only to persona jobs, and a
+  best-effort pre-upload scan blocks artifacts containing plain-text
+  `sk-ant-...` key strings. Use a dedicated, low-spend-limit API key as the
+  primary mitigation.
 - **Budget & concurrency caps:** `max_budget_usd` defaults to `$2.00` per
   persona (hard `$8` ceiling for the 4-persona sweep; typical Sonnet runs spend
   `$0.40–$0.80` per persona), and a `concurrency:` group prevents accidental

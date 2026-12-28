@@ -72,7 +72,7 @@ env:
   PNPM_VERSION: "10.34.10"
   MAESTRO_VERSION: "2.12.1"
   MAESTRO_ZIP_SHA256: "54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7"
-  REQUIRED_BLOCK_HOSTS: "api.pawpawcare.app o4512223191105536.ingest.us.sentry.io sentry.io"
+  REQUIRED_BLOCK_HOSTS: "api.pawpawcare.app o4512223191105536.ingest.us.sentry.io sentry.io o.expo.dev u.expo.dev"
 
 jobs:
   plan:
@@ -174,15 +174,18 @@ jobs:
                 https://*|http://*) ;;
                 *) echo "::error::web_personas requires a valid http(s) web_url"; exit 1 ;;
               esac
-              # Prevent live waitlist emails on production pawpawcare.app: any run
-              # targeting production must keep the read-only pawpawcare_web.md brief.
-              host="$(printf '%s' "$U" | sed -E 's|^https?://([^/:]+).*|\1|' | tr '[:upper:]' '[:lower:]')"
-              if [ "$host" = "pawpawcare.app" ] || [ "$host" = "www.pawpawcare.app" ]; then
-                if [ -n "$BUG_REPORT" ] || { [ "$BRIEF" != "briefs/pawpawcare.md" ] && [ "$BRIEF" != "briefs/pawpawcare_web.md" ]; }; then
-                  echo "::error::Web runs targeting production pawpawcare.app require the read-only pawpawcare_web.md brief and empty bug_report; use a preview URL for custom briefs or repro runs."
-                  exit 1
-                fi
-              fi
+              # Prevent live waitlist emails on production pawpawcare.app (and its
+              # Cloudflare Pages production alias): parse via urllib.parse so
+              # fragments, queries, userinfo, and trailing dots cannot bypass.
+              host="$(python3 -c 'import sys, urllib.parse; h = (urllib.parse.urlsplit(sys.argv[1]).hostname or "").rstrip(".").lower(); print(h)' "$U")"
+              case "$host" in
+                pawpawcare.app|www.pawpawcare.app|pawpawcare-website.pages.dev)
+                  if [ -n "$BUG_REPORT" ] || { [ "$BRIEF" != "briefs/pawpawcare.md" ] && [ "$BRIEF" != "briefs/pawpawcare_web.md" ]; }; then
+                    echo "::error::Web runs targeting production ($host) require the read-only pawpawcare_web.md brief and empty bug_report; use a non-production preview URL for custom briefs or repro runs."
+                    exit 1
+                  fi
+                  ;;
+              esac
               ;;
           esac
 
@@ -372,7 +375,7 @@ jobs:
           APP_DEBUG=false
           DB_CONNECTION=sqlite
           DB_DATABASE=$RUNNER_TEMP/e2e.sqlite
-          CACHE_STORE=array
+          CACHE_STORE=file
           QUEUE_CONNECTION=sync
           MAIL_MAILER=log
           SECRET_KEY=$SECRET_KEY
@@ -590,7 +593,7 @@ jobs:
           APP_DEBUG=false
           DB_CONNECTION=sqlite
           DB_DATABASE=$RUNNER_TEMP/e2e.sqlite
-          CACHE_STORE=array
+          CACHE_STORE=file
           QUEUE_CONNECTION=sync
           MAIL_MAILER=log
           SECRET_KEY=$SECRET_KEY

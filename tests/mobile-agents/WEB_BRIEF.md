@@ -13,9 +13,9 @@ You are testing the **PawPawCare** marketing website in a mobile browser
 - Take a screenshot after EVERY action and inspect it before choosing the next
   action. Number them in order (`01`, `02`, `03`, ...).
 - **NEVER submit the waitlist form with any email address** (real or invented)
-  on production `https://pawpawcare.app` — submitting sends real confirmation
-  emails. You may inspect form layout, focus states, and empty/invalid-format
-  client validation only.
+  on any target URL (production or preview deployments may share email
+  delivery credentials). You may inspect form layout, focus states, and
+  empty/invalid-format client validation only.
 - When inspecting the cookie banner or cookie settings, decline analytics
   cookies so QA traffic never pollutes analytics.
 - Budget: ~20–25 meaningful actions, then write both final report files.
