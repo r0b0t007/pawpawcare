@@ -27,7 +27,7 @@ jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: mockUser, logout: mockLogout }),
 }));
 
-import { DataProvider, useData } from '../../context/DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../../context/DataContext';
 import { useFeedQuery, useFeedCount } from '../useFeed';
 import i18n from '../../i18n';
 import { get, post, del } from '../../services/api';
@@ -122,7 +122,7 @@ describe('reading the feed', () => {
   it('is not part of the full load', async () => {
     await mount(DataOnly);
 
-    expect(get.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining(['/pets', '/reminders']));
+    expect(get.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining([PET_RECORDS_URL, '/reminders']));
     expect(feedCalls()).toBe(0);
   });
 

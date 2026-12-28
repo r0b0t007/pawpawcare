@@ -28,7 +28,7 @@ jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: mockUser, logout: mockLogout }),
 }));
 
-import { DataProvider, useData } from '../../context/DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../../context/DataContext';
 import { useVaultQuery } from '../useVault';
 import { get, post, del, uploadDocument } from '../../services/api';
 
@@ -303,12 +303,12 @@ describe('changing the vault', () => {
 
   it('applying a reading re-reads the vault and the pets', async () => {
     await mount();
-    const petsBefore = calls('/pets');
+    const petsBefore = calls(PET_RECORDS_URL);
     post.mockResolvedValue({ vaccinations: [{ id: 'v1' }] });
 
     await settle(() => data.applyExtraction('p1', 'd2', { vaccinations: [] }));
 
     expect(reads()).toEqual([2, 2, 2]);
-    expect(calls('/pets')).toBe(petsBefore + 1);
+    expect(calls(PET_RECORDS_URL)).toBe(petsBefore + 1);
   });
 });

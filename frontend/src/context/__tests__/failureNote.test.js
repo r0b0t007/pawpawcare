@@ -25,7 +25,7 @@ jest.mock('../AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1' }, logout: jest.fn() }),
 }));
 
-import { DataProvider, useData } from '../DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../DataContext';
 import { get, post, patch } from '../../services/api';
 
 const PET = { id: 'p1', owner_id: 'u1', name: 'Rex', type: 'dog' };
@@ -36,6 +36,7 @@ const apiError = (status, message, code) => Object.assign(new Error(message), { 
 
 let data;
 let tree;
+let client;
 function Probe() {
   data = useData();
   return null;
@@ -44,12 +45,14 @@ function Probe() {
 afterEach(() => {
   act(() => tree?.unmount());
   tree = undefined;
+  client?.clear();
+  client = undefined;
 });
 
 beforeEach(() => {
   jest.clearAllMocks();
   get.mockImplementation((path) => {
-    if (path === '/pets') return Promise.resolve([PET]);
+    if (path === PET_RECORDS_URL || path === '/pets') return Promise.resolve([PET]);
     if (/\/pets\/p1\/medications$/.test(path)) return Promise.resolve([MED]);
     if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
     return Promise.resolve([]);
@@ -57,7 +60,7 @@ beforeEach(() => {
 });
 
 async function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
     tree = TestRenderer.create(
       <QueryClientProvider client={client}>

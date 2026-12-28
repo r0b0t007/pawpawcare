@@ -33,6 +33,7 @@ export default function ListRow({
   return (
     <Row
       onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
       style={
         onPress
           ? ({ pressed }) => [

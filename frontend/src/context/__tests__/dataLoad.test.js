@@ -25,7 +25,7 @@ jest.mock('../AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1' }, logout: mockLogout }),
 }));
 
-import { DataProvider, useData } from '../DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
 import { get } from '../../services/api';
 import { getPref, setPref } from '../../services/prefs';
@@ -54,7 +54,7 @@ function mockApi(overrides = []) {
       if (outcome instanceof Error) return Promise.reject(outcome);
       return Promise.resolve(outcome);
     }
-    if (path === '/pets') return Promise.resolve([PET]);
+    if (path === PET_RECORDS_URL || path === '/pets') return Promise.resolve([PET]);
     if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
     return Promise.resolve([]);
   });
@@ -62,8 +62,9 @@ function mockApi(overrides = []) {
 }
 
 let tree;
+let client;
 async function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
     tree = TestRenderer.create(
       <QueryClientProvider client={client}>
@@ -86,6 +87,8 @@ describe('DataContext initial load', () => {
   afterEach(() => {
     act(() => tree?.unmount());
     tree = undefined;
+    client?.clear();
+    client = undefined;
     console.warn.mockRestore();
   });
 

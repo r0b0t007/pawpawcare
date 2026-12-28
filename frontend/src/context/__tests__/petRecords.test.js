@@ -28,7 +28,7 @@ jest.mock('../AuthContext', () => ({
   useAuth: () => ({ user: mockUser, logout: mockLogout }),
 }));
 
-import { DataProvider, useData } from '../DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../DataContext';
 import { usePetRecords, usePetRecordsLoadError, usePetRecordsQuery } from '../../hooks/usePetRecords';
 import { usePetsQuery } from '../../hooks/usePets';
 import { get, post, patch, del } from '../../services/api';
@@ -63,7 +63,7 @@ beforeEach(() => {
   mockUser = { id: 'u1' };
   vaccinations = [];
   get.mockImplementation((path) => {
-    if (path === '/pets') return Promise.resolve([PET]);
+    if (path === PET_RECORDS_URL) return Promise.resolve([PET]);
     if (path === '/pets/p1/medications') return Promise.resolve(MEDS);
     if (path === '/pets/p1/vaccinations') return Promise.resolve(vaccinations);
     if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
@@ -207,13 +207,13 @@ describe('pet records in the cache', () => {
 
   it('reports petsLoadError on failed first load and clears it once reloadData succeeds', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
-    get.mockImplementation((path) => (path === '/pets' ? Promise.reject(new Error('Network error')) : Promise.resolve([])));
+    get.mockImplementation((path) => (path === PET_RECORDS_URL ? Promise.reject(new Error('Network error')) : Promise.resolve([])));
     await mount();
     expect(data.dataLoaded).toBe(true);
     expect(data.pets).toEqual([]);
     expect(data.petsLoadError).toBe(true);
 
-    get.mockImplementation((path) => (path === '/pets' ? Promise.resolve([PET]) : Promise.resolve([])));
+    get.mockImplementation((path) => (path === PET_RECORDS_URL ? Promise.resolve([PET]) : Promise.resolve([])));
     await act(async () => { await data.reloadData(); });
 
     expect(data.petsLoadError).toBe(false);
@@ -252,7 +252,7 @@ describe('the records query', () => {
 
     expect(calls('/pets/p1/vaccinations')).toBe(1);
     expect(calls('/pets/p1/medications')).toBe(1);
-    expect(calls('/pets')).toBe(1);
+    expect(calls(PET_RECORDS_URL)).toBe(1);
     // A query observer gets the cache's answer on a setTimeout(0) tick.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(early.map((p) => p.name)).toEqual(['Rex']);
@@ -292,8 +292,8 @@ describe('the records query', () => {
     // A focus re-read starts, and its pets list predates the shared pet.
     let answerOld;
     get.mockImplementation((path) => {
-      if (path === '/pets' && !answerOld) return new Promise((resolve) => { answerOld = () => resolve([PET]); });
-      if (path === '/pets') return Promise.resolve([PET, { id: 'p2', owner_id: 'u2', name: 'Milo', type: 'cat' }]);
+      if (path === PET_RECORDS_URL && !answerOld) return new Promise((resolve) => { answerOld = () => resolve([PET]); });
+      if (path === PET_RECORDS_URL) return Promise.resolve([PET, { id: 'p2', owner_id: 'u2', name: 'Milo', type: 'cat' }]);
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
       return Promise.resolve([]);
     });
@@ -331,7 +331,7 @@ describe('the records query', () => {
     get.mockImplementation((path) => {
       if (path === '/pets/p1/weights' && !held) { held = true; return new Promise(() => {}); }
       if (path === '/pets/p1/weights') return Promise.reject(new Error('Network error'));
-      if (path === '/pets') return Promise.resolve([PET]);
+      if (path === PET_RECORDS_URL) return Promise.resolve([PET]);
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
       return Promise.resolve([]);
     });
@@ -364,8 +364,8 @@ describe('the records query', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     let holdPets = true;
     get.mockImplementation((path) => {
-      if (path === '/pets' && holdPets) { holdPets = false; return new Promise(() => {}); }
-      if (path === '/pets') return Promise.resolve([PET]);
+      if (path === PET_RECORDS_URL && holdPets) { holdPets = false; return new Promise(() => {}); }
+      if (path === PET_RECORDS_URL) return Promise.resolve([PET]);
       if (path === '/pets/p1/medications') return Promise.resolve([{ id: 'm3', pet_id: 'p1', name: 'Bravecto', frequency: 'monthly' }]);
       if (path === '/pets/p1/weights') return Promise.reject(new Error('Network error'));
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
@@ -398,8 +398,8 @@ describe('the records query', () => {
     const MILO = { id: 'p2', owner_id: 'u2', name: 'Milo', type: 'cat' };
     let answerOld;
     get.mockImplementation((path) => {
-      if (path === '/pets' && !answerOld) return new Promise((resolve) => { answerOld = () => resolve([PET]); });
-      if (path === '/pets') return Promise.resolve([PET, MILO]);
+      if (path === PET_RECORDS_URL && !answerOld) return new Promise((resolve) => { answerOld = () => resolve([PET]); });
+      if (path === PET_RECORDS_URL) return Promise.resolve([PET, MILO]);
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
       return Promise.resolve([]);
     });
@@ -443,7 +443,7 @@ describe('the records query', () => {
     get.mockImplementation((path) => {
       if (path === '/pets/p1/weights' && !answerOld) return new Promise((resolve) => { answerOld = () => resolve([]); });
       if (path === '/pets/p1/weights') return Promise.resolve(saved ? [newW] : []);
-      if (path === '/pets') return Promise.resolve([PET]);
+      if (path === PET_RECORDS_URL) return Promise.resolve([PET]);
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
       return Promise.resolve([]);
     });
@@ -459,7 +459,7 @@ describe('the records query', () => {
   // The records query and the sign-in load both meet the expired session.
   it('an expired session signs out once', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
-    get.mockImplementation((path) => (path === '/pets'
+    get.mockImplementation((path) => (path === PET_RECORDS_URL
       ? Promise.reject(new Error('SESSION_EXPIRED'))
       : Promise.resolve([])));
     await act(async () => {
@@ -485,7 +485,7 @@ describe('an expired session', () => {
   it('a sign-out that failed is tried again by the next expired request', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockLogout.mockImplementationOnce(() => Promise.reject(new Error('offline')));
-    get.mockImplementation((path) => (path === '/pets' ? Promise.reject(new Error('SESSION_EXPIRED')) : Promise.resolve([])));
+    get.mockImplementation((path) => (path === PET_RECORDS_URL ? Promise.reject(new Error('SESSION_EXPIRED')) : Promise.resolve([])));
     await mount();
     // The query met the expiry first and its sign-out failed; the sign-in
     // load, meeting the same expiry, tries again.
@@ -556,7 +556,7 @@ describe('changes to one pet', () => {
   // by round-tripping client arrays through toPet/toAct/toVax).
   it('updatePet preserves expenses, activities.timeOfDay, vaccinations.administeredDate, foods, meds, and weights', async () => {
     get.mockImplementation((path) => {
-      if (path === '/pets') return Promise.resolve([PET]);
+      if (path === PET_RECORDS_URL) return Promise.resolve([PET]);
       if (path === '/pets/p1/vaccinations') {
         return Promise.resolve([
           { id: 'v1', pet_id: 'p1', name: 'Rabies', due_date: '2026-09-01', status: 'completed', administered_date: '2026-08-30', notes: '3-year' },
@@ -622,7 +622,7 @@ describe('after logout', () => {
   it('a sign-in load that finishes late writes nothing', async () => {
     let answerPets;
     get.mockImplementation((path) => {
-      if (path === '/pets') return new Promise((resolve) => { answerPets = () => resolve([PET]); });
+      if (path === PET_RECORDS_URL) return new Promise((resolve) => { answerPets = () => resolve([PET]); });
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
       return Promise.resolve([]);
     });
@@ -649,7 +649,7 @@ describe('after logout', () => {
     await mount();
     let holdPets = true;
     get.mockImplementation((path) => {
-      if (path === '/pets' && holdPets) { holdPets = false; return new Promise(() => {}); }
+      if (path === PET_RECORDS_URL && holdPets) { holdPets = false; return new Promise(() => {}); }
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
       return Promise.resolve([]);
     });
@@ -692,7 +692,7 @@ describe('after logout', () => {
     await act(async () => { tree.update(element()); });
     let answerPets;
     get.mockImplementation((path) => {
-      if (path === '/pets') return new Promise((resolve) => { answerPets = () => resolve([{ ...PET, id: 'p9', owner_id: 'u2' }]); });
+      if (path === PET_RECORDS_URL) return new Promise((resolve) => { answerPets = () => resolve([{ ...PET, id: 'p9', owner_id: 'u2' }]); });
       if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
       return Promise.resolve([]);
     });
@@ -731,7 +731,7 @@ describe('after logout', () => {
   // added afterwards, as before.
   it('a failed first load still shows a pet added afterwards', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
-    get.mockImplementation((path) => (path === '/pets' ? Promise.reject(new Error('Network error')) : Promise.resolve([])));
+    get.mockImplementation((path) => (path === PET_RECORDS_URL ? Promise.reject(new Error('Network error')) : Promise.resolve([])));
     await mount();
     expect(data.pets).toEqual([]);
     post.mockResolvedValue({ id: 'p2', owner_id: 'u1', name: 'Milo', type: 'cat' });
@@ -790,5 +790,122 @@ describe('the day rolling over', () => {
     await act(async () => { handlers.forEach((h) => h('active')); });
 
     expect(data.pets).toBe(before);
+  });
+});
+
+describe('Phase 2 Track 2 architecture upgrades', () => {
+  it('bulk-hydrates all six sub-resources from one GET /pets?include=... request', async () => {
+    get.mockImplementation((path) => {
+      if (path === PET_RECORDS_URL) {
+        return Promise.resolve([{
+          ...PET,
+          vaccinations: [{ id: 'v1', pet_id: 'p1', name: 'Rabies', due_date: '2099-05-01', status: 'upcoming' }],
+          activities: [{ id: 'a1', pet_id: 'p1', name: 'Walk', duration: '30', time_of_day: 'evening', icon: 'walk' }],
+          foods: [{ id: 'f1', pet_id: 'p1', name: 'Salmon' }],
+          medications: MEDS,
+          weights: [{ id: 'w1', pet_id: 'p1', weight: 22.5, unit: 'kg', logged_at: '2026-10-01' }],
+          expenses: [{ id: 'e1', pet_id: 'p1', category: 'vet', amount: 90, incurred_on: '2026-10-01' }],
+        }]);
+      }
+      if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
+      return Promise.resolve([]);
+    });
+
+    await mount();
+
+    const petSubCalls = get.mock.calls.filter(([p]) => p.startsWith('/pets/p1/'));
+    expect(petSubCalls).toHaveLength(0);
+    expect(data.pets).toHaveLength(1);
+    expect(data.pets[0].vaccinations[0].name).toBe('Rabies');
+    expect(data.pets[0].activities[0].timeOfDay).toBe('evening');
+    expect(data.pets[0].favoriteFoods[0].name).toBe('Salmon');
+    expect(data.pets[0].medications).toHaveLength(2);
+    expect(data.pets[0].weights[0].weight).toBe(22.5);
+    expect(data.pets[0].expenses[0].amount).toBe(90);
+    expect(data.pets[0].missing).toBeUndefined();
+  });
+
+  it('rescheduleVaccination PATCHes the shot, updates cache, and refetches reminders', async () => {
+    vaccinations = [{ id: 'v1', pet_id: 'p1', name: 'Rabies', due_date: '2026-01-01', status: 'overdue', notes: 'old' }];
+    await mount();
+    const remindersBefore = get.mock.calls.filter(([p]) => p === '/reminders').length;
+    patch.mockResolvedValue({
+      id: 'v1', pet_id: 'p1', name: 'Rabies Booster', due_date: '2099-06-15', status: 'upcoming', notes: 'rescheduled',
+    });
+
+    let updated;
+    await act(async () => {
+      updated = await data.rescheduleVaccination('p1', 'v1', {
+        dueDate: '2099-06-15', name: 'Rabies Booster', notes: 'rescheduled',
+      });
+    });
+
+    expect(patch).toHaveBeenCalledWith('/pets/p1/vaccinations/v1', {
+      due_date: '2099-06-15', name: 'Rabies Booster', notes: 'rescheduled',
+    });
+    expect(updated).toEqual(expect.objectContaining({ id: 'v1', name: 'Rabies Booster', dueDate: '2099-06-15', status: 'upcoming' }));
+    expect(data.pets[0].vaccinations[0].dueDate).toBe('2099-06-15');
+    expect(get.mock.calls.filter(([p]) => p === '/reminders').length).toBeGreaterThan(remindersBefore);
+  });
+
+  it('deleteWeight clears pet.weight to null when the final entry is removed', async () => {
+    get.mockImplementation((path) => {
+      if (path === PET_RECORDS_URL) {
+        return Promise.resolve([{
+          ...PET,
+          weight: 14.5,
+          vaccinations: [], activities: [], foods: [], medications: [], expenses: [],
+          weights: [{ id: 'w1', pet_id: 'p1', weight: 14.5, unit: 'kg', logged_at: '2026-10-01' }],
+        }]);
+      }
+      return Promise.resolve([]);
+    });
+    await mount();
+    del.mockResolvedValue(null);
+
+    await act(async () => { await data.deleteWeight('p1', 'w1'); });
+
+    expect(data.pets[0].weights).toEqual([]);
+    expect(data.pets[0].weight).toBeNull();
+  });
+
+  it('throwing mutations trigger logout on SESSION_EXPIRED while still rejecting', async () => {
+    await mount();
+    post.mockRejectedValueOnce(new Error('SESSION_EXPIRED'));
+
+    await act(async () => {
+      await expect(data.addClinic('p1', { name: 'Happy Paws' })).rejects.toThrow('SESSION_EXPIRED');
+    });
+
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps useData() context value memoized across unrelated parent re-renders', async () => {
+    const snapshots = [];
+    function MemoProbe() {
+      snapshots.push(useData());
+      return null;
+    }
+    await act(async () => {
+      tree = TestRenderer.create(
+        <QueryClientProvider client={client}>
+          <DataProvider>
+            <MemoProbe />
+          </DataProvider>
+        </QueryClientProvider>,
+      );
+    });
+    const afterMount = snapshots[snapshots.length - 1];
+    await act(async () => {
+      tree.update(
+        <QueryClientProvider client={client}>
+          <DataProvider>
+            <MemoProbe />
+          </DataProvider>
+        </QueryClientProvider>,
+      );
+    });
+
+    expect(snapshots[snapshots.length - 1]).toBe(afterMount);
   });
 });

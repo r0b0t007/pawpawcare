@@ -1,9 +1,11 @@
-// Accessibility guards from the CHW-159 audit, so the fixes can't quietly
-// regress: every tappable is announced (icon-only ones by name), every
-// placeholder uses the AA token, and the color pairs the app actually uses
-// keep WCAG AA contrast.
+// Accessibility guards from the CHW-159 audit (upgraded to Babel AST so
+// dynamic pressable wrappers like `const Row = onPress ? Pressable : View`
+// can't slip past regex scanning): every tappable declares accessibilityRole,
+// icon-only ones also carry accessibilityLabel, every placeholder uses the AA
+// token, and the color pairs the app actually uses keep WCAG AA contrast.
 const fs = require('fs');
 const path = require('path');
+const { parse } = require('@babel/parser');
 import { ui, PET_COLOR_PAIRS } from '../theme';
 import { contrast } from '../test-utils/contrast';
 
@@ -19,49 +21,148 @@ function sourceFiles(dir) {
 const FILES = sourceFiles(SRC);
 const rel = (file) => path.relative(SRC, file).replace(/\\/g, '/');
 
-// Each <Tag …> element: its opening tag (skipping `>` inside {…}) and body.
-function elements(src, tag) {
-  const out = [];
-  const re = new RegExp(`<${tag}\\b`, 'g');
-  let m;
-  while ((m = re.exec(src))) {
-    let depth = 0;
-    let i = m.index + m[0].length;
-    for (; i < src.length; i += 1) {
-      const c = src[i];
-      if (c === '{') depth += 1;
-      else if (c === '}') depth -= 1;
-      else if (c === '>' && depth === 0) break;
-    }
-    const opening = src.slice(m.index, i + 1);
-    const close = opening.endsWith('/>') ? -1 : src.indexOf(`</${tag}>`, i);
-    out.push({
-      opening,
-      body: close === -1 ? '' : src.slice(i + 1, close),
-      line: src.slice(0, m.index).split('\n').length,
-    });
-  }
-  return out;
+const DIRECT_PRESSABLES = new Set([
+  'Pressable', 'AnimatedPressable', 'TouchableOpacity', 'TouchableHighlight',
+]);
+
+function jsxTagName(nameNode) {
+  if (!nameNode) return null;
+  if (nameNode.type === 'JSXIdentifier') return nameNode.name;
+  if (nameNode.type === 'JSXMemberExpression') return `${jsxTagName(nameNode.object)}.${nameNode.property.name}`;
+  return null;
 }
 
-const PRESSABLES = ['Pressable', 'AnimatedPressable', 'TouchableOpacity', 'TouchableHighlight'];
+function referencesPressable(node) {
+  if (!node || typeof node.type !== 'string') return false;
+  if (node.type === 'Identifier' && DIRECT_PRESSABLES.has(node.name)) return true;
+  if (node.type === 'ConditionalExpression') {
+    return referencesPressable(node.consequent) || referencesPressable(node.alternate);
+  }
+  if (node.type === 'LogicalExpression') {
+    return referencesPressable(node.left) || referencesPressable(node.right);
+  }
+  return false;
+}
 
-test('every tappable has a role, and icon-only ones also have a label', () => {
+function subtreeHasVisibleText(node) {
+  if (!node || typeof node.type !== 'string') return false;
+  if (node.type === 'JSXElement') {
+    const tag = jsxTagName(node.openingElement.name);
+    if (tag === 'Text' || tag === 'FitText') return true;
+    for (const attr of node.openingElement.attributes) {
+      if (attr.type === 'JSXAttribute' && (attr.name.name === 'label' || attr.name.name === 'title')) {
+        return true;
+      }
+    }
+    return node.children.some(subtreeHasVisibleText);
+  }
+  if (node.type === 'JSXFragment') return node.children.some(subtreeHasVisibleText);
+  if (node.type === 'JSXExpressionContainer') return subtreeHasVisibleText(node.expression);
+  for (const val of Object.values(node)) {
+    if (Array.isArray(val)) {
+      if (val.some(subtreeHasVisibleText)) return true;
+    } else if (val && typeof val === 'object' && val.type && subtreeHasVisibleText(val)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function spreadHasProp(node, propName) {
+  if (!node || typeof node.type !== 'string') return false;
+  if (node.type === 'ObjectExpression') {
+    return node.properties.some(
+      (p) => p.type === 'ObjectProperty'
+        && ((p.key.type === 'Identifier' && p.key.name === propName)
+          || (p.key.type === 'StringLiteral' && p.key.value === propName)),
+    );
+  }
+  if (node.type === 'ConditionalExpression') {
+    return spreadHasProp(node.consequent, propName) || spreadHasProp(node.alternate, propName);
+  }
+  if (node.type === 'LogicalExpression') {
+    return spreadHasProp(node.left, propName) || spreadHasProp(node.right, propName);
+  }
+  return false;
+}
+
+function auditPressables(fileLabel, src) {
+  const ast = parse(src, { sourceType: 'module', plugins: ['jsx'] });
+  const dynamicAliases = new Set();
   const problems = [];
-  FILES.forEach((file) => {
-    const src = fs.readFileSync(file, 'utf8');
-    PRESSABLES.forEach((tag) => {
-      elements(src, tag).forEach(({ opening, body, line }) => {
-        const hasRole = /accessibilityRole/.test(opening);
-        const hasLabel = /accessibilityLabel/.test(opening);
-        // Visible text inside (or a label/title prop on a child component).
-        const hasText = /<Text\b|\blabel=|\btitle=/.test(body);
-        if (!hasRole && !hasLabel) problems.push(`${rel(file)}:${line} has no role or label`);
-        else if (!hasText && !hasLabel) problems.push(`${rel(file)}:${line} is icon-only with no label`);
-      });
-    });
-  });
+
+  // Pass 1: find local aliases like `const Row = onPress ? Pressable : View`.
+  const collectAliases = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && referencesPressable(node.init)) {
+      dynamicAliases.add(node.id.name);
+    }
+    for (const val of Object.values(node)) {
+      if (Array.isArray(val)) val.forEach(collectAliases);
+      else if (val && typeof val === 'object' && val.type) collectAliases(val);
+    }
+  };
+  collectAliases(ast.program);
+
+  // Pass 2: check every direct or dynamic-alias pressable JSXElement.
+  const inspect = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'JSXElement') {
+      const tag = jsxTagName(node.openingElement.name);
+      if (DIRECT_PRESSABLES.has(tag) || dynamicAliases.has(tag)) {
+        const attrs = new Set();
+        const spreads = [];
+        for (const attr of node.openingElement.attributes) {
+          if (attr.type === 'JSXAttribute') attrs.add(attr.name.name);
+          else if (attr.type === 'JSXSpreadAttribute') spreads.push(attr.argument);
+        }
+        const hasRole = attrs.has('accessibilityRole') || spreads.some((s) => spreadHasProp(s, 'accessibilityRole'));
+        const hasLabel = attrs.has('accessibilityLabel') || spreads.some((s) => spreadHasProp(s, 'accessibilityLabel'));
+        const hasText = node.children.some(subtreeHasVisibleText);
+        const line = node.openingElement.loc.start.line;
+        if (!hasRole) {
+          problems.push(`${fileLabel}:${line} <${tag}> is missing accessibilityRole`);
+        } else if (!hasText && !hasLabel) {
+          problems.push(`${fileLabel}:${line} <${tag}> is icon-only with no accessibilityLabel`);
+        }
+      }
+    }
+    for (const val of Object.values(node)) {
+      if (Array.isArray(val)) val.forEach(inspect);
+      else if (val && typeof val === 'object' && val.type) inspect(val);
+    }
+  };
+  inspect(ast.program);
+  return problems;
+}
+
+test('every tappable has an accessibilityRole, and icon-only ones also have a label', () => {
+  const problems = FILES.flatMap((file) => auditPressables(rel(file), fs.readFileSync(file, 'utf8')));
   expect(problems).toEqual([]);
+});
+
+test('the AST pressable guard catches missing roles, dynamic aliases, opaque spreads, and unlabeled icons', () => {
+  const sample = [
+    'export default function Demo({ onPress, rest }) {',
+    '  const Row = onPress ? Pressable : View;',
+    '  return (',
+    '    <View>',
+    '      <Pressable accessibilityLabel="Close" onPress={onPress}><Icon /></Pressable>',
+    '      <Row onPress={onPress}><Text>Tap</Text></Row>',
+    '      <Pressable accessibilityRole="button" onPress={onPress}><Icon /></Pressable>',
+    '      <Pressable {...rest}><Icon /></Pressable>',
+    '      <Row {...(onPress ? { onPress, accessibilityRole: "button" } : {})}><Text>Ok</Text></Row>',
+    '      <Pressable accessibilityRole="button" accessibilityLabel="Ok" onPress={onPress}><Icon /></Pressable>',
+    '    </View>',
+    '  );',
+    '}',
+  ].join('\n');
+  expect(auditPressables('sample.js', sample)).toEqual([
+    'sample.js:5 <Pressable> is missing accessibilityRole',
+    'sample.js:6 <Row> is missing accessibilityRole',
+    'sample.js:7 <Pressable> is icon-only with no accessibilityLabel',
+    'sample.js:8 <Pressable> is missing accessibilityRole',
+  ]);
 });
 
 test('every placeholder uses the ui.placeholder token (AA on light backgrounds)', () => {

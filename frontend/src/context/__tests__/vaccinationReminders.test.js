@@ -26,7 +26,7 @@ jest.mock('../AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1' }, logout: jest.fn() }),
 }));
 
-import { DataProvider, useData } from '../DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../DataContext';
 import { useReminders } from '../../hooks/useReminders';
 import { get, patch, post, del } from '../../services/api';
 import { scheduleLocalReminders } from '../../services/notifications';
@@ -38,6 +38,7 @@ const REMINDER = { id: 'r1', title: 'Vaccination due: Rabies', enabled: true, ne
 let data;
 let serverReminders;
 let tree;
+let client;
 function Probe() {
   data = { ...useData(), reminders: useReminders() };
   return null;
@@ -47,6 +48,8 @@ function Probe() {
 afterEach(() => {
   act(() => tree?.unmount());
   tree = undefined;
+  client?.clear();
+  client = undefined;
 });
 
 beforeEach(() => {
@@ -54,7 +57,7 @@ beforeEach(() => {
   data = undefined;
   serverReminders = [REMINDER];
   get.mockImplementation((path) => {
-    if (path === '/pets') return Promise.resolve([PET]);
+    if (path === PET_RECORDS_URL || path === '/pets') return Promise.resolve([PET]);
     if (/\/pets\/p1\/vaccinations$/.test(path)) return Promise.resolve([VAX]);
     if (path === '/reminders') return Promise.resolve(serverReminders);
     if (path === '/notifications') return Promise.resolve({ notifications: [], unread_count: 0 });
@@ -63,7 +66,7 @@ beforeEach(() => {
 });
 
 async function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
     tree = TestRenderer.create(
       <QueryClientProvider client={client}>
