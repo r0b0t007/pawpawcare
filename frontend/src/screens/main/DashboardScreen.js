@@ -627,7 +627,7 @@ export default function DashboardScreen({ navigation }) {
                 onReschedule={() =>
                   navigation.navigate('Pets', {
                     screen: 'VaccinationTracker',
-                    params: { petId: upNext.pet.id },
+                    params: { petId: upNext.pet.id, rescheduleVaccinationId: upNext.id },
                   })
                 }
               />
@@ -726,9 +726,19 @@ export default function DashboardScreen({ navigation }) {
                 </View>
               ) : (
                 weekItems.map((item, i) => (
-                  <View
+                  <Pressable
                     key={item.key}
-                    style={[styles.weekRow, i < weekItems.length - 1 && styles.rowDivider]}
+                    accessibilityRole="button"
+                    onPress={() => (
+                      item.vaxId && item.pet
+                        ? navigation.navigate('Pets', { screen: 'VaccinationTracker', params: { petId: item.pet.id } })
+                        : navigation.navigate('Reminders')
+                    )}
+                    style={({ pressed }) => [
+                      styles.weekRow,
+                      i < weekItems.length - 1 && styles.rowDivider,
+                      pressed && { backgroundColor: ui.pressTint },
+                    ]}
                   >
                     {item.pet ? (
                       <PetFace pet={item.pet} size={36} />
@@ -746,7 +756,7 @@ export default function DashboardScreen({ navigation }) {
                     ) : (
                       <Text style={styles.relDay}>{relativeDay(item.date, today)}</Text>
                     )}
-                  </View>
+                  </Pressable>
                 ))
               )}
             </Card>

@@ -349,7 +349,7 @@ export default function ProfileScreen({ navigation }) {
         </Card>
       </ScrollView>
 
-      <Sheet visible={exportOpen} onClose={() => setExportOpen(false)} title={t('profile.export.sheetTitle')}>
+      <Sheet scrollable visible={exportOpen} onClose={() => setExportOpen(false)} title={t('profile.export.sheetTitle')}>
         {pets.length > 1 && (
           <View>
             <Text style={[type.sectionLabel, styles.sheetLabel]}>{t('profile.export.pets')}</Text>
@@ -385,7 +385,7 @@ export default function ProfileScreen({ navigation }) {
       </Sheet>
 
       {/* One choice in a set: radio chips, like the export format. */}
-      <Sheet visible={languageOpen} onClose={() => setLanguageOpen(false)} title={t('profile.language.sheetTitle')}>
+      <Sheet scrollable visible={languageOpen} onClose={() => setLanguageOpen(false)} title={t('profile.language.sheetTitle')}>
         <View style={styles.sheetChips}>
           {LANGUAGE_CHOICES.map((choice) => (
             <Chip

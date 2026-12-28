@@ -514,10 +514,15 @@ export default function AddPetScreen({ navigation }) {
 
   if (created) {
     const name = created.name;
+    // Prefer the saved pet photo over the decorative stock hug; never show an
+    // unsaved localPreview whose upload failed.
+    const heroSource = created.avatarUrl
+      ? { uri: resolveAsset(created.avatarUrl) }
+      : photos.successHug;
     return (
       <View style={styles.safe}>
         <Image
-          source={photos.successHug}
+          source={heroSource}
           style={styles.successPhoto}
           resizeMode="cover"
           accessibilityIgnoresInvertColors
@@ -578,7 +583,7 @@ export default function AddPetScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.header}>
           <View style={styles.topRow}>
             <Pressable

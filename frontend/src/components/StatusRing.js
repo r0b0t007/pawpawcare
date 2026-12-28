@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Image } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -24,6 +24,9 @@ export default function StatusRing({
   style,
 }) {
   const ring = status ? PET_STATUS[status]?.ring : ringColor || null;
+  const [imgError, setImgError] = useState(false);
+  useEffect(() => { setImgError(false); }, [photo]);
+  const showPhoto = !!photo && !imgError;
 
   const avatar = (
     <View
@@ -37,12 +40,13 @@ export default function StatusRing({
         overflow: 'hidden',
       }}
     >
-      {photo ? (
-        <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} />
+      {showPhoto ? (
+        <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} onError={() => setImgError(true)} />
       ) : icon ? (
         <MaterialCommunityIcons name={icon} size={Math.round(size * 0.54)} color={textColor} />
       ) : (
         <Text
+          maxFontSizeMultiplier={1.2}
           style={{
             fontFamily: 'PlusJakartaSans_800ExtraBold',
             fontSize: Math.round(size * 0.39),

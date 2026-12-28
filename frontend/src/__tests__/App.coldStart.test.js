@@ -77,6 +77,8 @@ jest.mock('../services/notifications', () => ({
   clearLastNotificationResponseAsync: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('../i18n', () => ({
+  __esModule: true,
+  default: { t: (key) => key },
   initI18n: () => Promise.resolve(),
 }));
 

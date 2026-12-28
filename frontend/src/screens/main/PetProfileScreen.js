@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  View, Text, Pressable, StyleSheet,
-  TextInput, Platform, Share, ActivityIndicator, Image,
+  View, Text, Pressable,
+  TextInput, Platform, Image, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -17,7 +17,7 @@ import { breedLabel, petPhoto, isPetOwner } from '../../utils/pets';
 import { dosesPerDay, dosesTakenOn } from '../../utils/doses';
 import { convertWeight, weightInsight } from '../../utils/weight';
 import { medicationStreak, medicationStreakLabel, dayKey } from '../../utils/streaks';
-import { fmtDate, fmtFull, fmtMonth, fmtShort, fmtTime, parseDay } from '../../utils/dates';
+import { fmtFull, fmtShort, fmtTime, parseDay } from '../../utils/dates';
 import { useLocale, useTranslation } from '../../i18n';
 import { useGamificationSummary, milestoneLabel } from '../../hooks/useGamification';
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
@@ -27,11 +27,17 @@ import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useMyLostReportsQuery } from '../../hooks/useLostPets';
 import { formatDecimal, parseDecimal, pluralCount } from '../../utils/numbers';
 import { track } from '../../services/analytics';
-import { ui, type, radii, motion, petPair, scrim } from '../../theme';
+import { ui, type, motion, petPair, scrim } from '../../theme';
 import {
   Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
   Button, Sheet, ConfirmDialog, MilestoneRow, showToast, speciesIcon, petHealthStatus,
 } from '../../components';
+import { petProfileStyles as styles } from './petProfile/petProfileStyles';
+import WeightSparkline from './petProfile/WeightSparkline';
+import { MedicationRow, ActivityRow, IconChip, AddRow } from './petProfile/ProfileRowParts';
+import VetShareSheet from './petProfile/VetShareSheet';
+import CareNotesPanel from './petProfile/CareNotesPanel';
+import CareTeamSheet from './petProfile/CareTeamSheet';
 
 // "Lively & Light" profile: a full-bleed photo hero (or the pet's identity
 // tint + species glyph when there's no photo — never stock imagery), then a
@@ -77,7 +83,6 @@ const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 // '' for a missing date (callers supply their own fallback text).
 const shortDate = (iso) => (iso ? fmtShort(parseDay(iso)) : '');
 const fullDate = (iso) => (iso ? fmtFull(parseDay(iso)) : '');
-const monthLabel = (iso) => (iso ? fmtMonth(parseDay(iso)) : '');
 
 const HERO_HEIGHT = 400;
 
@@ -159,9 +164,12 @@ export default function PetProfileScreen({ navigation, route }) {
   const [newWeight, setNewWeight] = useState({ value: '' });
   const [newExpense, setNewExpense] = useState({ category: 'vet', amount: '', notes: '' });
   const [share, setShare] = useState(null); // { owner, members, invites }
+  const [shareStatus, setShareStatus] = useState('loading'); // 'loading' | 'loaded' | 'error'
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteError, setInviteError] = useState(null);
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [photoError, setPhotoError] = useState(false);
+  const menuTimerRef = useRef(null);
 
   // Screen-level confirm (for actions triggered outside any sheet). Sheets
   // render their own nested ConfirmDialog so iOS doesn't drop the modal.
@@ -184,12 +192,32 @@ export default function PetProfileScreen({ navigation, route }) {
   const { run, isBusy } = useInFlight();
   const askConfirm = (cfg) => setConfirm(cfg);
 
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
+
   const loadShare = useCallback(async () => {
-    const data = await getPetShare(petId);
-    if (data) setShare(data);
+    setShareStatus('loading');
+    try {
+      const data = await getPetShare(petId);
+      if (!mountedRef.current) return;
+      if (data) {
+        setShare(data);
+        setShareStatus('loaded');
+      } else {
+        setShareStatus('error');
+      }
+    } catch (_) {
+      if (mountedRef.current) setShareStatus('error');
+    }
   }, [getPetShare, petId]);
 
   useEffect(() => { loadShare(); }, [loadShare]);
+
+  const rawPhotoUri = pet ? (petPhoto(pet) || null) : null;
+  useEffect(() => { setPhotoError(false); }, [rawPhotoUri]);
+  useEffect(() => () => {
+    if (menuTimerRef.current) clearTimeout(menuTimerRef.current);
+  }, []);
 
   // Hooks must run on every render, so these sit above the `!pet` early
   // return: the profile stays mounted while a deleted/left pet is popped, and
@@ -459,7 +487,11 @@ export default function PetProfileScreen({ navigation, route }) {
   // presented while another is still dismissing (Sheet exits in ≤300ms).
   const fromMenu = (fn) => {
     setMenuSheet(false);
-    setTimeout(fn, 320);
+    if (menuTimerRef.current) clearTimeout(menuTimerRef.current);
+    menuTimerRef.current = setTimeout(() => {
+      menuTimerRef.current = null;
+      fn();
+    }, 320);
   };
 
   // ── Derived data ──
@@ -494,7 +526,7 @@ export default function PetProfileScreen({ navigation, route }) {
 
   const foods = pet.favoriteFoods || [];
   const pair = petPair(pet.color);
-  const photoUri = petPhoto(pet) || null;
+  const photoUri = !photoError ? rawPhotoUri : null;
   const heroFg = photoUri ? ui.onAccent : ui.ink;
   const speciesLabel = [
     pet.type ? t(`pets.types.${pet.type}`, { defaultValue: cap(pet.type) }) : t('petProfile.hero.pet'),
@@ -518,7 +550,9 @@ export default function PetProfileScreen({ navigation, route }) {
 
   const memberCount = (share?.members || []).length;
   const teamSummary = !share
-    ? t('petProfile.team.loading')
+    ? shareStatus === 'error'
+      ? t('petProfile.team.loadFailed')
+      : t('petProfile.team.loading')
     : isOwner
       ? memberCount > 0
         ? t('petProfile.team.youPlus', { count: memberCount })
@@ -703,6 +737,7 @@ export default function PetProfileScreen({ navigation, route }) {
                   <Pressable
                     onPress={() => handleDeleteWeight(w)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={styles.iconAction}
                     accessibilityRole="button"
                     accessibilityLabel={t('petProfile.overview.deleteWeightA11y', { date: fullDate(w.loggedAt) })}
                   >
@@ -747,7 +782,11 @@ export default function PetProfileScreen({ navigation, route }) {
           title={t('petProfile.overview.careTeam')}
           subtitle={teamSummary}
           chevron
-          onPress={() => { setInviteError(null); setTeamSheet(true); }}
+          onPress={() => {
+            setInviteError(null);
+            if (shareStatus === 'error') loadShare();
+            setTeamSheet(true);
+          }}
         />
         <ListRow
           icon="share-variant-outline"
@@ -788,6 +827,7 @@ export default function PetProfileScreen({ navigation, route }) {
               <Pressable
                 onPress={() => handleDeleteExpense(e)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={styles.iconAction}
                 accessibilityRole="button"
                 accessibilityLabel={t('petProfile.overview.deleteExpenseA11y', { category: catLabel(e.category), date: fullDate(e.incurredOn) })}
               >
@@ -937,7 +977,7 @@ export default function PetProfileScreen({ navigation, route }) {
   ].filter(Boolean);
 
   return (
-    <View style={styles.safe}>
+    <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -952,6 +992,7 @@ export default function PetProfileScreen({ navigation, route }) {
               <Image
                 source={{ uri: photoUri }}
                 style={styles.heroImg}
+                onError={() => setPhotoError(true)}
                 accessibilityLabel={t('petProfile.hero.photoA11y', { name: pet.name })}
               />
               {/* Light top scrim keeps the dark status bar legible. */}
@@ -1033,7 +1074,7 @@ export default function PetProfileScreen({ navigation, route }) {
       />
 
       {/* ••• menu — rarely-used and destructive actions, off the browse path. */}
-      <Sheet visible={menuSheet} onClose={() => setMenuSheet(false)} title={pet.name}>
+      <Sheet scrollable visible={menuSheet} onClose={() => setMenuSheet(false)} title={pet.name}>
         <Card>
           {menuItems.map((m, i) => (
             <ListRow
@@ -1052,7 +1093,7 @@ export default function PetProfileScreen({ navigation, route }) {
       {/* ── Sheets ── */}
 
       {/* Favorite foods */}
-      <Sheet visible={foodSheet} onClose={() => { setFoodSheet(false); setNewFood(''); }} title={t('petProfile.foods.title')}>
+      <Sheet scrollable visible={foodSheet} onClose={() => { setFoodSheet(false); setNewFood(''); }} title={t('petProfile.foods.title')}>
         {foods.length > 0 && (
           <View style={styles.foodWrap}>
             {foods.map((food) => (
@@ -1076,6 +1117,7 @@ export default function PetProfileScreen({ navigation, route }) {
             style={[styles.input, { flex: 1 }]}
             placeholder={t('petProfile.foods.placeholder')}
             placeholderTextColor={ui.placeholder}
+            accessibilityLabel={t('petProfile.foods.title')}
             value={newFood}
             onChangeText={setNewFood}
           />
@@ -1092,11 +1134,12 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Add activity */}
-      <Sheet visible={activitySheet} onClose={() => setActivitySheet(false)} title={t('petProfile.activity.title')}>
+      <Sheet scrollable visible={activitySheet} onClose={() => setActivitySheet(false)} title={t('petProfile.activity.title')}>
         <TextInput
           style={styles.input}
           placeholder={t('petProfile.activity.namePlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.activity.namePlaceholder')}
           value={newActivity.name}
           onChangeText={(v) => setNewActivity({ ...newActivity, name: v })}
         />
@@ -1104,6 +1147,7 @@ export default function PetProfileScreen({ navigation, route }) {
           style={styles.input}
           placeholder={t('petProfile.activity.durationPlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.activity.durationPlaceholder')}
           value={newActivity.duration}
           onChangeText={(v) => setNewActivity({ ...newActivity, duration: v })}
           keyboardType="number-pad"
@@ -1123,11 +1167,12 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Add medication */}
-      <Sheet visible={medSheet} onClose={() => setMedSheet(false)} title={t('petProfile.medication.title')}>
+      <Sheet scrollable visible={medSheet} onClose={() => setMedSheet(false)} title={t('petProfile.medication.title')}>
         <TextInput
           style={styles.input}
           placeholder={t('petProfile.medication.namePlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.medication.namePlaceholder')}
           value={newMed.name}
           onChangeText={(v) => setNewMed({ ...newMed, name: v })}
         />
@@ -1135,6 +1180,7 @@ export default function PetProfileScreen({ navigation, route }) {
           style={styles.input}
           placeholder={t('petProfile.medication.dosagePlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.medication.dosagePlaceholder')}
           value={newMed.dosage}
           onChangeText={(v) => setNewMed({ ...newMed, dosage: v })}
         />
@@ -1166,12 +1212,13 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Report lost */}
-      <Sheet visible={lostSheet} onClose={() => setLostSheet(false)} title={t('petProfile.lost.title', { name: pet.name })}>
+      <Sheet scrollable visible={lostSheet} onClose={() => setLostSheet(false)} title={t('petProfile.lost.title', { name: pet.name })}>
         <Text style={styles.sheetHint}>{t('petProfile.lost.hint')}</Text>
         <TextInput
           style={styles.input}
           placeholder={t('petProfile.lost.locationPlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.lost.locationPlaceholder')}
           value={lostForm.lastSeenLocation}
           onChangeText={(v) => setLostForm({ ...lostForm, lastSeenLocation: v })}
         />
@@ -1179,6 +1226,7 @@ export default function PetProfileScreen({ navigation, route }) {
           style={[styles.input, styles.inputArea]}
           placeholder={t('petProfile.lost.detailsPlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.lost.detailsPlaceholder')}
           value={lostForm.description}
           onChangeText={(v) => setLostForm({ ...lostForm, description: v })}
           multiline
@@ -1187,6 +1235,7 @@ export default function PetProfileScreen({ navigation, route }) {
           style={styles.input}
           placeholder={t('petProfile.lost.phonePlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.lost.phonePlaceholder')}
           value={lostForm.contactPhone}
           onChangeText={(v) => setLostForm({ ...lostForm, contactPhone: v })}
           keyboardType="phone-pad"
@@ -1195,12 +1244,13 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Log weight */}
-      <Sheet visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
+      <Sheet scrollable visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
         <View style={styles.inlineAddRow}>
           <TextInput
             style={[styles.input, { flex: 1 }]}
             placeholder={t('petProfile.weight.placeholder')}
             placeholderTextColor={ui.placeholder}
+            accessibilityLabel={t('petProfile.weight.placeholder')}
             value={newWeight.value}
             onChangeText={(v) => setNewWeight({ value: v })}
             keyboardType="decimal-pad"
@@ -1214,7 +1264,7 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Add expense */}
-      <Sheet visible={expenseSheet} onClose={() => setExpenseSheet(false)} title={t('petProfile.expense.title', { name: pet.name })}>
+      <Sheet scrollable visible={expenseSheet} onClose={() => setExpenseSheet(false)} title={t('petProfile.expense.title', { name: pet.name })}>
         <View>
           <Text style={styles.fieldLabel}>{t('petProfile.expense.category')}</Text>
           <View style={styles.chipWrap}>
@@ -1233,6 +1283,7 @@ export default function PetProfileScreen({ navigation, route }) {
           style={styles.input}
           placeholder={t('petProfile.expense.amountPlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.expense.amountPlaceholder')}
           value={newExpense.amount}
           onChangeText={(v) => setNewExpense({ ...newExpense, amount: v })}
           keyboardType="decimal-pad"
@@ -1241,125 +1292,34 @@ export default function PetProfileScreen({ navigation, route }) {
           style={styles.input}
           placeholder={t('petProfile.expense.notePlaceholder')}
           placeholderTextColor={ui.placeholder}
+          accessibilityLabel={t('petProfile.expense.notePlaceholder')}
           value={newExpense.notes}
           onChangeText={(v) => setNewExpense({ ...newExpense, notes: v })}
         />
         <Button label={t('petProfile.expense.submit')} onPress={handleAddExpense} disabled={!(parseDecimal(newExpense.amount) > 0) || isBusy('expense')} />
       </Sheet>
 
-      {/* Care team (owner list + invite / leave) */}
-      <Sheet
+      <CareTeamSheet
         visible={teamSheet}
         onClose={() => { setTeamSheet(false); setInviteEmail(''); setInviteError(null); }}
-        title={t('petProfile.careTeam.title')}
-      >
-        {share?.owner && (
-          <View style={styles.memberRow}>
-            <View style={styles.memberAvatar}>
-              <Text style={styles.memberAvatarText}>{(share.owner.name || '?')[0].toUpperCase()}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[type.rowTitle, { color: ui.ink }]}>
-                {share.owner.id === user?.id ? t('petProfile.careTeam.memberYou', { name: share.owner.name }) : share.owner.name}
-              </Text>
-              <Text style={[type.secondary, { color: ui.sub }]}>{share.owner.email}</Text>
-            </View>
-            <View style={styles.roleBadge}><Text style={styles.roleBadgeText}>{t('petProfile.careTeam.owner')}</Text></View>
-          </View>
-        )}
-        {(share?.members || []).map((m) => (
-          <View key={m.id} style={styles.memberRow}>
-            <View style={styles.memberAvatar}>
-              <Text style={styles.memberAvatarText}>{(m.name || '?')[0].toUpperCase()}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[type.rowTitle, { color: ui.ink }]}>{m.id === user?.id ? t('petProfile.careTeam.memberYou', { name: m.name }) : m.name}</Text>
-              <Text style={[type.secondary, { color: ui.sub }]}>{m.email}</Text>
-            </View>
-            {isOwner ? (
-              <Pressable
-                onPress={() => handleRemoveMember(m)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel={t('petProfile.careTeam.removeA11y', { member: m.name || m.email })}
-              >
-                <MaterialCommunityIcons name="close" size={18} color={ui.subtle} />
-              </Pressable>
-            ) : (
-              <View style={styles.roleBadge}><Text style={styles.roleBadgeText}>{t('petProfile.careTeam.coOwner')}</Text></View>
-            )}
-          </View>
-        ))}
-        {isOwner && (share?.invites || []).map((inv) => (
-          <View key={inv.id} style={styles.memberRow}>
-            <View style={[styles.memberAvatar, { backgroundColor: ui.track }]}>
-              <MaterialCommunityIcons name="email-outline" size={17} color={ui.sub} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[type.rowTitle, { color: ui.ink }]}>{inv.email}</Text>
-              <Text style={[type.secondary, { color: ui.sub }]}>{t('petProfile.careTeam.invitePending')}</Text>
-            </View>
-            <Pressable
-              onPress={() => handleCancelInvite(inv)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel={t('petProfile.careTeam.cancelInviteA11y', { email: inv.email })}
-            >
-              <MaterialCommunityIcons name="close" size={18} color={ui.subtle} />
-            </Pressable>
-          </View>
-        ))}
-
-        {isOwner ? (
-          <>
-            <Text style={styles.sheetHint}>
-              {t('petProfile.careTeam.inviteHint', { name: pet.name })}
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder={t('petProfile.careTeam.emailPlaceholder')}
-              placeholderTextColor={ui.placeholder}
-              value={inviteEmail}
-              onChangeText={(v) => { setInviteEmail(v); setInviteError(null); }}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            {!!inviteError && <Text style={styles.errorText}>{inviteError}</Text>}
-            <Button
-              label={inviteBusy ? t('petProfile.careTeam.sending') : t('petProfile.careTeam.sendInvite')}
-              onPress={handleInvite}
-              disabled={inviteBusy || !inviteEmail.trim()}
-            />
-          </>
-        ) : (
-          <>
-            <Text style={styles.sheetHint}>
-              {share?.owner
-                ? t('petProfile.careTeam.sharedHintBy', { owner: share.owner.name, name: pet.name })
-                : t('petProfile.careTeam.sharedHint', { name: pet.name })}
-            </Text>
-            <Pressable accessibilityRole="button"
-              style={({ pressed }) => [styles.dangerOutlineBtn, pressed && { backgroundColor: ui.dangerPressTint }]}
-              onPress={handleLeave}
-            >
-              <MaterialCommunityIcons name="exit-to-app" size={16} color={ui.danger} />
-              <Text style={styles.dangerOutlineText}>{t('petProfile.careTeam.leave')}</Text>
-            </Pressable>
-          </>
-        )}
-
-        {/* Nested so iOS keeps it above this sheet's modal. */}
-        <ConfirmDialog
-          visible={!!teamConfirm}
-          title={teamConfirm?.title}
-          message={teamConfirm?.message}
-          confirmLabel={teamConfirm?.confirmLabel}
-          destructive={teamConfirm?.destructive}
-          onCancel={() => setTeamConfirm(null)}
-          onConfirm={() => { const a = teamConfirm?.action; setTeamConfirm(null); a?.(); }}
-        />
-      </Sheet>
+        petName={pet.name}
+        user={user}
+        isOwner={isOwner}
+        share={share}
+        shareStatus={shareStatus}
+        onRetry={loadShare}
+        inviteEmail={inviteEmail}
+        onChangeInviteEmail={(v) => { setInviteEmail(v); setInviteError(null); }}
+        inviteError={inviteError}
+        inviteBusy={inviteBusy}
+        onInvite={handleInvite}
+        onRemoveMember={handleRemoveMember}
+        onCancelInvite={handleCancelInvite}
+        onLeave={handleLeave}
+        teamConfirm={teamConfirm}
+        onCancelConfirm={() => setTeamConfirm(null)}
+        onAcceptConfirm={() => { const a = teamConfirm?.action; setTeamConfirm(null); a?.(); }}
+      />
 
       <VetShareSheet
         visible={vetSheet}
@@ -1379,704 +1339,7 @@ export default function PetProfileScreen({ navigation, route }) {
         onConfirm={() => { const a = confirm?.action; setConfirm(null); a?.(); }}
       />
       {notificationsPrompt}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
-// ── Sub-components ──
-
-// Simple bar sparkline: past bars in tint, latest in accent, heights normalized.
-function WeightSparkline({ weights }) {
-  const data = weights.slice(-6);
-  const vals = data.map((d) => d.value);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const range = max - min;
-  return (
-    <View>
-      <View style={styles.sparkRow}>
-        {data.map((d, i) => {
-          const t = range > 0 ? (d.value - min) / range : 0.5;
-          const h = Math.round(14 + t * 28); // 14–42px
-          return (
-            <View
-              key={d.id}
-              style={[styles.sparkBar, { height: h }, i === data.length - 1 && { backgroundColor: ui.accent }]}
-            />
-          );
-        })}
-      </View>
-      <View style={styles.sparkLabels}>
-        {data.map((d) => (
-          <Text key={d.id} style={styles.sparkLabel}>{monthLabel(d.loggedAt)}</Text>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function MedicationRow({ med, pair, streakLabel, onLog, onDelete }) {
-  const { t } = useTranslation();
-  // Frequency is a server enum: an unknown value is left out, never shown raw.
-  const freqName = t(`petProfile.frequency.${freqKey(med.frequency)}`, { defaultValue: '' });
-  const times = med.frequency === 'as_needed' ? [] : (med.times || []).map((time) => fmtTime(time) || time);
-  const freqLabel = [freqName, times.join(', ')].filter(Boolean).join(' · ');
-  const lastGiven = med.lastAdministeredAt
-    ? fmtDate(new Date(med.lastAdministeredAt), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-    : null;
-
-  return (
-    <View style={[styles.itemRow, !med.active && { opacity: 0.55 }]}>
-      <IconChip icon="pill" pair={pair} />
-      <View style={{ flex: 1 }}>
-        <Text style={[type.rowTitle, { color: ui.ink }]}>
-          {med.name}{med.dosage ? <Text style={[type.secondary, { color: ui.sub }]}>  ·  {med.dosage}</Text> : null}
-        </Text>
-        <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>{freqLabel}</Text>
-        {lastGiven && <Text style={[type.secondary, { color: ui.subtle, marginTop: 1 }]}>{t('petProfile.medication.lastGiven', { date: lastGiven })}</Text>}
-        {/* Daily-med streak — supplementary care-consistency line, not a health
-            status (StatusRing/StatusPill stay the only status renderers). */}
-        {streakLabel && (
-          <Text style={[type.secondary, { color: ui.accent, marginTop: 1, fontFamily: 'PlusJakartaSans_600SemiBold' }]}>
-            {streakLabel}
-          </Text>
-        )}
-      </View>
-      <Button pill small label={t('petProfile.medication.log')} onPress={onLog} />
-      <Pressable
-        onPress={onDelete}
-        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-        accessibilityRole="button"
-        accessibilityLabel={t('petProfile.medication.deleteA11y', { med: med.name })}
-      >
-        <MaterialCommunityIcons name="close" size={16} color={ui.subtle} />
-      </Pressable>
-    </View>
-  );
-}
-
-function ActivityRow({ activity, pair }) {
-  const { t } = useTranslation();
-  const timeIcons = { morning: 'weather-sunny', afternoon: 'weather-partly-cloudy', evening: 'weather-night' };
-  return (
-    <View style={styles.itemRow}>
-      <IconChip icon={timeIcons[activity.timeOfDay] || 'run'} pair={pair} />
-      <View style={{ flex: 1 }}>
-        <Text style={[type.rowTitle, { color: ui.ink }]}>{activity.name}</Text>
-        <Text style={[type.secondary, { color: ui.sub, marginTop: 1, textTransform: 'capitalize' }]}>
-          {t('petProfile.activity.meta', {
-            duration: activity.duration,
-            time: activity.timeOfDay ? t(`petProfile.activityTime.${activity.timeOfDay}`, { defaultValue: activity.timeOfDay }) : '',
-          })}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-// Row icon on the pet's identity tint — the pet's color threads through its
-// own records (decoration only; actions stay brown).
-function IconChip({ icon, pair }) {
-  return (
-    <View style={[styles.rowChip, { backgroundColor: pair?.bg ?? ui.accentTint }]}>
-      <MaterialCommunityIcons name={icon} size={17} color={pair?.fg ?? ui.accent} />
-    </View>
-  );
-}
-
-// Dashed "add" row at the bottom of a card.
-function AddRow({ label, onPress }) {
-  return (
-    <Pressable accessibilityRole="button" style={({ pressed }) => [styles.addRow, pressed && { backgroundColor: ui.pressTint }]} onPress={onPress}>
-      <MaterialCommunityIcons name="plus" size={17} color={ui.accent} />
-      <Text style={styles.addRowText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-// `key` is under petProfile.vetExpiries; the id is what the API takes.
-const VET_EXPIRIES = [
-  { id: '1h', key: 'h1' },
-  { id: '24h', key: 'h24' },
-  { id: '7d', key: 'd7' },
-];
-
-// Generate a vet share link, hand it to the OS share sheet, and offer to
-// revoke all outstanding links. The link itself is never persisted client-side
-// — it's shared straight from the create response.
-function VetShareSheet({ visible, petName, onClose, onCreate, onRevoke }) {
-  const { t } = useTranslation();
-  const [expiresIn, setExpiresIn] = useState('24h');
-  const [link, setLink] = useState(null); // { url, expires_at }
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [confirmRevoke, setConfirmRevoke] = useState(false);
-
-  const reset = () => { setExpiresIn('24h'); setLink(null); setError(null); setBusy(false); };
-  const close = () => { reset(); onClose(); };
-
-  const create = async () => {
-    setBusy(true); setError(null);
-    try {
-      const result = await onCreate(expiresIn);
-      setLink(result);
-      try {
-        await Share.share({
-          message: t('petProfile.vetShare.shareMessage', { name: petName, url: result.url }),
-        });
-      } catch { /* user dismissed the share sheet — link is still shown below */ }
-    } catch (e) {
-      setError(e.message || t('petProfile.vetShare.createFailed'));
-    } finally { setBusy(false); }
-  };
-
-  const reshare = () => {
-    if (link) Share.share({ message: t('petProfile.vetShare.reshareMessage', { name: petName, url: link.url }) }).catch(() => {});
-  };
-
-  const revoke = async () => {
-    setConfirmRevoke(false);
-    setBusy(true); setError(null);
-    try { await onRevoke(); setLink(null); showToast(t('petProfile.toast.shareLinksRevoked')); }
-    catch (e) { setError(e.message || t('petProfile.vetShare.revokeFailed')); }
-    finally { setBusy(false); }
-  };
-
-  const expiry = (iso) => {
-    if (!iso) return '';
-    return fmtDate(new Date(iso), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  };
-
-  return (
-    <Sheet visible={visible} onClose={close} title={t('petProfile.vetShare.title')}>
-      <Text style={styles.sheetHint}>
-        {t('petProfile.vetShare.hint', { name: petName })}
-      </Text>
-
-      {!link ? (
-        <>
-          <View>
-            <Text style={styles.fieldLabel}>{t('petProfile.vetShare.expiresAfter')}</Text>
-            <View style={styles.chipWrap}>
-              {VET_EXPIRIES.map((e) => (
-                <Chip accessibilityRole="radio" key={e.id} label={t(`petProfile.vetExpiries.${e.key}`)} active={expiresIn === e.id} onPress={() => setExpiresIn(e.id)} />
-              ))}
-            </View>
-          </View>
-          {!!error && <Text style={styles.errorText}>{error}</Text>}
-          <Button label={busy ? t('petProfile.vetShare.creating') : t('petProfile.vetShare.createShare')} onPress={create} disabled={busy} />
-        </>
-      ) : (
-        <>
-          <View style={styles.linkBox}>
-            <MaterialCommunityIcons name="link-variant" size={16} color={ui.accent} />
-            <Text style={styles.linkText} numberOfLines={1}>{link.url}</Text>
-          </View>
-          <Text style={styles.linkExpiry}>{t('petProfile.vetShare.expires', { date: expiry(link.expires_at) })}</Text>
-          {!!error && <Text style={styles.errorText}>{error}</Text>}
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button variant="ghost" label={t('petProfile.vetShare.shareAgain')} onPress={reshare} style={{ flex: 1 }} />
-            <Button label={t('petProfile.vetShare.done')} onPress={close} style={{ flex: 1 }} />
-          </View>
-        </>
-      )}
-
-      <Pressable accessibilityRole="button" style={styles.revokeBtn} onPress={() => setConfirmRevoke(true)} disabled={busy}>
-        <MaterialCommunityIcons name="link-off" size={15} color={ui.danger} />
-        <Text style={styles.revokeText}>{t('petProfile.vetShare.revokeAll')}</Text>
-      </Pressable>
-
-      <ConfirmDialog
-        visible={confirmRevoke}
-        title={t('petProfile.confirm.revokeTitle')}
-        message={t('petProfile.confirm.revokeShareMessage', { name: petName })}
-        confirmLabel={t('petProfile.confirm.revoke')}
-        destructive
-        onCancel={() => setConfirmRevoke(false)}
-        onConfirm={revoke}
-      />
-    </Sheet>
-  );
-}
-
-// `key` is under petProfile.careExpiries; the id is what the API takes.
-const CARE_EXPIRIES = [
-  { id: '1d', key: 'd1' },
-  { id: '3d', key: 'd3' },
-  { id: '7d', key: 'd7' },
-  { id: '14d', key: 'd14' },
-];
-
-// Caretaker handoff, now inline in the Notes segment: edit the sitter notes,
-// then generate a time-limited read-only link. Notes are saved before minting
-// so the link always reflects the latest edits. A failed load must not present
-// an editable blank form — saving it would overwrite real notes with nulls —
-// so editing stays locked until a load succeeds.
-function CareNotesPanel({ petName, onLoad, onSaveNotes, onCreate, onRevoke }) {
-  const { t } = useTranslation();
-  const [form, setForm] = useState({ feeding: '', instructions: '', emergency_name: '', emergency_phone: '' });
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [savedOk, setSavedOk] = useState(false);
-  const [expiresIn, setExpiresIn] = useState('7d');
-  const [link, setLink] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [confirmRevoke, setConfirmRevoke] = useState(false);
-
-  const load = () => {
-    setLoading(true); setLoadFailed(false);
-    onLoad()
-      .then((p) => {
-        if (p) setForm({
-          feeding: p.feeding || '', instructions: p.instructions || '',
-          emergency_name: p.emergency_name || '', emergency_phone: p.emergency_phone || '',
-        });
-      })
-      .catch(() => setLoadFailed(true))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const bind = (key) => ({
-    value: form[key],
-    onChangeText: (v) => { setForm({ ...form, [key]: v }); setSavedOk(false); },
-    placeholderTextColor: ui.subtle,
-    editable: !loadFailed && !loading,
-  });
-
-  const payload = () => ({
-    feeding: form.feeding.trim() || null,
-    instructions: form.instructions.trim() || null,
-    emergency_name: form.emergency_name.trim() || null,
-    emergency_phone: form.emergency_phone.trim() || null,
-  });
-
-  const saveNotes = async () => {
-    setBusy(true); setError(null);
-    try { await onSaveNotes(payload()); setSavedOk(true); showToast(t('petProfile.toast.notesSaved')); }
-    catch (e) { setError(e.message || t('petProfile.careNotes.saveFailed')); } finally { setBusy(false); }
-  };
-
-  const createAndShare = async () => {
-    setBusy(true); setError(null);
-    try {
-      await onSaveNotes(payload()); // persist edits so the link reflects them
-      const result = await onCreate(expiresIn);
-      setLink(result);
-      try { await Share.share({ message: t('petProfile.careNotes.shareMessage', { name: petName, url: result.url }) }); } catch {}
-    } catch (e) { setError(e.message || t('petProfile.careNotes.createFailed')); } finally { setBusy(false); }
-  };
-
-  const reshare = () => {
-    if (link) Share.share({ message: t('petProfile.careNotes.reshareMessage', { name: petName, url: link.url }) }).catch(() => {});
-  };
-
-  const revoke = async () => {
-    setConfirmRevoke(false);
-    setBusy(true); setError(null);
-    try { await onRevoke(); setLink(null); showToast(t('petProfile.toast.careLinksRevoked')); }
-    catch (e) { setError(e.message || t('petProfile.careNotes.revokeFailed')); } finally { setBusy(false); }
-  };
-
-  const expiry = (iso) => (iso ? fmtDate(new Date(iso), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
-
-  return (
-    <Card padded style={[styles.block, { padding: 18, gap: 14 }]}>
-      <Text style={styles.sheetHint}>
-        {t('petProfile.careNotes.hint', { name: petName })}
-      </Text>
-
-      {loading ? (
-        <ActivityIndicator color={ui.accent} style={{ paddingVertical: 24 }} />
-      ) : loadFailed ? (
-        <View style={{ alignItems: 'center', gap: 12, paddingVertical: 12 }}>
-          <Text style={styles.errorText}>{t('petProfile.careNotes.loadFailed')}</Text>
-          <Button variant="ghost" small label={t('petProfile.careNotes.tryAgain')} onPress={load} />
-        </View>
-      ) : (
-        <>
-          <View>
-            <Text style={styles.fieldLabel}>{t('petProfile.careNotes.feeding')}</Text>
-            <TextInput
-              style={[styles.input, styles.inputArea]}
-              multiline
-              placeholder={t('petProfile.careNotes.feedingPlaceholder')}
-              {...bind('feeding')}
-            />
-          </View>
-          <View>
-            <Text style={styles.fieldLabel}>{t('petProfile.careNotes.instructions')}</Text>
-            <TextInput
-              style={[styles.input, styles.inputArea]}
-              multiline
-              placeholder={t('petProfile.careNotes.instructionsPlaceholder')}
-              {...bind('instructions')}
-            />
-          </View>
-          <View style={styles.careWarn}>
-            <MaterialCommunityIcons name="shield-alert-outline" size={13} color={ui.subtle} />
-            <Text style={styles.careWarnText}>
-              {t('petProfile.careNotes.warning')}
-            </Text>
-          </View>
-          <View>
-            <Text style={styles.fieldLabel}>{t('petProfile.careNotes.emergencyContact')}</Text>
-            <TextInput style={styles.input} placeholder={t('petProfile.careNotes.emergencyNamePlaceholder')} {...bind('emergency_name')} />
-            <TextInput
-              style={[styles.input, { marginTop: 8 }]}
-              placeholder={t('petProfile.careNotes.phonePlaceholder')}
-              keyboardType="phone-pad"
-              {...bind('emergency_phone')}
-            />
-          </View>
-
-          {link ? (
-            <>
-              <View style={styles.linkBox}>
-                <MaterialCommunityIcons name="link-variant" size={16} color={ui.accent} />
-                <Text style={styles.linkText} numberOfLines={1}>{link.url}</Text>
-              </View>
-              <Text style={styles.linkExpiry}>{t('petProfile.careNotes.expires', { date: expiry(link.expires_at) })}</Text>
-              <Button variant="ghost" label={t('petProfile.careNotes.shareAgain')} onPress={reshare} />
-            </>
-          ) : (
-            <View>
-              <Text style={styles.fieldLabel}>{t('petProfile.careNotes.expiresAfter')}</Text>
-              <View style={styles.chipWrap}>
-                {CARE_EXPIRIES.map((e) => (
-                  <Chip accessibilityRole="radio" key={e.id} label={t(`petProfile.careExpiries.${e.key}`)} active={expiresIn === e.id} onPress={() => setExpiresIn(e.id)} />
-                ))}
-              </View>
-            </View>
-          )}
-          {!!error && <Text style={styles.errorText}>{error}</Text>}
-          {savedOk && !link && <Text style={styles.savedText}>{t('petProfile.careNotes.savedCheck')}</Text>}
-
-          {!link && (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button
-                variant="ghost"
-                label={busy ? '…' : t('petProfile.careNotes.saveNotes')}
-                onPress={saveNotes}
-                disabled={busy}
-                style={{ flex: 1 }}
-              />
-              <Button
-                label={busy ? t('petProfile.careNotes.working') : t('petProfile.careNotes.createShare')}
-                onPress={createAndShare}
-                disabled={busy}
-                style={{ flex: 1 }}
-              />
-            </View>
-          )}
-          <Pressable accessibilityRole="button" style={styles.revokeBtn} onPress={() => setConfirmRevoke(true)} disabled={busy}>
-            <MaterialCommunityIcons name="link-off" size={15} color={ui.danger} />
-            <Text style={styles.revokeText}>{t('petProfile.careNotes.revokeAll')}</Text>
-          </Pressable>
-        </>
-      )}
-
-      <ConfirmDialog
-        visible={confirmRevoke}
-        title={t('petProfile.confirm.revokeTitle')}
-        message={t('petProfile.confirm.revokeCareMessage', { name: petName })}
-        confirmLabel={t('petProfile.confirm.revoke')}
-        destructive
-        onCancel={() => setConfirmRevoke(false)}
-        onConfirm={revoke}
-      />
-    </Card>
-  );
-}
-
-const styles = StyleSheet.create({
-  // Explicit 100% box, not absoluteFill: react-native-web leaves an
-  // absoluteFill <Image> at its natural size instead of covering.
-  heroImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
-  safe: { flex: 1, backgroundColor: ui.background },
-  statusBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: ui.background },
-  scroll: { paddingBottom: 32 },
-  hero: { overflow: 'hidden' },
-  scrimTop: { position: 'absolute', top: 0, left: 0, right: 0 },
-  scrimBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 230 },
-  heroGlyph: { position: 'absolute', right: -18, bottom: 96, opacity: 0.22 },
-  heroBar: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  heroBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: ui.glass,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroText: { position: 'absolute', left: 24, right: 24, bottom: 52, gap: 6 },
-  heroPills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 4 },
-  speciesPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 4,
-    paddingHorizontal: 11,
-    borderRadius: 999,
-    maxWidth: 240,
-  },
-  speciesPillText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12 },
-  heroMeta: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 14, lineHeight: 19, opacity: 0.92 },
-  sheet: {
-    marginTop: -28,
-    paddingTop: 20,
-    backgroundColor: ui.background,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
-    borderCurve: 'continuous',
-  },
-  segmented: { marginHorizontal: 24, marginBottom: 20 },
-  todayCount: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12, color: ui.sub },
-  todayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 4 },
-  todayEmpty: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  doneBtn: {
-    minHeight: 34,
-    paddingHorizontal: 14,
-    borderRadius: 11,
-    borderCurve: 'continuous',
-    backgroundColor: ui.accentTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doneBtnText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
-  tileGrid: { marginHorizontal: 24, marginBottom: 18, gap: 10 },
-  tileRow: { flexDirection: 'row', gap: 10 },
-  tile: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 72,
-    padding: 12,
-    backgroundColor: ui.surface,
-    borderWidth: 1,
-    borderColor: ui.border,
-    borderRadius: 18,
-    borderCurve: 'continuous',
-  },
-  tileChip: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  rowChip: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  tileTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: ui.ink },
-  tileValue: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, lineHeight: 16, color: ui.sub, marginTop: 1 },
-
-  block: { marginHorizontal: 24, marginBottom: 18 },
-  sectionLabel: {
-    ...type.sectionLabel,
-    color: ui.subtle,
-    marginHorizontal: 24,
-    marginBottom: 8,
-  },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardLabel: { ...type.sectionLabel, color: ui.subtle },
-  trendText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12 },
-  insightText: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12.5, color: ui.sub },
-  notableFlag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  notableText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, color: ui.warnText, flex: 1 },
-  sparkRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 42 },
-  sparkBar: {
-    flex: 1,
-    backgroundColor: '#f0e2cd',
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
-  },
-  sparkLabels: { flexDirection: 'row', gap: 6, marginTop: 6 },
-  sparkLabel: {
-    flex: 1,
-    textAlign: 'center',
-    fontFamily: 'PlusJakartaSans_600SemiBold',
-    fontSize: 10,
-    color: '#a08d72',
-  },
-  weightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.hairline,
-  },
-  weightRowVal: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 14, color: ui.ink, width: 84 },
-  weightRowDate: { ...type.secondary, color: ui.sub, flex: 1 },
-  mono: {
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
-    fontSize: 12.5,
-    color: ui.sub,
-  },
-  emptyText: { ...type.body, fontSize: 13, color: ui.subtle },
-  emptyRowText: {
-    padding: 18,
-    fontFamily: 'PlusJakartaSans_400Regular',
-    fontSize: 13,
-    color: ui.subtle,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.hairline,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.hairline,
-  },
-  addRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingVertical: 14,
-  },
-  addRowText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: ui.accent },
-  spendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 15,
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.hairline,
-  },
-  spendValue: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 17, color: ui.ink },
-  expenseAmount: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: ui.ink },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 13,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.hairline,
-  },
-  historyTitle: { flex: 1, fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 13.5, color: ui.ink },
-  historyDate: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, color: ui.subtle },
-  lostBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 13,
-    marginHorizontal: 24,
-    marginBottom: 18,
-    paddingVertical: 15,
-    paddingHorizontal: 18,
-    backgroundColor: ui.surface,
-    borderWidth: 1.5,
-    borderColor: '#f1d7d4',
-    borderRadius: radii.card,
-    borderCurve: 'continuous',
-  },
-  lostTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: ui.ink },
-  lostSub: { ...type.secondary, color: ui.sub, marginTop: 1 },
-  dangerOutlineBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#f1d7d4',
-    borderCurve: 'continuous',
-  },
-  dangerOutlineText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: ui.danger },
-
-  // Sheet form bits
-  input: {
-    borderWidth: 1.5,
-    borderColor: ui.inputBorder,
-    backgroundColor: ui.background,
-    borderRadius: radii.control,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    fontFamily: 'PlusJakartaSans_500Medium',
-    fontSize: 14,
-    color: ui.ink,
-  },
-  inputArea: { minHeight: 72, textAlignVertical: 'top', paddingTop: 12 },
-  fieldLabel: { ...type.sectionLabel, color: ui.subtle, marginBottom: 8 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sheetHint: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12.5, lineHeight: 18, color: ui.sub },
-  errorText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12.5, color: ui.danger },
-  savedText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12.5, color: ui.success },
-  inlineAddRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  inlineAddBtn: {
-    width: 46,
-    borderRadius: radii.control,
-    backgroundColor: ui.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unitBox: {
-    paddingHorizontal: 18,
-    borderRadius: radii.control,
-    borderWidth: 1.5,
-    borderColor: ui.controlBorder, // a label, not a field: no field outline
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unitText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: ui.accent },
-  foodWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  foodChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: ui.background,
-    borderWidth: 1,
-    borderColor: ui.controlBorder,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  foodChipText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 13, color: ui.ink },
-  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  memberAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: ui.accentTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  memberAvatarText: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 15, color: ui.accent },
-  roleBadge: {
-    backgroundColor: ui.track,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  roleBadgeText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 11, color: ui.sub }, // sub: AA on track
-  linkBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: ui.background,
-    borderWidth: 1,
-    borderColor: ui.border,
-    borderRadius: radii.control,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  linkText: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 12.5, color: ui.ink, flex: 1 },
-  linkExpiry: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, color: ui.subtle },
-  revokeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 6,
-  },
-  revokeText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12.5, color: ui.danger },
-  careWarn: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  careWarnText: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 11.5, lineHeight: 16, color: ui.subtle, flex: 1 },
-});

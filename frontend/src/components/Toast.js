@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Text } from 'react-native';
 import Animated, {
+  FadeIn,
   FadeInDown,
+  FadeOut,
   FadeOutDown,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { ui, motion } from '../theme';
@@ -29,6 +32,8 @@ const TOAST_EXIT_MS = 200;
 
 const TOAST_ENTER = FadeInDown.duration(motion.duration.toast).easing(EASE_OUT);
 const TOAST_EXIT = FadeOutDown.duration(TOAST_EXIT_MS).easing(EASE_OUT);
+const TOAST_ENTER_REDUCED = FadeIn.duration(120);
+const TOAST_EXIT_REDUCED = FadeOut.duration(120);
 
 export function showToast(message, { celebrate = false, actionType } = {}) {
   if (celebrate) track('celebration_shown', { action_type: actionType || 'unknown' });
@@ -38,6 +43,9 @@ export function showToast(message, { celebrate = false, actionType } = {}) {
 
 export function ToastHost() {
   const [toast, setToast] = useState(null); // { message, celebrate }
+  const reduced = useReducedMotion();
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
   const scale = useSharedValue(1);
 
   useEffect(() => {
@@ -45,12 +53,14 @@ export function ToastHost() {
     emit = (message, celebrate) => {
       clearTimeout(timer);
       setToast({ message, celebrate });
-      if (celebrate) {
-        scale.set(0.6);
-        scale.set(withSpring(1, { duration: 400, dampingRatio: 0.7 }));
+      if (message) AccessibilityInfo.announceForAccessibility?.(String(message));
+      if (celebrate && !reducedRef.current) {
+        scale.set(0.82);
+        scale.set(withSpring(1, { duration: motion.duration.toast, dampingRatio: 0.78 }));
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       } else {
         scale.set(1);
+        if (celebrate) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
       timer = setTimeout(() => setToast(null), TOAST_MS);
     };
@@ -67,13 +77,14 @@ export function ToastHost() {
   return (
     <Animated.View
       pointerEvents="none"
-      entering={TOAST_ENTER}
-      exiting={TOAST_EXIT}
+      entering={reduced ? TOAST_ENTER_REDUCED : TOAST_ENTER}
+      exiting={reduced ? TOAST_EXIT_REDUCED : TOAST_EXIT}
       style={{
         position: 'absolute',
         left: 0,
         right: 0,
         bottom: 104,
+        paddingHorizontal: 20,
         alignItems: 'center',
       }}
     >
@@ -81,6 +92,7 @@ export function ToastHost() {
         style={[
           {
             backgroundColor: ui.ink,
+            maxWidth: '100%',
             paddingVertical: 11,
             paddingHorizontal: 20,
             borderRadius: 999,
@@ -93,7 +105,7 @@ export function ToastHost() {
         ]}
       >
         <Text
-          style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 13, color: ui.background }}
+          style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 13, color: ui.background, textAlign: 'center' }}
         >
           {toast.message}
         </Text>

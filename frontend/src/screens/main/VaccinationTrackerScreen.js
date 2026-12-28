@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet,
 } from 'react-native';
@@ -44,20 +44,24 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
-  const { petId } = route.params;
-  const { addVaccination, markVaccinationComplete, deleteVaccination, takeFailureNote } = useData();
+  const { petId, rescheduleVaccinationId } = route.params;
+  const { addVaccination, rescheduleVaccination, markVaccinationComplete, deleteVaccination, takeFailureNote } = useData();
   const pets = usePetRecords();
   const pet = pets.find((p) => p.id === petId);
 
   const [modal, setModal] = useState(false);
+  const [editingVax, setEditingVax] = useState(null);
   const [form, setForm] = useState({ name: '', dueDate: '' });
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [savedDueDate, setSavedDueDate] = useState('');
   const [confirm, setConfirm] = useState(null);
+  const handledRescheduleRef = useRef(null);
 
-  // Hooks above the early return (hook order): one add per tap, and "today"
-  // that rolls over at midnight for the relative dates and overdue labels.
+  // Hooks above the early return (hook order): one add/save per tap, "today"
+  // rolling over at midnight, and the post-schedule notification prompt.
   const { run, isBusy } = useInFlight();
   const today = useToday();
+  const { maybeAsk, prompt: notificationsPrompt } = useNotificationsPrompt();
 
   const groups = useMemo(() => {
     const vaccinations = pet?.vaccinations || [];
@@ -72,6 +76,24 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
     };
   }, [pet?.vaccinations]);
 
+  // Dashboard's "Reschedule" CTA passes rescheduleVaccinationId so the user
+  // lands straight inside the date-edit sheet for that exact vaccine. Clear
+  // the param right away so cancelling and tapping Reschedule again works.
+  useEffect(() => {
+    if (!rescheduleVaccinationId || !pet) return;
+    if (handledRescheduleRef.current === rescheduleVaccinationId) return;
+    const target = (pet.vaccinations || []).find(
+      (v) => String(v.id) === String(rescheduleVaccinationId) && v.status !== 'completed',
+    );
+    if (!target) return;
+    handledRescheduleRef.current = rescheduleVaccinationId;
+    navigation.setParams?.({ rescheduleVaccinationId: undefined });
+    setEditingVax(target);
+    setForm({ name: target.name || '', dueDate: target.dueDate ? String(target.dueDate).split('T')[0] : '' });
+    setShowDatePicker(false);
+    setModal(true);
+  }, [rescheduleVaccinationId, pet, navigation]);
+
   if (!pet) return null;
 
   const { needs, upcoming, done } = groups;
@@ -79,7 +101,20 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   const pair = petPair(pet.color);
 
   const dueDateObj = form.dueDate ? parseDay(form.dueDate) : null;
-  const [savedDueDate, setSavedDueDate] = useState('');
+
+  const openAddSheet = () => {
+    setEditingVax(null);
+    setForm({ name: '', dueDate: '' });
+    setShowDatePicker(false);
+    setModal(true);
+  };
+
+  const openRescheduleSheet = (vax) => {
+    setEditingVax(vax);
+    setForm({ name: vax.name || '', dueDate: vax.dueDate ? String(vax.dueDate).split('T')[0] : '' });
+    setShowDatePicker(false);
+    setModal(true);
+  };
 
   const openDatePicker = () => {
     setSavedDueDate(form.dueDate);
@@ -98,15 +133,29 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   const closeSheet = () => {
     setShowDatePicker(false);
     setModal(false);
+    setEditingVax(null);
     setForm({ name: '', dueDate: '' });
+    handledRescheduleRef.current = null;
   };
-  // A vaccine reminder was just scheduled: the moment to offer notifications
-  // (CHW-230). maybeAsk waits for the sheet to finish closing.
-  const { maybeAsk, prompt: notificationsPrompt } = useNotificationsPrompt();
 
-  const handleAdd = () => {
+  const handleSave = () => {
     if (!form.name.trim() || !form.dueDate) return undefined;
-    return run('add', async () => {
+    if (editingVax) {
+      const targetId = editingVax.id;
+      return run('save', async () => {
+        const saved = await rescheduleVaccination(petId, targetId, {
+          name: form.name.trim(),
+          dueDate: form.dueDate,
+        });
+        if (!saved) {
+          showToast(takeFailureNote() || t('vaccines.toast.rescheduleFailed'));
+          return;
+        }
+        closeSheet();
+        showToast(t('vaccines.toast.rescheduled'));
+      });
+    }
+    return run('save', async () => {
       const saved = await addVaccination(petId, {
         name: form.name.trim(),
         dueDate: form.dueDate,
@@ -171,6 +220,15 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
         </View>
         {!pill && <Text style={styles.rowWhen}>{relativeDay(date, today)}</Text>}
         <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
+        <Pressable
+          onPress={() => openRescheduleSheet(vax)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={t('vaccines.rescheduleA11y', { name: vax.name })}
+          style={({ pressed }) => [styles.rescheduleBtn, pressed && { backgroundColor: ui.pressTint }]}
+        >
+          <MaterialCommunityIcons name="calendar-edit" size={18} color={ui.accent} />
+        </Pressable>
         <DeleteButton label={t('vaccines.deleteA11y', { name: vax.name })} onPress={() => confirmDelete(vax)} size={18} />
       </View>
     );
@@ -218,7 +276,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
             <Button
               icon="plus"
               label={t('vaccines.add')}
-              onPress={() => setModal(true)}
+              onPress={openAddSheet}
               style={styles.addBtn}
             />
           </>
@@ -229,14 +287,19 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
             body={t('vaccines.empty.body', { name: pet.name })}
             actionLabel={t('vaccines.add')}
             actionIcon="plus"
-            onAction={() => setModal(true)}
+            onAction={openAddSheet}
             style={styles.empty}
           />
         )}
       </ScrollView>
 
-      {/* Add vaccine sheet */}
-      <Sheet visible={modal} onClose={closeSheet} title={t('vaccines.sheet.title')} style={{ maxHeight: '88%' }}>
+      {/* Add or reschedule vaccine sheet */}
+      <Sheet
+        visible={modal}
+        onClose={closeSheet}
+        title={editingVax ? t('vaccines.sheet.rescheduleTitle') : t('vaccines.sheet.title')}
+        style={{ maxHeight: '88%' }}
+      >
         <ScrollView
           style={{ flexShrink: 1 }}
           contentContainerStyle={{ gap: 14 }}
@@ -286,9 +349,9 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
         </ScrollView>
 
         <Button
-          label={t('vaccines.sheet.schedule')}
-          onPress={handleAdd}
-          disabled={!form.name.trim() || !form.dueDate || isBusy('add')}
+          label={editingVax ? t('vaccines.sheet.rescheduleSave') : t('vaccines.sheet.schedule')}
+          onPress={handleSave}
+          disabled={!form.name.trim() || !form.dueDate || isBusy('save')}
         />
       </Sheet>
 
@@ -336,6 +399,13 @@ const styles = StyleSheet.create({
   rowSub: { ...type.secondary, color: ui.sub, marginTop: 1 },
   rowPill: { marginTop: 6 },
   rowWhen: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, color: ui.sub },
+  rescheduleBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   doneRow: {
     flexDirection: 'row',
     alignItems: 'center',

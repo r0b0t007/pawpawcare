@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, ActivityIndicator, Platform } from 'react-native';
+import { View, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -151,17 +151,19 @@ const TAB_ICONS = {
 
 function MainTabs() {
   // The bar grows by the device's bottom inset (home indicator, Android's
-  // gesture or 3-button bar) so labels never sit under system UI; a fixed
-  // height would override React Navigation's own inset handling.
+  // gesture or 3-button bar) and scales cleanly with Dynamic Type so large
+  // accessibility font sizes never clip the labels.
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const bottomPad = Math.max(insets.bottom, 10);
+  const barHeight = Math.round(60 * Math.min(Math.max(fontScale, 1), 1.45));
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarStyle: {
-          height: 60 + bottomPad,
+          height: barHeight + bottomPad,
           paddingBottom: bottomPad,
           paddingTop: 6,
           backgroundColor: ui.surface,
@@ -189,12 +191,13 @@ function MainTabs() {
 }
 
 export default function AppNavigator() {
+  const { t } = useTranslation();
   const { user, isLoading, restoreFailed } = useAuth();
 
   if (isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: ui.background }}>
-        <ActivityIndicator size="large" color={ui.accent} />
+        <ActivityIndicator size="large" color={ui.accent} accessibilityLabel={t('common.loading')} />
       </View>
     );
   }

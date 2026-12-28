@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { View, Text, Pressable, FlatList, StyleSheet } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, Pressable, FlatList, RefreshControl, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { usePetRecordsQuery } from '../../hooks/usePetRecords';
@@ -35,6 +35,11 @@ export default function PetsListScreen({ navigation }) {
   } = usePetRecordsQuery();
   const pets = data ?? NO_PETS;
   useRefetchOnFocus(refetch, { isStale });
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try { await refetch(); } finally { setRefreshing(false); }
+  }, [refetch]);
 
   const sorted = useMemo(
     () =>
@@ -157,6 +162,14 @@ export default function PetsListScreen({ navigation }) {
         ListFooterComponent={ListFooter}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
       />
     </SafeAreaView>
   );

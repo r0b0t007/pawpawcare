@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, Dimensions, Keyboard, Platform } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -23,18 +23,18 @@ import { useTranslation } from '../i18n';
 // decides (a flick is enough); upward drags rubber-band; the backdrop opacity
 // derives from the sheet position so they can never desync.
 const SPRING_IN = { duration: motion.duration.sheet, dampingRatio: 0.8 };
-const SCREEN_H = Dimensions.get('window').height;
 // iOS announces the keyboard before it moves; Android only once it's up.
 const KEYBOARD_SHOW = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
 const KEYBOARD_HIDE = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 const KEYBOARD_MAX_MS = 250;
 
-export default function Sheet({ visible, onClose, title, children, style }) {
+export default function Sheet({ visible, onClose, title, children, style, scrollable = false }) {
   const { t } = useTranslation();
+  const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const height = useSharedValue(0); // measured sheet height
-  const translateY = useSharedValue(SCREEN_H); // offscreen until measured
+  const translateY = useSharedValue(windowHeight); // offscreen until measured
   const fade = useSharedValue(0); // reduced-motion show/hide
   const context = useSharedValue(0);
   const entered = useRef(false);
@@ -67,7 +67,7 @@ export default function Sheet({ visible, onClose, title, children, style }) {
         fade.set(withTiming(0, { duration: 150 }));
       } else {
         translateY.set(
-          withSpring(height.get() || SCREEN_H, {
+          withSpring(height.get() || windowHeight, {
             duration: motion.duration.sheet,
             dampingRatio: 1,
             overshootClamping: true,
@@ -75,7 +75,7 @@ export default function Sheet({ visible, onClose, title, children, style }) {
         );
       }
     }
-  }, [visible, reduced, translateY, fade, height]);
+  }, [visible, reduced, translateY, fade, height, windowHeight]);
 
   // The Modal window doesn't resize for the keyboard (edge-to-edge), so a
   // form sheet would sit under it. Lift the sheet by the keyboard's height
@@ -194,12 +194,15 @@ export default function Sheet({ visible, onClose, title, children, style }) {
         </Animated.View>
         <Animated.View
           onLayout={onSheetLayout}
+          accessibilityViewIsModal
           style={[
             {
               backgroundColor: ui.surface,
               borderTopLeftRadius: radii.sheet,
               borderTopRightRadius: radii.sheet,
               borderCurve: 'continuous',
+              flexShrink: 1,
+              maxHeight: Math.round(windowHeight * 0.9),
               paddingHorizontal: 24,
               paddingBottom: Math.max(30, insets.bottom + 14),
               gap: 16,
@@ -224,7 +227,16 @@ export default function Sheet({ visible, onClose, title, children, style }) {
               {title ? <Text style={[type.cardTitle, { color: ui.ink }]}>{title}</Text> : null}
             </View>
           </GestureDetector>
-          {children}
+          {scrollable ? (
+            <ScrollView
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ gap: 16 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {children}
+            </ScrollView>
+          ) : children}
         </Animated.View>
       </Animated.View>
     </AnimatedModal>

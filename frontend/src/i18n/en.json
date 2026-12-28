@@ -700,7 +700,9 @@
       "done": "{{name}} marked done",
       "doneFailed": "Couldn't mark {{name}} done. Try again.",
       "deleted": "Record deleted",
-      "deleteFailed": "Couldn't delete the record. Try again."
+      "deleteFailed": "Couldn't delete the record. Try again.",
+      "rescheduled": "Vaccination rescheduled",
+      "rescheduleFailed": "Couldn't reschedule the vaccination. Try again."
     },
     "confirmDone": {
       "title": "Mark as administered",
@@ -736,12 +738,16 @@
       "dueDateA11y": "Due date, {{date}}",
       "notSet": "not set",
       "selectDueDate": "Select due date",
-      "schedule": "Schedule"
+      "schedule": "Schedule",
+      "rescheduleTitle": "Reschedule vaccine",
+      "rescheduleSave": "Save date"
     },
     "picker": {
       "cancel": "Cancel",
       "done": "Done"
-    }
+    },
+    "reschedule": "Reschedule",
+    "rescheduleA11y": "Reschedule {{name}}"
   },
   "reminders": {
     "title": "Reminders",
@@ -758,7 +764,8 @@
       "addFailed": "Couldn't add the reminder. Try again.",
       "added": "Reminder added",
       "deleted": "Reminder deleted",
-      "deleteFailed": "Couldn't delete the reminder. Try again."
+      "deleteFailed": "Couldn't delete the reminder. Try again.",
+      "refreshFailed": "Couldn't refresh your reminders. Try again."
     },
     "form": {
       "title": "New reminder",
@@ -1235,7 +1242,8 @@
       "youPlus_other": "You + {{count}} co-owners",
       "justYou": "Just you — invite family to co-own",
       "sharedWithYou": "Shared with you",
-      "sharedWithYouBy": "Shared with you by {{owner}}"
+      "sharedWithYouBy": "Shared with you by {{owner}}",
+      "loadFailed": "Couldn't load — tap to retry"
     },
     "trend": {
       "steady": "Steady",
@@ -1357,7 +1365,9 @@
       "title": "Log {{name}}'s weight",
       "placeholder": "e.g. 22.5",
       "hint": "Logged in {{unit}} — change the unit in Edit Pet.",
-      "submit": "Log weight"
+      "submit": "Log weight",
+      "sparklineA11y_one": "Weight trend across {{count}} entry",
+      "sparklineA11y_other": "Weight trend across {{count}} entries"
     },
     "expense": {
       "title": "Add expense for {{name}}",
@@ -1380,7 +1390,9 @@
       "sendInvite": "Send invite",
       "sharedHint": "Shared with you. You can view and update {{name}}'s records.",
       "sharedHintBy": "Shared with you by {{owner}}. You can view and update {{name}}'s records.",
-      "leave": "Leave this pet"
+      "leave": "Leave this pet",
+      "loadFailed": "Couldn't load your care team. Check your connection and try again.",
+      "tryAgain": "Try again"
     },
     "vetShare": {
       "title": "Share with vet",
@@ -1537,7 +1549,10 @@
     "remove": "Remove {{name}}",
     "confirmTitle": "Remove {{name}}?",
     "confirmMessage": "This deletes all records permanently. This can't be undone.",
-    "confirmLabel": "Remove"
+    "confirmLabel": "Remove",
+    "removePhoto": "Remove photo",
+    "clearDateA11y": "Clear {{field}}",
+    "invalidWeight": "Enter a valid weight or leave it blank"
   },
   "community": {
     "title": "Community",
