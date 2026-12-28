@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
+const MAT_DIR = path.join(ROOT, 'tests', 'mobile-agents');
+const WORKFLOW_PATH = path.join(ROOT, '.github', 'workflows', 'mobile-agent-testers.yml');
+
+const VALID_IOS_TEXT_SIZES = new Set([
+  'extra-small',
+  'small',
+  'medium',
+  'large',
+  'extra-large',
+  'extra-extra-large',
+  'extra-extra-extra-large',
+  'accessibility-medium',
+  'accessibility-large',
+  'accessibility-extra-large',
+  'accessibility-extra-extra-large',
+  'accessibility-extra-extra-extra-large',
+]);
+
+describe('mobile-agent-testers pilot configuration', () => {
+  it('defines valid, unique PawPawCare personas covering Android, iOS, locales, and 200% scaling', () => {
+    const personas = JSON.parse(fs.readFileSync(path.join(MAT_DIR, 'personas.json'), 'utf8'));
+    assert.ok(Array.isArray(personas) && personas.length >= 4);
+
+    const ids = new Set();
+    const platforms = new Set();
+    const locales = new Set();
+
+    for (const p of personas) {
+      assert.match(p.id, /^[a-z0-9-]+$/);
+      assert.ok(!ids.has(p.id), `duplicate persona id: ${p.id}`);
+      ids.add(p.id);
+
+      assert.ok(['android', 'ios', 'web'].includes(p.platform), `invalid platform on ${p.id}`);
+      platforms.add(p.platform);
+      assert.match(p.locale, /^[a-z]{2}-[A-Z]{2}$/, `invalid locale on ${p.id}`);
+      locales.add(p.locale);
+      assert.ok(typeof p.profile === 'string' && p.profile.length > 10);
+      assert.ok(typeof p.goal === 'string' && p.goal.length > 10);
+      assert.ok(Array.isArray(p.geo) && p.geo.length === 2);
+
+      if (p.platform === 'ios') {
+        assert.ok(VALID_IOS_TEXT_SIZES.has(p.device.text_size), `invalid iOS text_size on ${p.id}`);
+      }
+      if (p.platform === 'android') {
+        assert.ok(p.device.font_scale >= 0.85 && p.device.font_scale <= 2.0, `invalid font_scale on ${p.id}`);
+      }
+    }
+
+    assert.ok(platforms.has('android'));
+    assert.ok(platforms.has('ios'));
+    assert.ok(locales.has('en-US'));
+    assert.ok(locales.has('fr-FR'));
+    assert.ok(locales.has('es-ES'));
+  });
+
+  it('defines a schema-valid fixture with no embedded secrets', () => {
+    const raw = fs.readFileSync(path.join(MAT_DIR, 'fixtures', 'pawpawcare.json'), 'utf8');
+    const fixture = JSON.parse(raw);
+
+    assert.deepEqual(
+      Object.keys(fixture).sort(),
+      ['android', 'app_id', 'ios', 'setup_brief'],
+    );
+    assert.equal(fixture.app_id, 'com.pawpawcare.app');
+    assert.equal(fixture.setup_brief, 'briefs/pawpawcare_setup.md');
+    assert.ok(Array.isArray(fixture.android.permissions) && fixture.android.permissions.length > 0);
+    assert.ok(Array.isArray(fixture.ios.permissions) && fixture.ios.permissions.length > 0);
+    assert.doesNotMatch(raw, /password|secret|token/i);
+  });
+
+  it('ships PawPawCare QA and setup briefs', () => {
+    const brief = fs.readFileSync(path.join(MAT_DIR, 'BRIEF.md'), 'utf8');
+    const setupBrief = fs.readFileSync(path.join(MAT_DIR, 'setup_brief.md'), 'utf8');
+
+    assert.match(brief, /findings\.json/);
+    assert.match(brief, /report\.md/);
+    assert.match(brief, /Milo/);
+    assert.match(setupBrief, /setup_ctl\.py/);
+    assert.match(setupBrief, /test_account\.md/);
+    assert.match(setupBrief, /done "Dashboard"/);
+  });
+});
+
+describe('mobile-agent-testers GitHub Actions workflow', () => {
+  const workflow = fs.readFileSync(WORKFLOW_PATH, 'utf8');
+
+  it('is strictly manual dispatch with read-only permissions and timeouts', () => {
+    assert.match(workflow, /^\s*workflow_dispatch:/m);
+    assert.doesNotMatch(workflow, /^\s*(push|pull_request|schedule):/m);
+    assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
+    assert.match(workflow, /timeout-minutes:/);
+  });
+
+  it('pins all third-party actions and external checkouts to 40-char commit SHAs', () => {
+    const usesMatches = [...workflow.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
+    assert.ok(usesMatches.length > 0);
+    for (const ref of usesMatches) {
+      if (ref.startsWith('actions/')) continue;
+      assert.match(
+        ref,
+        /@[0-9a-f]{40}$/,
+        `Third-party action must be SHA-pinned: ${ref}`,
+      );
+    }
+
+    const externalRefs = [...workflow.matchAll(/repository:\s*pierridotite\/[^\n]+\n\s+ref:\s*([0-9a-f]+)/g)];
+    assert.ok(externalRefs.length >= 6, 'Expected pinned pierridotite checkouts');
+    for (const [, sha] of externalRefs) {
+      assert.equal(sha.length, 40, `Expected 40-char SHA, got ${sha}`);
+    }
+  });
+
+  it('isolates production API, skips Sentry upload in E2E builds, and scopes secrets tightly', () => {
+    assert.match(workflow, /api\.pawpawcare\.app/);
+    assert.match(workflow, /SENTRY_DISABLE_AUTO_UPLOAD:\s*"true"/);
+    assert.match(workflow, /ENVIRONMENT:\s*e2e/);
+    assert.match(workflow, /E2eSeeder/);
+    assert.doesNotMatch(workflow, /CLAUDE_CODE_OAUTH_TOKEN/);
+    assert.doesNotMatch(workflow, /SENTRY_AUTH_TOKEN/);
+    assert.doesNotMatch(workflow, /EXPO_TOKEN/);
+    assert.doesNotMatch(workflow, /DEPLOY_SSH/);
+  });
+
+  it('never interpolates workflow inputs directly inside run shell commands', () => {
+    // Inputs must be passed via env: bindings rather than inline ${{ inputs.* }} in run: blocks.
+    const lines = workflow.split(/\r?\n/);
+    let inRun = false;
+    let runIndent = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const runMatch = line.match(/^(\s*)run:\s*(.*)$/);
+      if (runMatch) {
+        const [, indent, rest] = runMatch;
+        assert.doesNotMatch(rest, /\$\{\{\s*inputs\./, `Inline inputs interpolation at line ${i + 1}`);
+        inRun = rest.trim() === '|' || rest.trim() === '>';
+        runIndent = indent.length;
+        continue;
+      }
+      if (inRun) {
+        if (line.trim() === '') continue;
+        const curIndent = line.match(/^(\s*)/)[1].length;
+        if (curIndent <= runIndent) {
+          inRun = false;
+        } else {
+          assert.doesNotMatch(line, /\$\{\{\s*inputs\./, `Inline inputs interpolation inside run block at line ${i + 1}`);
+        }
+      }
+    }
+  });
+});
