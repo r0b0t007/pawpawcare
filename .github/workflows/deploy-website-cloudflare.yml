@@ -42,8 +42,7 @@ jobs:
       # deploy without this step silently serves 200 instead of routing to
       # the Function at all).
       - name: Build Pages Functions
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -54,8 +53,7 @@ jobs:
             --compatibility-date=2026-08-30
 
       - name: Deploy to Cloudflare Pages
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
