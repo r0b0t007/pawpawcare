@@ -55,6 +55,7 @@ const SPLASH_HARD_TIMEOUT_MS = 5000;
 
 let splashHidden = false;
 let splashHardTimer = null;
+let onSplashHidden = null;
 
 function hideSplashOnce() {
   if (splashHardTimer) {
@@ -63,6 +64,7 @@ function hideSplashOnce() {
   }
   if (splashHidden) return;
   splashHidden = true;
+  onSplashHidden?.();
   SplashScreen?.hideAsync?.()?.catch?.(() => {});
 }
 
@@ -109,6 +111,7 @@ const handledNotificationIds = new Set();
 export function __resetColdStartStateForTest() {
   handledNotificationIds.clear();
   splashHidden = false;
+  onSplashHidden = null;
   if (splashHardTimer) {
     clearTimeout(splashHardTimer);
     splashHardTimer = null;
@@ -225,10 +228,18 @@ function App() {
 
   // Hard safety ceiling outside AppErrorBoundary: even if fonts, i18n, or
   // error recovery stall, never strand the user behind a static native splash.
+  const [splashDismissed, setSplashDismissed] = useState(splashHidden);
   useEffect(() => {
-    if (splashHidden) return undefined;
+    onSplashHidden = () => setSplashDismissed(true);
+    if (splashHidden) {
+      setSplashDismissed(true);
+      return () => {
+        onSplashHidden = null;
+      };
+    }
     splashHardTimer = setTimeout(hideSplashOnce, SPLASH_HARD_TIMEOUT_MS);
     return () => {
+      onSplashHidden = null;
       if (splashHardTimer) {
         clearTimeout(splashHardTimer);
         splashHardTimer = null;
@@ -242,7 +253,7 @@ function App() {
   if (!appReady) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: SPLASH_BG }}>
-        {!SplashScreen ? <ActivityIndicator size="large" color="#8a5300" /> : null}
+        {(!SplashScreen || splashDismissed) ? <ActivityIndicator size="large" color="#8a5300" /> : null}
       </View>
     );
   }
@@ -250,6 +261,7 @@ function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        {/* onError cancels App's safety timer alongside CrashFallback's own splash dismiss. */}
         <AppErrorBoundary onReset={() => queryClient.clear()} onError={hideSplashOnce}>
         <QueryClientProvider client={queryClient}>
         <AuthProvider>

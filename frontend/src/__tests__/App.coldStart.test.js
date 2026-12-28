@@ -1,4 +1,5 @@
 import React from 'react';
+import { ActivityIndicator } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 
 const mockNavigate = jest.fn();
@@ -157,6 +158,23 @@ test('dismisses native splash immediately if AppErrorBoundary catches a cold-sta
     capturedBoundaryOnError(new Error('launch crash'));
   });
   expect(SplashScreenMock.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+test('shows ActivityIndicator fallback if the 5s hard splash timeout fires before fonts finish', async () => {
+  jest.useFakeTimers();
+  mockFontsState = [false, null];
+
+  await act(async () => {
+    tree = TestRenderer.create(<App />);
+  });
+  expect(SplashScreenMock.hideAsync).not.toHaveBeenCalled();
+  expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(0);
+
+  await act(async () => {
+    jest.advanceTimersByTime(5000);
+  });
+  expect(SplashScreenMock.hideAsync).toHaveBeenCalledTimes(1);
+  expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(1);
 });
 
 test('drops notification taps received while explicitly signed out so a later login does not jump to inbox', async () => {
