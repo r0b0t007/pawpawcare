@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useReducer, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useRef, useCallback, useMemo } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -440,43 +440,65 @@ export function AuthProvider({ children }) {
   // Only the message: a sign-in still running stays busy.
   const clearError = () => dispatch({ type: 'CLEAR_ERROR' });
 
+  const triggerRegisterPushDevice = async () => {
+    if (!userRef.current) return;
+    await flushPendingLogout();
+    await registerPushDevice();
+  };
+
+  // Stable action dispatchers backed by a ref so AuthContext consumers only
+  // re-render when actual auth state changes, while every call reads the
+  // latest render's closure.
+  const actionsRef = useRef(null);
+  actionsRef.current = {
+    retryRestore,
+    signup,
+    login,
+    socialLogin,
+    logout,
+    updateUser,
+    refreshUser,
+    registerPushDevice: triggerRegisterPushDevice,
+    applyPlan,
+    deleteAccount,
+    sendEmailVerification,
+    confirmEmailVerification,
+    clearError,
+  };
+
+  const stableActions = useMemo(
+    () => Object.fromEntries(
+      Object.keys(actionsRef.current).map((key) => [key, (...args) => actionsRef.current[key](...args)])
+    ),
+    [],
+  );
+
+  const contextValue = useMemo(() => ({
+    user: state.user,
+    // The raw /users/me payload already carries is_admin; surface it as a
+    // stable boolean so screens can gate admin-only UI without null checks.
+    isAdmin: !!state.user?.is_admin,
+    isLoading: state.isLoading,
+    // A sign-in, signup or Google/Apple sign-in is running.
+    authBusy: state.authBusy,
+    // A saved session couldn't be checked (offline / server down):
+    // AppNavigator shows ReconnectScreen instead of the Welcome screen.
+    restoreFailed: state.restoreFailed,
+    restoreOffline: state.restoreOffline,
+    error: state.error,
+    ...stableActions,
+  }), [
+    state.user,
+    state.isLoading,
+    state.authBusy,
+    state.restoreFailed,
+    state.restoreOffline,
+    state.error,
+    stableActions,
+  ]);
+
   return (
-    <AuthContext.Provider
-      value={{
-        user: state.user,
-        // The raw /users/me payload already carries is_admin; surface it as a
-        // stable boolean so screens can gate admin-only UI without null checks.
-        isAdmin: !!state.user?.is_admin,
-        isLoading: state.isLoading,
-        // A sign-in, signup or Google/Apple sign-in is running.
-        authBusy: state.authBusy,
-        // A saved session couldn't be checked (offline / server down):
-        // AppNavigator shows ReconnectScreen instead of the Welcome screen.
-        restoreFailed: state.restoreFailed,
-        restoreOffline: state.restoreOffline,
-        retryRestore,
-        error: state.error,
-        signup,
-        login,
-        socialLogin,
-        logout,
-        updateUser,
-        refreshUser,
-        // Signed-in only: there's no account to attach the phone to otherwise.
-        // A sign-out still being resent goes first (as in syncDevice), so its
-        // DELETE /devices can't remove the registration made here.
-        registerPushDevice: async () => {
-          if (!state.user) return;
-          await flushPendingLogout();
-          await registerPushDevice();
-        },
-        applyPlan,
-        deleteAccount,
-        sendEmailVerification,
-        confirmEmailVerification,
-        clearError,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

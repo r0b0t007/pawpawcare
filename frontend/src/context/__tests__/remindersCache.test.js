@@ -90,6 +90,7 @@ describe('the reminders list in the cache', () => {
   // read says so at once, as before.
   it('is never garbage-collected, and not retried', async () => {
     // The app's own client: default garbage collection and retries.
+    client.clear();
     client = new QueryClient({ defaultOptions: { queries: { retry: 2 } } });
     await mount();
 

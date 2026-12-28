@@ -29,7 +29,7 @@ jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: mockUser, logout: mockLogout }),
 }));
 
-import { DataProvider, useData } from '../../context/DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../../context/DataContext';
 import { AppState } from 'react-native';
 import { useNotificationsQuery, useUnreadCount, NotificationsRefresher } from '../useNotifications';
 import { get, post } from '../../services/api';
@@ -119,7 +119,7 @@ describe('reading notifications', () => {
   it('is not part of the full load', async () => {
     await mount(DataOnly);
 
-    expect(get.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining(['/pets', '/reminders']));
+    expect(get.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining([PET_RECORDS_URL, '/reminders']));
     expect(calls('/notifications')).toBe(0);
   });
 

@@ -15,11 +15,25 @@ const path = require('path');
 
 const EAS_JSON = path.resolve(__dirname, '../eas.json');
 
-/** EXPO_PUBLIC_* entries of a profile; throws on a missing profile or empty value. */
-function publicEnv(easJson, profile) {
+/** Resolve a profile's merged env across any `extends` chain (child wins). */
+function resolveEnv(easJson, profile, seen = new Set()) {
+  if (seen.has(profile)) {
+    throw new Error(`eas.json profile "${profile}" has circular extends`);
+  }
   const build = easJson.build?.[profile];
-  if (!build) throw new Error(`eas.json has no build profile "${profile}"`);
-  const entries = Object.entries(build.env ?? {}).filter(([key]) => key.startsWith('EXPO_PUBLIC_'));
+  if (!build) {
+    throw new Error(`eas.json has no build profile "${profile}"`);
+  }
+  seen.add(profile);
+  const parentEnv = build.extends ? resolveEnv(easJson, build.extends, seen) : {};
+  seen.delete(profile);
+  return { ...parentEnv, ...(build.env ?? {}) };
+}
+
+/** EXPO_PUBLIC_* entries of a profile (including inherited `extends`); throws on missing/empty values. */
+function publicEnv(easJson, profile) {
+  const merged = resolveEnv(easJson, profile);
+  const entries = Object.entries(merged).filter(([key]) => key.startsWith('EXPO_PUBLIC_'));
   if (entries.length === 0) throw new Error(`eas.json profile "${profile}" sets no EXPO_PUBLIC_* vars`);
   for (const [key, value] of entries) {
     if (typeof value !== 'string' || value.trim() === '') {

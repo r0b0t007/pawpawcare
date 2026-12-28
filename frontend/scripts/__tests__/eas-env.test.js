@@ -25,6 +25,30 @@ describe('eas-env', () => {
     expect(() => publicEnv({ build: { p: { env: { EXPO_PUBLIC_A: 'a\nEXPO_PUBLIC_B=evil' } } } }, 'p')).toThrow('newline');
   });
 
+  test('resolves inherited env via extends (child overrides parent) and guards cycles', () => {
+    const config = {
+      build: {
+        base: { env: { EXPO_PUBLIC_API_URL: 'https://base.example', EXPO_PUBLIC_FLAG: 'base' } },
+        staging: { extends: 'base', env: { EXPO_PUBLIC_FLAG: 'staging', EXPO_PUBLIC_EXTRA: '1' } },
+        preview: { extends: 'staging', env: { ENVIRONMENT: 'preview' } },
+      },
+    };
+    expect(publicEnv(config, 'preview')).toEqual({
+      EXPO_PUBLIC_API_URL: 'https://base.example',
+      EXPO_PUBLIC_FLAG: 'staging',
+      EXPO_PUBLIC_EXTRA: '1',
+    });
+
+    expect(() => publicEnv({ build: { a: { extends: 'missing', env: {} } } }, 'a'))
+      .toThrow('no build profile "missing"');
+    expect(() => publicEnv({
+      build: {
+        a: { extends: 'b', env: { EXPO_PUBLIC_A: '1' } },
+        b: { extends: 'a', env: { EXPO_PUBLIC_B: '2' } },
+      },
+    }, 'a')).toThrow('circular extends');
+  });
+
   test('production ships the API URL and the PostHog key; preview stays out of analytics', () => {
     const production = publicEnv(easJson, 'production');
     expect(production.EXPO_PUBLIC_API_URL).toBe('https://api.pawpawcare.app');

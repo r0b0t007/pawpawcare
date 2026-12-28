@@ -55,6 +55,7 @@ import { loginPurchases, logoutPurchases } from '../../services/purchases';
 
 // A probe that surfaces the latest context value to the test.
 let auth;
+let tree;
 function Probe() {
   auth = useAuth();
   return null;
@@ -63,7 +64,7 @@ function Probe() {
 async function mount() {
   // loadUser() runs on mount; with no saved tokens it stays logged out.
   await act(async () => {
-    TestRenderer.create(
+    tree = TestRenderer.create(
       <AuthProvider>
         <Probe />
       </AuthProvider>,
@@ -73,6 +74,11 @@ async function mount() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+});
+
+afterEach(() => {
+  act(() => tree?.unmount());
+  tree = undefined;
 });
 
 describe('AuthContext.socialLogin', () => {
@@ -517,6 +523,31 @@ describe('AuthContext refresh (review fixes)', () => {
 
     expect(auth.user).toMatchObject({ id: 'A', name: 'Sam', plan: { tier: 'plus' } });
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it('keeps useAuth() context value memoized across unrelated parent re-renders', async () => {
+    const snapshots = [];
+    function MemoProbe() {
+      snapshots.push(useAuth());
+      return null;
+    }
+    await act(async () => {
+      tree = TestRenderer.create(
+        <AuthProvider>
+          <MemoProbe />
+        </AuthProvider>,
+      );
+    });
+    const settled = snapshots[snapshots.length - 1];
+    await act(async () => {
+      tree.update(
+        <AuthProvider>
+          <MemoProbe />
+        </AuthProvider>,
+      );
+    });
+
+    expect(snapshots[snapshots.length - 1]).toBe(settled);
   });
 });
 

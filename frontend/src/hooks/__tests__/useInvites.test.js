@@ -26,7 +26,7 @@ jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: mockUser, logout: mockLogout }),
 }));
 
-import { DataProvider, useData } from '../../context/DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../../context/DataContext';
 import { useInvitesQuery } from '../useInvites';
 import { useGroupsQuery } from '../useGroups';
 import i18n from '../../i18n';
@@ -111,7 +111,7 @@ describe('reading invitations', () => {
   it('is not part of the full load', async () => {
     await mount();
 
-    expect(get.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining(['/pets', '/reminders']));
+    expect(get.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining([PET_RECORDS_URL, '/reminders']));
     expect(inviteCalls()).toBe(1);
   });
 

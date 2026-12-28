@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { parse } = require('@babel/parser');
+const traverse = require('@babel/traverse').default;
 
 const SRC = path.join(__dirname, '..');
 const read = (lng) => JSON.parse(fs.readFileSync(path.join(SRC, 'i18n', `${lng}.json`), 'utf8'));
@@ -172,5 +173,69 @@ test('the guard catches hard-coded strings', () => {
     'sample.js:5 toggleLabel="passwords"',
     'sample.js:5 showToast("Saved")',
     'sample.js:6 Alert.alert("Oops")',
+  ]);
+});
+
+// ── (c) every static t('key') / i18n.t('key') exists in en.json ─────────────
+
+const ALL_SOURCE_DIRS = ['screens', 'components', 'navigation', 'context', 'hooks', 'services', 'utils'];
+const EN_KEYS = new Set(shape('en').keys());
+flatten(read('en')).forEach(([key]) => EN_KEYS.add(key));
+
+function isTranslationBinding(binding) {
+  if (!binding) return false;
+  const node = binding.path.node;
+  if (node.type !== 'VariableDeclarator' || !node.init) return false;
+  const init = node.init;
+  // `const { t } = useTranslation()` or `const { t } = i18n`
+  if (init.type === 'CallExpression' && init.callee.type === 'Identifier' && init.callee.name === 'useTranslation') {
+    return true;
+  }
+  if (init.type === 'Identifier' && init.name === 'i18n') return true;
+  return false;
+}
+
+function unknownTranslationKeys(file, src = fs.readFileSync(path.join(SRC, file), 'utf8')) {
+  const ast = parse(src, { sourceType: 'module', plugins: ['jsx'] });
+  const unknown = [];
+  traverse(ast, {
+    CallExpression(callPath) {
+      const { callee, arguments: args } = callPath.node;
+      const first = args[0];
+      if (!first || first.type !== 'StringLiteral') return;
+
+      const isI18nT = callee.type === 'MemberExpression'
+        && callee.object.type === 'Identifier'
+        && callee.object.name === 'i18n'
+        && callee.property.type === 'Identifier'
+        && callee.property.name === 't';
+      const isDirectT = callee.type === 'Identifier'
+        && callee.name === 't'
+        && isTranslationBinding(callPath.scope.getBinding('t'));
+
+      if ((isI18nT || isDirectT) && !EN_KEYS.has(first.value)) {
+        unknown.push(`${file}:${callPath.node.loc.start.line} "${first.value}"`);
+      }
+    },
+  });
+  return unknown;
+}
+
+test('every static t() and i18n.t() key across src/ exists in en.json', () => {
+  const files = ALL_SOURCE_DIRS.flatMap(jsFiles);
+  expect(files.flatMap((file) => unknownTranslationKeys(file))).toEqual([]);
+});
+
+test('the static t() key guard catches typos and skips local scoped helpers', () => {
+  const sample = [
+    'function Screen() {',
+    '  const { t } = useTranslation();',
+    '  return [t("common.cancel"), t("common.doesNotExist"), i18n.t("missing.key")];',
+    '}',
+    'function Helper(t) { return t("relativeOnlyKey"); }',
+  ].join('\n');
+  expect(unknownTranslationKeys('sample.js', sample)).toEqual([
+    'sample.js:3 "common.doesNotExist"',
+    'sample.js:3 "missing.key"',
   ]);
 });

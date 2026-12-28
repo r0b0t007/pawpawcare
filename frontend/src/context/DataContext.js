@@ -289,6 +289,7 @@ const PET_FIELDS = {
   medications: 'medications', weights: 'weights', expenses: 'expenses',
 };
 const PET_RESOURCES = Object.keys(PET_FIELDS);
+export const PET_RECORDS_URL = `/pets?include=${PET_RESOURCES.join(',')}`;
 
 // Requests that failed in the last load, per records query (by key hash): a
 // partial load still returns its pets, so the count travels beside them. Read
@@ -305,24 +306,35 @@ const takePetLoadFailures = (queryKey) => {
   return failures;
 };
 
-// Every pet with its six sub-resources: 1 + 6N requests. One failure among
-// them used to reject the whole load: no pets for the rest of the session
-// (Home said "Welcome to PawPawCare", every profile said "Pet not found").
-// Now a failed request keeps that pet's last good copy of the field; with
-// none, the field is listed in pet.missing so screens don't read the empty
-// list as "nothing on record". The failures are counted in petLoadFailures.
+// Every pet with its six sub-resources in one bulk request (`GET /pets?include=...`).
+// If an older server (or unit-test stub) returns bare pets without embedded
+// arrays, gracefully falls back to the legacy 1 + 6N fan-out where any failed
+// sub-resource preserves that pet's last good copy or marks it in `pet.missing`.
 export async function fetchPetRecords(queryClient, queryKey) {
   const hash = hashKey(queryKey);
   const generation = (petFetchGeneration.get(hash) ?? 0) + 1;
   petFetchGeneration.set(hash, generation);
   const newest = () => petFetchGeneration.get(hash) === generation;
-  const apiPets = await get('/pets');
+  const apiPets = await get(PET_RECORDS_URL);
   // Home's early row (usePetsQuery) shows these names while the rest loads —
   // unless logout removed this query meanwhile, or a newer fetch replaced
   // this one (its older list must not overwrite the newer one's).
   if (newest() && queryClient.getQueryCache().find({ queryKey, exact: true })) {
     queryClient.setQueryData(petsKeys.all, apiPets.map((apiPet, index) => toPet(apiPet, { index })));
   }
+
+  const isHydrated = Array.isArray(apiPets)
+    && apiPets.every((p) => PET_RESOURCES.every((r) => Array.isArray(p?.[r])));
+  if (isHydrated) {
+    if (newest()) petLoadFailures.set(hash, 0);
+    return apiPets.map((apiPet, i) =>
+      toPet(apiPet, {
+        ...Object.fromEntries(PET_RESOURCES.map((r) => [r, apiPet[r]])),
+        index: i,
+      })
+    );
+  }
+
   const previous = new Map((queryClient.getQueryData(queryKey) ?? NO_PETS).map((p) => [p.id, p]));
   const failures = [];
   const fetchList = (petId, resource) =>
@@ -531,6 +543,10 @@ export function DataProvider({ children }) {
   const session = useRef({ userId: null, logout });
   session.current = { userId: user?.id ?? null, logout };
   const expiredFor = useRef(null);
+  const expiredRetryTimer = useRef(null);
+  useEffect(() => () => {
+    if (expiredRetryTimer.current) clearTimeout(expiredRetryTimer.current);
+  }, []);
   // The sign-in load and the query cache can both meet the same expired
   // session (the pet records are a query): one guarded sign-out for both.
   const endExpiredSession = () => {
@@ -541,9 +557,13 @@ export function DataProvider({ children }) {
     // lets the next expired request try again. (Checked a tick after it
     // settles, once the signed-out user has rendered.)
     const retryLater = () => { if (expiredFor.current === userId) expiredFor.current = null; };
-    const retryIfStillSignedIn = () => setTimeout(() => {
-      if (session.current.userId === userId) retryLater();
-    }, 0);
+    const retryIfStillSignedIn = () => {
+      if (expiredRetryTimer.current) clearTimeout(expiredRetryTimer.current);
+      expiredRetryTimer.current = setTimeout(() => {
+        expiredRetryTimer.current = null;
+        if (session.current.userId === userId) retryLater();
+      }, 0);
+    };
     try {
       Promise.resolve(endSession()).then(retryIfStillSignedIn, retryLater);
     } catch {
@@ -628,7 +648,18 @@ export function DataProvider({ children }) {
   // throw instead: their forms show the API's validation messages.)
   //   if (await addWeight(...)) showToast('Weight logged'); else showToast("Couldn't …");
   const handleApiError = (err) => {
-    if (err.message === 'SESSION_EXPIRED') endExpiredSession();
+    if (err?.message === 'SESSION_EXPIRED') endExpiredSession();
+  };
+
+  // Wrapper for mutations that intentionally rethrow (vault, share/care links,
+  // invites) so an expired session still signs out cleanly once.
+  const withAuthRethrow = (fn) => async (...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      handleApiError(err);
+      throw err;
+    }
   };
 
   // Why the last addVaccination / addMedication / updateMedication failed,
@@ -1079,6 +1110,23 @@ export function DataProvider({ children }) {
     }
   };
 
+  const rescheduleVaccination = async (petId, vaccinationId, updates) => {
+    try {
+      const payload = {};
+      if (updates?.dueDate !== undefined) payload.due_date = parseToISO(updates.dueDate);
+      if (updates?.name !== undefined) payload.name = updates.name;
+      if (updates?.notes !== undefined) payload.notes = updates.notes || null;
+      const apiVax = await patch(`/pets/${petId}/vaccinations/${vaccinationId}`, payload);
+      const updated = toVax(apiVax);
+      applyVaxChange(petId, (vaxes) => vaxes.map((v) => (v.id === vaccinationId ? updated : v)));
+      return updated;
+    } catch (err) {
+      handleApiError(err);
+      noteFailure(err);
+      return false;
+    }
+  };
+
   const deleteVaccination = async (petId, vaccinationId) => {
     try {
       await del(`/pets/${petId}/vaccinations/${vaccinationId}`);
@@ -1181,7 +1229,7 @@ export function DataProvider({ children }) {
         return {
           ...pet,
           weights,
-          weight: latest ? String(latest.weight) : pet.weight,
+          weight: latest ? String(latest.weight) : null,
           weightUnit: latest ? latest.unit : pet.weightUnit,
         };
       });
@@ -1350,10 +1398,10 @@ export function DataProvider({ children }) {
     }
   };
 
-  const invitePetMember = async (petId, email) => {
+  const invitePetMember = withAuthRethrow(async (petId, email) => {
     // Surface validation errors (already a member, etc.) to the caller.
     return post(`/pets/${petId}/invites`, { email });
-  };
+  });
 
   const cancelPetInvite = async (petId, inviteId) => {
     try {
@@ -1428,11 +1476,11 @@ export function DataProvider({ children }) {
   const dropFromVault = (petId, list, id) =>
     writeQueryCache(vaultKey(petId), (vault) => ({ ...vault, [list]: vault[list].filter((x) => x.id !== id) }));
 
-  const addClinic = async (petId, data) => {
+  const addClinic = withAuthRethrow(async (petId, data) => {
     const c = await post(`/pets/${petId}/clinics`, data);
     await saveToVault(petId, 'clinics', c);
     return toClinic(c);
-  };
+  });
   // The server unlinks the clinic's visits and documents (clinic_id is set
   // null on delete): so does the cache, or visits would keep its name.
   const deleteClinic = async (petId, id) => {
@@ -1448,11 +1496,11 @@ export function DataProvider({ children }) {
     } catch (err) { handleApiError(err); return false; }
   };
 
-  const addAppointment = async (petId, data) => {
+  const addAppointment = withAuthRethrow(async (petId, data) => {
     const a = await post(`/pets/${petId}/appointments`, data);
     await saveToVault(petId, 'appointments', a);
     return toAppointment(a);
-  };
+  });
   const deleteAppointment = async (petId, id) => {
     try {
       await del(`/pets/${petId}/appointments/${id}`);
@@ -1467,12 +1515,12 @@ export function DataProvider({ children }) {
   };
 
   // file = { uri, name }; fields = { title, category, appointment_id?, clinic_id? }
-  const addDocument = async (petId, file, fields) => {
+  const addDocument = withAuthRethrow(async (petId, file, fields) => {
     const d = await uploadDocument(petId, file, fields);
     trackCareAction('document_uploaded');
     await saveToVault(petId, 'documents', d);
     return toDocument(d);
-  };
+  });
   const deleteDocument = async (petId, id) => {
     try {
       await del(`/pets/${petId}/documents/${id}`);
@@ -1491,7 +1539,7 @@ export function DataProvider({ children }) {
   // ── AI document intake ──
   // Read a document with the AI and store structured suggestions on it.
   // Throws on failure so the screen can show why (timeout, unsupported type…).
-  const extractDocument = async (petId, id) => {
+  const extractDocument = withAuthRethrow(async (petId, id) => {
     const d = await post(`/pets/${petId}/documents/${id}/extract`, undefined, {
       timeoutMs: EXTRACTION_TIMEOUT_MS,
     });
@@ -1502,10 +1550,10 @@ export function DataProvider({ children }) {
       documents: vault.documents.map((x) => (x.id === d.id ? d : x)),
     }));
     return toDocument(d);
-  };
+  });
   // Apply the user's reviewed subset. The created records live in global pet
   // state (vaccinations, meds, weight…), so reload it in the background.
-  const applyExtraction = async (petId, id, payload) => {
+  const applyExtraction = withAuthRethrow(async (petId, id, payload) => {
     const result = await post(`/pets/${petId}/documents/${id}/apply`, payload);
     // Counts only — never the record content itself.
     track('extraction_applied', {
@@ -1521,34 +1569,29 @@ export function DataProvider({ children }) {
     invalidateVault(petId);
     loadData({ fresh: true });
     return result;
-  };
+  });
 
   // ── Vet share links ──
   // Mint a read-only web link to the pet's medical summary. Throws so the
   // screen can surface failures. Returns { url, expires_at }.
-  const createShareLink = async (petId, expiresIn = '24h') => {
+  const createShareLink = withAuthRethrow(async (petId, expiresIn = '24h') => {
     const result = await post(`/pets/${petId}/share-link`, { expires_in: expiresIn });
     track('share_link_created', { expires_in: expiresIn });
     return result;
-  };
+  });
   // Revoke every outstanding link by rotating the pet's share token.
-  const revokeShareLinks = async (petId) => { await del(`/pets/${petId}/share-link`); };
+  const revokeShareLinks = withAuthRethrow(async (petId) => { await del(`/pets/${petId}/share-link`); });
 
   // ── Caretaker mode ──
   // Owner-authored sitter handoff notes + a time-limited caretaker link.
-  const getCareProfile = async (petId) => {
-    // The API returns an empty shell when no profile exists, so any failure is
-    // a real error — rethrow so callers can tell "failed" from "nothing saved"
-    // (a blank form on failure invites overwriting real notes with nulls).
-    try { return await get(`/pets/${petId}/care`); } catch (err) { handleApiError(err); throw err; }
-  };
-  const saveCareProfile = async (petId, data) => put(`/pets/${petId}/care`, data);
-  const createCareLink = async (petId, expiresIn = '7d') => {
+  const getCareProfile = withAuthRethrow(async (petId) => get(`/pets/${petId}/care`));
+  const saveCareProfile = withAuthRethrow(async (petId, data) => put(`/pets/${petId}/care`, data));
+  const createCareLink = withAuthRethrow(async (petId, expiresIn = '7d') => {
     const result = await post(`/pets/${petId}/care-link`, { expires_in: expiresIn });
     track('care_link_created', { expires_in: expiresIn });
     return result;
-  };
-  const revokeCareLinks = async (petId) => { await del(`/pets/${petId}/care-link`); };
+  });
+  const revokeCareLinks = withAuthRethrow(async (petId) => { await del(`/pets/${petId}/care-link`); });
 
   // ── Community ──
 
@@ -1669,76 +1712,92 @@ export function DataProvider({ children }) {
 
   const reloadData = () => loadData({ fresh: true });
 
+  // Stable action dispatchers backed by a ref so consumers never re-render
+  // when internal provider subscriptions (e.g. reminders fire tick) update,
+  // while every call always executes against the latest render's closure.
+  const actionsRef = useRef(null);
+  actionsRef.current = {
+    reloadData,
+    rescheduleReminders,
+    cancelReminderNotifications,
+    addPet,
+    updatePet,
+    deletePet,
+    addVaccination,
+    takeFailureNote,
+    markVaccinationComplete,
+    rescheduleVaccination,
+    deleteVaccination,
+    addFavoriteFood,
+    removeFavoriteFood,
+    addActivity,
+    addWeight,
+    deleteWeight,
+    addExpense,
+    deleteExpense,
+    addMedication,
+    updateMedication,
+    deleteMedication,
+    logMedicationDose,
+    reportPetLost,
+    invalidateFeed,
+    resolveLostPet,
+    getPetShare,
+    invitePetMember,
+    cancelPetInvite,
+    removePetMember,
+    leavePet,
+    acceptInvite,
+    declineInvite,
+    addClinic,
+    deleteClinic,
+    addAppointment,
+    deleteAppointment,
+    addDocument,
+    deleteDocument,
+    getDocumentUrl,
+    extractDocument,
+    applyExtraction,
+    createShareLink,
+    revokeShareLinks,
+    getCareProfile,
+    saveCareProfile,
+    createCareLink,
+    revokeCareLinks,
+    addPost,
+    togglePaw,
+    reportPost,
+    unreportPost,
+    getComments,
+    addComment,
+    deleteComment,
+    toggleGroupMembership,
+    refreshReminders,
+    addReminder,
+    updateReminder,
+    deleteReminder,
+    markNotificationRead,
+    snoozeNotification,
+    dismissNotification,
+  };
+
+  const stableActions = useMemo(
+    () => Object.fromEntries(
+      Object.keys(actionsRef.current).map((key) => [key, (...args) => actionsRef.current[key](...args)])
+    ),
+    [],
+  );
+
+  const contextValue = useMemo(() => ({
+    dataLoaded: state.dataLoaded,
+    lastSyncedAt: state.lastSyncedAt,
+    medDoseDays: state.medDoseDays,
+    medDoseCounts: state.medDoseCounts,
+    ...stableActions,
+  }), [state.dataLoaded, state.lastSyncedAt, state.medDoseDays, state.medDoseCounts, stableActions]);
+
   return (
-    <DataContext.Provider
-      value={{
-        dataLoaded: state.dataLoaded,
-        lastSyncedAt: state.lastSyncedAt,
-        reloadData,
-        rescheduleReminders,
-        cancelReminderNotifications,
-        medDoseDays: state.medDoseDays,
-        medDoseCounts: state.medDoseCounts,
-        addPet,
-        updatePet,
-        deletePet,
-        addVaccination,
-        takeFailureNote,
-        markVaccinationComplete,
-        deleteVaccination,
-        addFavoriteFood,
-        removeFavoriteFood,
-        addActivity,
-        addWeight,
-        deleteWeight,
-        addExpense,
-        deleteExpense,
-        addMedication,
-        updateMedication,
-        deleteMedication,
-        logMedicationDose,
-        reportPetLost,
-        invalidateFeed,
-        resolveLostPet,
-        getPetShare,
-        invitePetMember,
-        cancelPetInvite,
-        removePetMember,
-        leavePet,
-        acceptInvite,
-        declineInvite,
-        addClinic,
-        deleteClinic,
-        addAppointment,
-        deleteAppointment,
-        addDocument,
-        deleteDocument,
-        getDocumentUrl,
-        extractDocument,
-        applyExtraction,
-        createShareLink,
-        revokeShareLinks,
-        getCareProfile,
-        saveCareProfile,
-        createCareLink,
-        revokeCareLinks,
-        addPost,
-        togglePaw,
-        reportPost,
-        unreportPost,
-        getComments,
-        addComment,
-        deleteComment,
-        toggleGroupMembership,
-        refreshReminders,
-        addReminder,
-        updateReminder,
-        deleteReminder,
-        markNotificationRead,
-        snoozeNotification,
-        dismissNotification,
-      }}
-    >
+    <DataContext.Provider value={contextValue}>
       {children}
     </DataContext.Provider>
   );
