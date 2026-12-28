@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Services\JwtService;
 use App\Services\Subscriptions\EntitlementSync;
-use App\Services\Subscriptions\RevenueCatClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;

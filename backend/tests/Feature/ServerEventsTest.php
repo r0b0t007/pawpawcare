@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Services\DocumentExtractor;
 use App\Services\JwtService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
