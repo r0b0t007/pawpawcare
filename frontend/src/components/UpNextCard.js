@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ui, type } from '../theme';
@@ -22,6 +22,8 @@ const SWAP_OUT = FadeOut.duration(150);
 
 export default function UpNextCard({ item, onDone, onReschedule, busy, style }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const stackButtons = fontScale >= 1.3;
   if (!item) {
     return (
       <Animated.View key="caught-up" entering={SWAP_IN} exiting={SWAP_OUT}>
@@ -73,9 +75,9 @@ export default function UpNextCard({ item, onDone, onReschedule, busy, style }) 
             <Text style={[type.body, { color: ui.sub, marginTop: 2 }]}>{item.note || item.subtitle}</Text>
           </View>
         </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button label={t('home.upNext.markDone')} icon="check" onPress={onDone} disabled={busy} style={{ flex: 1.3 }} />
-          <Button label={t('home.upNext.reschedule')} variant="ghost" onPress={onReschedule} style={{ flex: 1 }} />
+        <View style={{ flexDirection: stackButtons ? 'column' : 'row', gap: 10 }}>
+          <Button label={t('home.upNext.markDone')} icon="check" onPress={onDone} disabled={busy} style={!stackButtons && { flex: 1.3 }} />
+          <Button label={t('home.upNext.reschedule')} variant="ghost" onPress={onReschedule} style={!stackButtons && { flex: 1 }} />
         </View>
       </Card>
     </Animated.View>

@@ -10,10 +10,12 @@ import { usePetRecords } from '../../hooks/usePetRecords';
 import { useAuth } from '../../context/AuthContext';
 import { pickAndUploadImage } from '../../services/imagePicker';
 import { resolveAsset } from '../../config';
-import { useTranslation } from '../../i18n';
+import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue, isPetOwner } from '../../utils/pets';
+import { dayKey, fmtFull, parseDay } from '../../utils/dates';
 import { ui, radii, type, PET_COLOR_PAIRS } from '../../theme';
-import { Button, ConfirmDialog, showToast, ScreenHeader, FormScrollView } from '../../components';
+import { Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
+import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Edit pet: name, type, breed, identity color and photo. Deleting the pet
 // lives here — behind a danger zone + ConfirmDialog — never on the browse path.
@@ -29,6 +31,13 @@ const PET_TYPES = [
   { id: 'other', icon: 'paw' },
 ];
 
+const GENDERS = [
+  { id: 'male', icon: 'gender-male' },
+  { id: 'female', icon: 'gender-female' },
+];
+
+const isoDay = (value) => (value ? String(value).split('T')[0] : '');
+
 // i18n key for a theme color pair's name ('Sky blue' -> 'skyBlue').
 const colorKey = (name) => name.replace(/ (\w)/g, (_, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase());
 
@@ -38,6 +47,7 @@ const NAME_MARK = '\u0000';
 const petFg = (bg) => PET_COLOR_PAIRS.find((p) => p.bg === bg)?.fg ?? ui.accent;
 
 export default function EditPetScreen({ navigation, route }) {
+  useLocale();
   const { t } = useTranslation();
   // Kept above the keyboard by FormScrollView (CHW-154).
   const saveRef = useRef(null);
@@ -48,14 +58,22 @@ export default function EditPetScreen({ navigation, route }) {
   const pet = pets.find((p) => p.id === petId);
   const isOwner = isPetOwner(pet, user);
 
+  const initialWeight = pet?.weight != null && pet.weight !== '' ? String(pet.weight) : '';
   const [form, setForm] = useState({
     name: pet?.name || '',
     type: pet?.type || 'dog',
     // A suggested breed shows in the app language; breedValue stores it back in English.
     breed: breedLabel(pet?.breed),
+    birthday: isoDay(pet?.birthday),
+    adoptedOn: isoDay(pet?.adoptedOn),
+    weight: initialWeight,
+    weightUnit: pet?.weightUnit || 'kg',
+    gender: pet?.gender || null,
+    microchipped: !!pet?.microchipped,
     color: pet?.color || PET_COLOR_PAIRS[0].bg,
     avatarUrl: pet?.avatarUrl || null,
   });
+  const [datePickerField, setDatePickerField] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDanger, setConfirmDanger] = useState(false);
@@ -74,6 +92,18 @@ export default function EditPetScreen({ navigation, route }) {
       </SafeAreaView>
     );
   }
+
+  const formatDate = (iso) => (iso ? fmtFull(parseDay(iso)) : null);
+  const pickerValue = datePickerField && form[datePickerField]
+    ? parseDay(form[datePickerField])
+    : new Date();
+
+  const onDateConfirm = (selectedDate) => {
+    const field = datePickerField;
+    if (!field || !selectedDate) return;
+    const iso = dayKey(selectedDate);
+    if (iso) set(field, iso);
+  };
 
   const pickAvatar = async () => {
     setUploading(true);
@@ -94,13 +124,24 @@ export default function EditPetScreen({ navigation, route }) {
     }
     setSaving(true);
     try {
-      const saved = await updatePet(petId, {
+      const updates = {
         name: form.name.trim(),
         type: form.type,
         breed: breedValue(form.breed),
+        birthday: form.birthday || null,
+        adoptedOn: form.adoptedOn || null,
+        weightUnit: form.weightUnit,
+        gender: form.gender || null,
+        microchipped: form.microchipped,
         color: form.color,
         avatarUrl: form.avatarUrl,
-      });
+      };
+      // Only send weight when edited so saving name/breed doesn't create a
+      // duplicate server-side weight log entry.
+      if (form.weight.trim() !== initialWeight) {
+        updates.weight = form.weight.trim();
+      }
+      const saved = await updatePet(petId, updates);
       if (!saved) {
         showToast(t('editPet.saveFailed'));
         return;
@@ -190,6 +231,16 @@ export default function EditPetScreen({ navigation, route }) {
             </View>
           </Pressable>
           <Text style={styles.avatarHint}>{form.avatarUrl ? t('editPet.tapToChange') : t('editPet.tapToAdd')}</Text>
+          {(form.avatarUrl || localPreview) ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => { set('avatarUrl', null); setLocalPreview(null); }}
+              hitSlop={8}
+              style={({ pressed }) => [styles.removePhotoBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={styles.removePhotoText}>{t('editPet.removePhoto')}</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Name */}
@@ -199,6 +250,7 @@ export default function EditPetScreen({ navigation, route }) {
             style={styles.input}
             placeholder={t('editPet.namePlaceholder')}
             placeholderTextColor={ui.placeholder}
+            accessibilityLabel={t('editPet.name')}
             value={form.name}
             onChangeText={(v) => set('name', v)}
           />
@@ -233,8 +285,134 @@ export default function EditPetScreen({ navigation, route }) {
             style={styles.input}
             placeholder={t('editPet.breedPlaceholder')}
             placeholderTextColor={ui.placeholder}
+            accessibilityLabel={t('editPet.breed')}
             value={form.breed}
             onChangeText={(v) => set('breed', v)}
+          />
+        </View>
+
+        {/* Birthday & Gotcha day */}
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>{t('addPet.birthday')}</Text>
+          <View style={styles.dateRow}>
+            <Pressable
+              style={({ pressed }) => [styles.dateBtn, pressed && { backgroundColor: ui.pressTint }]}
+              onPress={() => setDatePickerField('birthday')}
+              accessibilityRole="button"
+              accessibilityLabel={t('addPet.birthdayA11y', { value: form.birthday ? formatDate(form.birthday) : t('addPet.notSet') })}
+            >
+              <MaterialCommunityIcons name="cake-variant-outline" size={17} color={ui.accent} />
+              <Text style={[styles.dateBtnText, !form.birthday && { color: ui.subtle }]} numberOfLines={1}>
+                {form.birthday ? formatDate(form.birthday) : t('addPet.selectDate')}
+              </Text>
+            </Pressable>
+            {form.birthday ? (
+              <Pressable
+                style={({ pressed }) => [styles.clearDateBtn, pressed && { backgroundColor: ui.pressTint }]}
+                onPress={() => set('birthday', '')}
+                accessibilityRole="button"
+                accessibilityLabel={t('editPet.clearDateA11y', { field: t('addPet.birthday') })}
+                hitSlop={6}
+              >
+                <MaterialCommunityIcons name="close" size={18} color={ui.sub} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>{t('addPet.gotchaDay')}</Text>
+          <View style={styles.dateRow}>
+            <Pressable
+              style={({ pressed }) => [styles.dateBtn, pressed && { backgroundColor: ui.pressTint }]}
+              onPress={() => setDatePickerField('adoptedOn')}
+              accessibilityRole="button"
+              accessibilityLabel={t('addPet.gotchaDayA11y', { value: form.adoptedOn ? formatDate(form.adoptedOn) : t('addPet.notSet') })}
+            >
+              <MaterialCommunityIcons name="heart-outline" size={17} color={ui.accent} />
+              <Text style={[styles.dateBtnText, !form.adoptedOn && { color: ui.subtle }]} numberOfLines={1}>
+                {form.adoptedOn ? formatDate(form.adoptedOn) : t('addPet.gotchaDayPlaceholder')}
+              </Text>
+            </Pressable>
+            {form.adoptedOn ? (
+              <Pressable
+                style={({ pressed }) => [styles.clearDateBtn, pressed && { backgroundColor: ui.pressTint }]}
+                onPress={() => set('adoptedOn', '')}
+                accessibilityRole="button"
+                accessibilityLabel={t('editPet.clearDateA11y', { field: t('addPet.gotchaDay') })}
+                hitSlop={6}
+              >
+                <MaterialCommunityIcons name="close" size={18} color={ui.sub} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Weight & unit */}
+        <View style={styles.row2}>
+          <View style={[styles.field, { flex: 2 }]}>
+            <Text style={styles.fieldLabel}>{t('addPet.weight')}</Text>
+            <TextInput
+              style={styles.input}
+              placeholder={t('addPet.weightPlaceholder')}
+              placeholderTextColor={ui.placeholder}
+              value={form.weight}
+              onChangeText={(v) => set('weight', v)}
+              keyboardType="decimal-pad"
+              accessibilityLabel={t('addPet.weightA11y', { unit: form.weightUnit })}
+            />
+          </View>
+          <View style={[styles.field, { flex: 1 }]}>
+            <Text style={styles.fieldLabel}>{t('addPet.unit')}</Text>
+            <Pressable
+              style={({ pressed }) => [styles.unitBtn, pressed && { backgroundColor: ui.pressTint }]}
+              onPress={() => set('weightUnit', form.weightUnit === 'kg' ? 'lbs' : 'kg')}
+              accessibilityRole="button"
+              accessibilityLabel={t('addPet.unitA11y', { unit: form.weightUnit })}
+            >
+              <Text style={styles.unitText}>{form.weightUnit}</Text>
+              <MaterialCommunityIcons name="swap-horizontal" size={15} color={ui.accent} />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Gender */}
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>{t('addPet.gender')}</Text>
+          <View style={styles.genderRow}>
+            {GENDERS.map((g) => {
+              const on = form.gender === g.id;
+              return (
+                <Pressable
+                  key={g.id}
+                  style={[styles.genderChip, on && styles.typeChipOn]}
+                  onPress={() => set('gender', on ? null : g.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                >
+                  <MaterialCommunityIcons name={g.icon} size={16} color={on ? ui.background : ui.ink} />
+                  <Text style={[styles.typeChipText, on && { color: ui.background }]}>{t(`pets.genders.${g.id}`)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Microchipped */}
+        <View style={styles.switchRow}>
+          <View style={styles.switchInfo}>
+            <View style={styles.switchIcon}>
+              <MaterialCommunityIcons name="chip" size={18} color={ui.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.switchLabel}>{t('addPet.microchipped')}</Text>
+              <Text style={styles.switchSub}>{t('addPet.microchippedQuestion')}</Text>
+            </View>
+          </View>
+          <Toggle
+            value={form.microchipped}
+            onValueChange={(v) => set('microchipped', v)}
+            accessibilityLabel={t('addPet.microchipped')}
           />
         </View>
 
@@ -309,6 +487,18 @@ export default function EditPetScreen({ navigation, route }) {
         onConfirm={handleDangerConfirm}
         onCancel={() => setConfirmDanger(false)}
       />
+
+      <DateTimePickerModal
+        visible={!!datePickerField}
+        value={pickerValue}
+        mode="date"
+        title={datePickerField === 'adoptedOn' ? t('addPet.gotchaDay') : t('addPet.birthday')}
+        cancelLabel={t('addPet.cancel')}
+        doneLabel={t('addPet.done')}
+        maximumDate={new Date()}
+        onConfirm={onDateConfirm}
+        onClose={() => setDatePickerField(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -343,7 +533,90 @@ const styles = StyleSheet.create({
     borderColor: ui.background,
   },
   avatarHint: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, color: ui.subtle, marginTop: 10 },
+  removePhotoBtn: { marginTop: 6, paddingVertical: 6, paddingHorizontal: 10 },
+  removePhotoText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12.5, color: ui.danger },
   field: { marginBottom: 20 },
+  row2: { flexDirection: 'row', gap: 12 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dateBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1.5,
+    borderColor: ui.inputBorder,
+    backgroundColor: ui.surface,
+    borderRadius: radii.control,
+    paddingHorizontal: 14,
+    minHeight: 48,
+  },
+  dateBtnText: {
+    flex: 1,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    fontSize: 14,
+    color: ui.ink,
+  },
+  clearDateBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: ui.controlBorder,
+    backgroundColor: ui.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: ui.controlBorder,
+    backgroundColor: ui.surface,
+    borderRadius: radii.control,
+    minHeight: 48,
+  },
+  unitText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: ui.ink },
+  genderRow: { flexDirection: 'row', gap: 10 },
+  genderChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: ui.controlBorder,
+    backgroundColor: ui.surface,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: ui.surface,
+    borderWidth: 1,
+    borderColor: ui.border,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    padding: 14,
+    marginBottom: 20,
+  },
+  switchInfo: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  switchIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ui.accentTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  switchLabel: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: ui.ink },
+  switchSub: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, color: ui.sub, marginTop: 1 },
   fieldLabel: { ...type.sectionLabel, color: ui.subtle, marginBottom: 8 },
   input: {
     borderWidth: 1.5,

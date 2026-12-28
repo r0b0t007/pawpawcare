@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, TextInput,
+  RefreshControl, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
@@ -50,11 +51,16 @@ export default function RemindersScreen({ navigation }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
-  const { addReminder, updateReminder, deleteReminder } = useData();
+  const { addReminder, updateReminder, deleteReminder, refreshReminders } = useData();
   const pets = usePetRecords();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
   const reminders = useReminders();
   useRefreshRemindersOnFocus();
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try { await refreshReminders?.(); } finally { setRefreshing(false); }
+  }, [refreshReminders]);
   // A reminder tied to a pet shows that pet's face — recognised before read.
   const petOf = (r) => petById(pets, r.pet_id) || null;
 
@@ -103,7 +109,20 @@ export default function RemindersScreen({ navigation }) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title={t('reminders.title')} onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
+      >
         <NotificationsBanner style={styles.banner} />
 
         {/* Add custom reminder */}
@@ -113,6 +132,7 @@ export default function RemindersScreen({ navigation }) {
             style={styles.input}
             placeholder={t('reminders.form.placeholder')}
             placeholderTextColor={ui.placeholder}
+            accessibilityLabel={t('reminders.form.title')}
             value={title}
             onChangeText={(v) => setTitle(v.replace(/\n/g, ' '))}
             multiline
@@ -196,6 +216,7 @@ export default function RemindersScreen({ navigation }) {
           </Card>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <ConfirmDialog
         visible={!!pendingDelete}

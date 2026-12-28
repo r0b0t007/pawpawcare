@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { ScrollView, Text, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import EmptyState from '../../components/EmptyState';
@@ -16,16 +16,17 @@ export default function ReconnectScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: ui.background,
+    <ScrollView
+      style={{ flex: 1, backgroundColor: ui.background }}
+      contentContainerStyle={{
+        flexGrow: 1,
         justifyContent: 'center',
         paddingHorizontal: 24,
-        paddingTop: insets.top,
-        paddingBottom: insets.bottom + 16,
+        paddingTop: insets.top + 16,
+        paddingBottom: insets.bottom + 24,
         gap: 18,
       }}
+      showsVerticalScrollIndicator={false}
     >
       <EmptyState
         photo={photos.emptyBlanket}
@@ -43,6 +44,6 @@ export default function ReconnectScreen() {
       >
         <Text style={[type.body, { color: ui.sub }]}>{t('auth.reconnect.signOut')}</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }

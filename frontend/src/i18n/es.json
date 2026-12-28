@@ -727,7 +727,9 @@
       "done": "Marcada como administrada: {{name}}",
       "doneFailed": "No se ha podido marcar como administrada: {{name}}. Inténtelo de nuevo.",
       "deleted": "Registro eliminado",
-      "deleteFailed": "No se ha podido eliminar el registro. Inténtelo de nuevo."
+      "deleteFailed": "No se ha podido eliminar el registro. Inténtelo de nuevo.",
+      "rescheduled": "Vacuna reprogramada",
+      "rescheduleFailed": "No se pudo reprogramar la vacuna. Inténtalo de nuevo."
     },
     "confirmDone": {
       "title": "Marcar como administrada",
@@ -763,12 +765,16 @@
       "dueDateA11y": "Fecha de vencimiento, {{date}}",
       "notSet": "sin definir",
       "selectDueDate": "Seleccionar fecha de vencimiento",
-      "schedule": "Programar"
+      "schedule": "Programar",
+      "rescheduleTitle": "Reprogramar vacuna",
+      "rescheduleSave": "Guardar fecha"
     },
     "picker": {
       "cancel": "Cancelar",
       "done": "Hecho"
-    }
+    },
+    "reschedule": "Reprogramar",
+    "rescheduleA11y": "Reprogramar {{name}}"
   },
   "reminders": {
     "title": "Recordatorios",
@@ -1282,7 +1288,8 @@
       "youPlus_other": "Usted + {{count}} copropietarios",
       "justYou": "Solo usted: invite a su familia a compartirla",
       "sharedWithYou": "Compartida con usted",
-      "sharedWithYouBy": "Compartida con usted por {{owner}}"
+      "sharedWithYouBy": "Compartida con usted por {{owner}}",
+      "loadFailed": "No se pudo cargar — toca para reintentar"
     },
     "trend": {
       "steady": "Estable",
@@ -1407,7 +1414,10 @@
       "title": "Registrar el peso de {{name}}",
       "placeholder": "p. ej. 22,5",
       "hint": "Se registra en {{unit}}: cambie la unidad en Editar mascota.",
-      "submit": "Registrar peso"
+      "submit": "Registrar peso",
+      "sparklineA11y_one": "Tendencia de peso en {{count}} registro",
+      "sparklineA11y_other": "Tendencia de peso en {{count}} registros",
+      "sparklineA11y_many": "Tendencia de peso en {{count}} registros"
     },
     "expense": {
       "title": "Añadir gasto para {{name}}",
@@ -1430,7 +1440,9 @@
       "sendInvite": "Enviar invitación",
       "sharedHint": "Compartida con usted. Puede ver y actualizar los registros de {{name}}.",
       "sharedHintBy": "Compartida con usted por {{owner}}. Puede ver y actualizar los registros de {{name}}.",
-      "leave": "Dejar esta mascota"
+      "leave": "Dejar esta mascota",
+      "loadFailed": "No se pudo cargar tu equipo de cuidado. Comprueba tu conexión e inténtalo de nuevo.",
+      "tryAgain": "Reintentar"
     },
     "vetShare": {
       "title": "Compartir con el veterinario",
@@ -1590,7 +1602,9 @@
     "remove": "Eliminar a {{name}}",
     "confirmTitle": "¿Eliminar a {{name}}?",
     "confirmMessage": "Se eliminarán todos los registros de forma permanente. Esta acción no se puede deshacer.",
-    "confirmLabel": "Eliminar"
+    "confirmLabel": "Eliminar",
+    "removePhoto": "Quitar foto",
+    "clearDateA11y": "Borrar {{field}}"
   },
   "community": {
     "title": "Comunidad",

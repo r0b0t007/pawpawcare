@@ -3,6 +3,7 @@
 // around it and the name itself is never translated.
 
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
+jest.mock('@expo/ui/community/datetime-picker', () => () => null);
 jest.mock('react-native-safe-area-context', () => {
   const { View } = require('react-native');
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
@@ -160,6 +161,76 @@ describe('the danger zone', () => {
     const tree = render();
 
     expect(dangerButton(tree, 'Remove Luna')).toBeDefined();
+    act(() => tree.unmount());
+  });
+});
+
+describe('extended pet profile fields', () => {
+  test('omits weight when unchanged, sends weight & toggled details when edited, and can remove avatar', async () => {
+    mockPets = [{
+      id: 'p1',
+      name: 'Luna',
+      type: 'cat',
+      breed: 'Siamese',
+      birthday: '2023-05-10',
+      adoptedOn: '2023-07-01',
+      weight: 4.5,
+      weightUnit: 'kg',
+      gender: 'female',
+      microchipped: false,
+      color: '#ffddb8',
+      avatarUrl: '/uploads/luna.jpg',
+      ownerId: 'u1',
+    }];
+    const tree = render();
+
+    // Save without touching weight -> weight is omitted so no duplicate weight log is created.
+    const saveBtn = () => tree.root.find((n) => n.props.label === i18n.t('editPet.saveChanges') && typeof n.props.onPress === 'function');
+    await act(async () => {
+      await saveBtn().props.onPress();
+    });
+    expect(mockUpdatePet).toHaveBeenCalledTimes(1);
+    const firstPayload = mockUpdatePet.mock.calls[0][1];
+    expect(firstPayload.weight).toBeUndefined();
+    expect(firstPayload).toMatchObject({
+      birthday: '2023-05-10',
+      adoptedOn: '2023-07-01',
+      weightUnit: 'kg',
+      gender: 'female',
+      microchipped: false,
+      avatarUrl: '/uploads/luna.jpg',
+    });
+
+    // Edit weight, clear birthday, remove photo, toggle unit + microchipped.
+    mockUpdatePet.mockClear();
+    const weightInput = tree.root.findAllByType(TextInput).find((n) => n.props.keyboardType === 'decimal-pad');
+    act(() => weightInput.props.onChangeText('4.8'));
+
+    const clearBirthday = tree.root.find((n) => n.props.accessibilityLabel === 'Clear Birthday' && typeof n.props.onPress === 'function');
+    act(() => clearBirthday.props.onPress());
+
+    const removePhoto = tree.root.find((n) => n.props.accessibilityRole === 'button'
+      && typeof n.props.onPress === 'function'
+      && n.findAllByType(Text).some((x) => flat(x) === 'Remove photo'));
+    act(() => removePhoto.props.onPress());
+
+    const unitBtn = tree.root.find((n) => n.props.accessibilityLabel === i18n.t('addPet.unitA11y', { unit: 'kg' }) && typeof n.props.onPress === 'function');
+    act(() => unitBtn.props.onPress());
+
+    const chipToggle = tree.root.find((n) => n.props.accessibilityLabel === 'Microchipped' && typeof n.props.onValueChange === 'function');
+    act(() => chipToggle.props.onValueChange(true));
+
+    await act(async () => {
+      await saveBtn().props.onPress();
+    });
+    expect(mockUpdatePet).toHaveBeenCalledWith('p1', expect.objectContaining({
+      weight: '4.8',
+      weightUnit: 'lbs',
+      birthday: null,
+      adoptedOn: '2023-07-01',
+      microchipped: true,
+      avatarUrl: null,
+    }));
     act(() => tree.unmount());
   });
 });

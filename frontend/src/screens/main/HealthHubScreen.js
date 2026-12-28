@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, TextInput, Pressable, StyleSheet,
+  View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
@@ -85,11 +85,20 @@ export default function HealthHubScreen({ navigation }) {
   // (and re-run the memos below that build date strings).
   const locale = useLocale();
   const { t } = useTranslation();
-  const { lastSyncedAt, addVaccination, markVaccinationComplete, takeFailureNote } = useData();
+  const { lastSyncedAt, addVaccination, markVaccinationComplete, takeFailureNote, reloadData, refreshReminders } = useData();
   const pets = usePetRecords();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
   const reminders = useReminders();
   useRefreshRemindersOnFocus();
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([reloadData?.(), refreshReminders?.()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [reloadData, refreshReminders]);
 
   const [filter, setFilter] = useState('all');
   // The Health tab stays mounted — "today" must roll over at midnight.
@@ -352,9 +361,20 @@ export default function HealthHubScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
+      >
         <View style={styles.header}>
-          <Text style={[type.screenTitle, { color: ui.ink }]}>{t('health.title')}</Text>
+          <Text style={[type.screenTitle, { color: ui.ink }]} accessibilityRole="header">{t('health.title')}</Text>
           {lastSyncedAt != null && (
             <View style={styles.syncRow}>
               <MaterialCommunityIcons name="cloud-check" size={13} color={ui.ringOk} />

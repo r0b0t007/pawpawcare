@@ -32,7 +32,8 @@ import {
 } from './src/services/notifications';
 import AppNavigator from './src/navigation/AppNavigator';
 import { GOOGLE_WEB_CLIENT_ID, GOOGLE_IOS_CLIENT_ID } from './src/config';
-import { initI18n } from './src/i18n';
+import i18n, { initI18n } from './src/i18n';
+import { ui } from './src/theme';
 
 // Hold the native splash screen until fonts and saved locale are ready so
 // cold launch transitions straight into the app without a spinner flash.
@@ -253,7 +254,9 @@ function App() {
   if (!appReady) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: SPLASH_BG }}>
-        {(!SplashScreen || splashDismissed) ? <ActivityIndicator size="large" color="#8a5300" /> : null}
+        {(!SplashScreen || splashDismissed) ? (
+          <ActivityIndicator size="large" color={ui.accent} accessibilityLabel={i18n.t('common.loading')} />
+        ) : null}
       </View>
     );
   }

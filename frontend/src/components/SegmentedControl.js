@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Pressable } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, useReducedMotion } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { ui, radii, motion } from '../theme';
 import { EASE_IN_OUT } from './motion';
@@ -14,6 +14,7 @@ import FitText from './FitText';
 // a tab list or a radio group accordingly.
 export default function SegmentedControl({ segments, value, onChange, style, role = 'tabs' }) {
   const radio = role === 'radio';
+  const reduced = useReducedMotion();
   const [layouts, setLayouts] = useState({});
   const x = useSharedValue(0);
   const w = useSharedValue(0);
@@ -22,8 +23,8 @@ export default function SegmentedControl({ segments, value, onChange, style, rol
   useEffect(() => {
     const l = layouts[value];
     if (!l) return;
-    if (!placed.current) {
-      // First layout: position without animating.
+    if (!placed.current || reduced) {
+      // First layout or reduced motion: position without animating.
       placed.current = true;
       x.set(l.x);
       w.set(l.width);
@@ -32,7 +33,7 @@ export default function SegmentedControl({ segments, value, onChange, style, rol
       x.set(withTiming(l.x, timing));
       w.set(withTiming(l.width, timing));
     }
-  }, [value, layouts, x, w]);
+  }, [value, layouts, reduced, x, w]);
 
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }],
@@ -91,6 +92,7 @@ export default function SegmentedControl({ segments, value, onChange, style, rol
             }}
             style={{
               flex: 1,
+              minHeight: 40,
               alignItems: 'center',
               justifyContent: 'center',
               paddingVertical: 9,

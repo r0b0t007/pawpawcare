@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, Keyboard } from 'react-native';
-import Animated, { FadeIn, FadeOut, Keyframe } from 'react-native-reanimated';
+import { View, Text, StyleSheet, Keyboard, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn, FadeOut, Keyframe, useReducedMotion } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { ui, radii } from '../theme';
 import Button from './Button';
@@ -28,6 +28,9 @@ export default function ConfirmDialog({
   onCancel,
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const reduced = useReducedMotion();
+  const stackButtons = fontScale >= 1.3;
   // Opened from a screen that still has the keyboard up (taps pass through
   // FormScrollView): close it, or it covers the buttons and the toast after.
   useEffect(() => {
@@ -42,7 +45,7 @@ export default function ConfirmDialog({
   return (
     <AnimatedModal visible={visible} onRequestClose={onCancel} exitDuration={140}>
       {(showing) => (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
           {showing ? (
             <Animated.View
               entering={BACKDROP_IN}
@@ -52,10 +55,13 @@ export default function ConfirmDialog({
           ) : null}
           {showing ? (
             <Animated.View
-              entering={CARD_IN}
+              entering={reduced ? BACKDROP_IN : CARD_IN}
               exiting={CARD_OUT}
+              accessibilityViewIsModal
+              accessibilityRole="alert"
               style={{
-                width: 280,
+                width: '100%',
+                maxWidth: 320,
                 backgroundColor: ui.surface,
                 borderRadius: radii.dialog,
                 borderCurve: 'continuous',
@@ -80,20 +86,20 @@ export default function ConfirmDialog({
                   {message}
                 </Text>
               ) : null}
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              <View style={{ flexDirection: stackButtons ? 'column-reverse' : 'row', gap: 10, marginTop: 12 }}>
                 <Button
                   small
                   variant="soft"
                   label={cancelLabel ?? t('common.cancel')}
                   onPress={onCancel}
-                  style={{ flex: 1 }}
+                  style={!stackButtons && { flex: 1 }}
                 />
                 <Button
                   small
                   variant={destructive ? 'danger' : 'primary'}
                   label={confirmLabel ?? t('common.confirm')}
                   onPress={handleConfirm}
-                  style={{ flex: 1 }}
+                  style={!stackButtons && { flex: 1 }}
                 />
               </View>
             </Animated.View>
