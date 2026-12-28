@@ -201,11 +201,12 @@ export default function Sheet({ visible, onClose, title, children, style, scroll
               borderTopLeftRadius: radii.sheet,
               borderTopRightRadius: radii.sheet,
               borderCurve: 'continuous',
+              flexShrink: 1,
+              maxHeight: Math.round(windowHeight * 0.9),
               paddingHorizontal: 24,
               paddingBottom: Math.max(30, insets.bottom + 14),
               gap: 16,
             },
-            scrollable && { maxHeight: Math.round(windowHeight * 0.9) },
             sheetStyle,
             style,
           ]}

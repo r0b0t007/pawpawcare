@@ -792,7 +792,8 @@
       "addFailed": "Impossible d'ajouter le rappel. Veuillez réessayer.",
       "added": "Rappel ajouté",
       "deleted": "Rappel supprimé",
-      "deleteFailed": "Impossible de supprimer le rappel. Veuillez réessayer."
+      "deleteFailed": "Impossible de supprimer le rappel. Veuillez réessayer.",
+      "refreshFailed": "Impossible d'actualiser vos rappels. Réessayez."
     },
     "form": {
       "title": "Nouveau rappel",

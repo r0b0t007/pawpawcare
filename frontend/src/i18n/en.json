@@ -764,7 +764,8 @@
       "addFailed": "Couldn't add the reminder. Try again.",
       "added": "Reminder added",
       "deleted": "Reminder deleted",
-      "deleteFailed": "Couldn't delete the reminder. Try again."
+      "deleteFailed": "Couldn't delete the reminder. Try again.",
+      "refreshFailed": "Couldn't refresh your reminders. Try again."
     },
     "form": {
       "title": "New reminder",

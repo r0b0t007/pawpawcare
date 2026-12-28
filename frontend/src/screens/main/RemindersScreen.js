@@ -61,7 +61,7 @@ export default function RemindersScreen({ navigation }) {
     setRefreshing(true);
     try {
       const ok = await refreshReminders?.();
-      if (ok === false) showToast(t('home.loadFailed.title'));
+      if (ok === false) showToast(t('reminders.toast.refreshFailed'));
     } finally {
       setRefreshing(false);
     }

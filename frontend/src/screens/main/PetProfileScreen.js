@@ -1074,7 +1074,7 @@ export default function PetProfileScreen({ navigation, route }) {
       />
 
       {/* ••• menu — rarely-used and destructive actions, off the browse path. */}
-      <Sheet visible={menuSheet} onClose={() => setMenuSheet(false)} title={pet.name}>
+      <Sheet scrollable visible={menuSheet} onClose={() => setMenuSheet(false)} title={pet.name}>
         <Card>
           {menuItems.map((m, i) => (
             <ListRow

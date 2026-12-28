@@ -865,7 +865,9 @@ export function DataProvider({ children }) {
     } catch (err) {
       if (rethrow) throw err;
       handleApiError(err);
-      return false;
+      // Return null on SESSION_EXPIRED (logout already triggered) so callers
+      // don't also flash a generic refresh-failed toast while signing out.
+      return err?.message === 'SESSION_EXPIRED' ? null : false;
     }
   };
 

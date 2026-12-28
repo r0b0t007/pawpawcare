@@ -792,7 +792,8 @@
       "addFailed": "No se ha podido añadir el recordatorio. Inténtelo de nuevo.",
       "added": "Recordatorio añadido",
       "deleted": "Recordatorio eliminado",
-      "deleteFailed": "No se ha podido eliminar el recordatorio. Inténtelo de nuevo."
+      "deleteFailed": "No se ha podido eliminar el recordatorio. Inténtelo de nuevo.",
+      "refreshFailed": "No se pudieron actualizar sus recordatorios. Inténtelo de nuevo."
     },
     "form": {
       "title": "Nuevo recordatorio",
