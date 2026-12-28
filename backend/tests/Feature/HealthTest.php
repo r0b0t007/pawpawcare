@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class HealthTest extends TestCase
@@ -35,8 +36,11 @@ class HealthTest extends TestCase
 
     private function breakDatabase(): void
     {
-        config(['database.connections.sqlite.database' => storage_path('missing/dir/nope.sqlite')]);
-        DB::purge('sqlite');
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => storage_path('missing/dir/nope.sqlite'),
+        ]);
+        DB::purge();
     }
 
     /** A file where the probe folder should be makes every probe write fail, as a full disk or inode quota does. */
@@ -82,7 +86,10 @@ class HealthTest extends TestCase
 
     public function test_with_the_cache_on_the_broken_disk_the_database_cache_keeps_the_marker(): void
     {
-        $this->artisan('migrate', ['--path' => 'database/migrations/0001_01_01_000001_create_cache_table.php']);
+        if (! Schema::hasTable('cache')) {
+            $this->artisan('migrate', ['--path' => 'database/migrations/0001_01_01_000001_create_cache_table.php']);
+        }
+        DB::table('cache')->delete();
         config(['cache.default' => 'file']);
         $this->breakStorage();
 
@@ -96,8 +103,11 @@ class HealthTest extends TestCase
 
     public function test_with_nowhere_to_keep_the_marker_it_logs_to_sentry_in_the_first_minute_of_each_block(): void
     {
-        // File cache on the broken disk, and no cache table for the fallback.
-        config(['cache.default' => 'file']);
+        // File cache on the broken disk, and an absent cache table for the fallback.
+        config([
+            'cache.default' => 'file',
+            'cache.stores.database.table' => 'nonexistent_cache_table',
+        ]);
         $this->breakStorage();
 
         Carbon::setTestNow(Carbon::createFromTimestamp(self::BLOCK_START + 10));

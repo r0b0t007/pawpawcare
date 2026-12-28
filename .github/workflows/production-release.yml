@@ -140,8 +140,7 @@ jobs:
         run: npm ci
 
       - name: Setup EAS
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
@@ -182,8 +181,7 @@ jobs:
         run: npm ci
 
       - name: Setup EAS
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
@@ -257,8 +255,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Create Release
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           tag_name: ${{ github.ref_name }}
           name: "PawPawCare ${{ github.ref_name }}"

@@ -300,8 +300,9 @@ Two results contradicted the predictions this document originally made:
   buy — more CPU is.
 
 `QUEUE_CONNECTION=sync` was not isolated, because the read mix
-(`/dashboard`, `/pets`, `/reminders`, `/users/me`) queues no jobs. Measuring it
-needs a write-path scenario (invite email, records export, document extract).
+(`GET /pets?include=vaccinations,activities,foods,medications,weights,expenses`,
+`/reminders`, `/users/me`, `/dashboard`) queues no jobs. Measuring it needs a
+write-path scenario (invite email, records export, document extract).
 
 Run-to-run variance is significant on this setup (200 req/s measured anywhere
 from 90ms to 607ms p95 across runs). Only compare runs made from a **fresh
@@ -346,12 +347,13 @@ discounted for the older CPU and for MySQL sharing the host. As users:
   With short sessions (a few minutes a day) and a 3x peak hour, that is very
   roughly **15,000 to 25,000 daily active users** before p95 passes 1s. That
   is an order-of-magnitude guide, not a promise.
-- **The real risk is bursts, not the average.** Each app open fires about 25
-  requests at once and production allows 20 entry processes. A push that
-  reaches every user at the same minute (for example a 9:00 reminder fan-out)
-  makes everyone open the app together, and the excess gets 508s. Stagger
-  pushes before the user count makes that matter; it is cheaper than a bigger
-  plan.
+- **Update (PRs #219–#220):** App-open hydration was collapsed from `1 + 6N`
+  per-pet calls down to a single `GET /pets?include=vaccinations,activities,foods,medications,weights,expenses`
+  request, `loadtest/k6/lib.js` was updated to match, and the scheduled
+  reminder/gamification jobs in `routes/console.php` were staggered across
+  minutes to avoid simultaneous burst spikes. The baseline table above still
+  reflects the pre-bulk-hydration measurement; re-run `breakpoint.js` after
+  major backend changes to update it.
 
 ## Fixed: `throttle:api` was bucketing by IP, not by user
 

@@ -1,5 +1,5 @@
 # PawPawCare security contact — https://pawpawcare.app
-Contact: mailto:ahmedchioua@gmail.com
+Contact: mailto:hello@pawpawcare.app
 Expires: 2027-07-31T00:00:00.000Z
-Preferred-Languages: en, fr
+Preferred-Languages: en, fr, es
 Canonical: https://pawpawcare.app/.well-known/security.txt

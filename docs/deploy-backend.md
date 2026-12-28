@@ -6,11 +6,12 @@ this document covers only the backend.
 
 ## 0. Prerequisite — PHP version
 
-cPanel → **Select PHP Version**. Laravel 13 requires **PHP ≥ 8.3**
-(local/Docker run 8.4). Pick 8.4 if offered, else 8.3, and enable these
-extensions in the same screen: `pdo_mysql`, `mbstring`, `zip`, `bcmath`,
-`fileinfo`, `curl`, `openssl`. If the plan tops out below 8.3, this hosting
-cannot run the backend — use a VPS instead.
+cPanel → **Select PHP Version**. The backend requires **PHP ≥ 8.4**
+(`composer.json` pins `^8.4` and Symfony 8.1 requires `>= 8.4.1`). Select 8.4
+(or newer) and enable these extensions in the same screen: `pdo_mysql`,
+`mbstring`, `zip`, `bcmath`, `fileinfo`, `curl`, `openssl`, `gd`, `exif`,
+`intl`. If the plan tops out below 8.4, this hosting cannot run the backend —
+use a VPS instead.
 
 ## 1. Get the code onto the server
 
@@ -213,7 +214,8 @@ unique) and never changes an existing one, so ids and memberships are kept.
 
 - `frontend/eas.json`: `preview` and `production` build profiles set
   `EXPO_PUBLIC_API_URL=https://api.pawpawcare.app`.
-- GitHub Actions secret `BACKEND_URL` must equal `https://api.pawpawcare.app`
-  (used by `.github/workflows/ota-update.yml` when publishing OTA bundles).
+- `.github/workflows/ota-update.yml` generates `frontend/.env.local` from
+  `frontend/eas.json`'s `production` profile via `node scripts/eas-env.js production`
+  — no separate `BACKEND_URL` GitHub secret is used.
 - Local development is unaffected: `frontend/.env.local` keeps pointing at the
   LAN/localhost server.

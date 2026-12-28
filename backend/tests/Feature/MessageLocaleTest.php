@@ -189,7 +189,9 @@ class MessageLocaleTest extends TestCase
 
         $reminder = Reminder::where('related_id', $vax->id)->firstOrFail();
         $this->assertSame(ReminderText::VACCINATION_DUE, $reminder->template);
-        $this->assertSame(['vaccine' => 'Rabies', 'pet' => 'Luna', 'due_date' => '2027-01-05'], $reminder->template_params);
+        // MySQL JSON columns canonicalize object key order by length, so sort
+        // keys before asserting strict key/value identity.
+        $this->assertSameSorted(['vaccine' => 'Rabies', 'pet' => 'Luna', 'due_date' => '2027-01-05'], $reminder->template_params);
         // The stored fallback is the exact English the scheduler always wrote.
         $this->assertSame('Vaccination due: Rabies', $reminder->title);
         $this->assertSame('Luna — Rabies is due Jan 5, 2027', $reminder->body);
@@ -395,10 +397,10 @@ class MessageLocaleTest extends TestCase
 
         $r = fn ($id) => Reminder::find($id);
         $this->assertSame(ReminderText::VACCINATION_DUE, $r($vaxRow)->template);
-        $this->assertSame(['vaccine' => 'Rabies', 'pet' => 'Luna — Star', 'due_date' => '2027-01-05'], $r($vaxRow)->template_params);
-        $this->assertSame(['vaccine' => 'DHPP', 'pet' => 'Luna — Star', 'due_date' => '2026-09-30'], $r($orphanVax)->template_params);
-        $this->assertSame(['medication' => 'Simparica', 'pet' => 'Luna — Star', 'dosage' => '40mg'], $r($medRow)->template_params);
-        $this->assertSame(['medication' => 'Apoquel', 'pet' => 'Luna — Star', 'dosage' => null], $r($noDoseRow)->template_params);
+        $this->assertSameSorted(['vaccine' => 'Rabies', 'pet' => 'Luna — Star', 'due_date' => '2027-01-05'], $r($vaxRow)->template_params);
+        $this->assertSameSorted(['vaccine' => 'DHPP', 'pet' => 'Luna — Star', 'due_date' => '2026-09-30'], $r($orphanVax)->template_params);
+        $this->assertSameSorted(['medication' => 'Simparica', 'pet' => 'Luna — Star', 'dosage' => '40mg'], $r($medRow)->template_params);
+        $this->assertSameSorted(['medication' => 'Apoquel', 'pet' => 'Luna — Star', 'dosage' => null], $r($noDoseRow)->template_params);
 
         foreach ([$edited, $badDate, $staleDose, $custom] as $id) {
             $this->assertNull($r($id)->template);
@@ -410,6 +412,14 @@ class MessageLocaleTest extends TestCase
         $this->assertSame('Luna — Star — Rabies is due Jan 5, 2027', $r($vaxRow)->localizedBody('en'));
         $this->assertSame('Luna — Star — 40mg', $r($medRow)->localizedBody('fr'));
         $this->assertSame('Rabies shot!', $r($edited)->localizedTitle('fr'));
+    }
+
+    private function assertSameSorted(array $expected, ?array $actual): void
+    {
+        $this->assertIsArray($actual);
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
     }
 
     public function test_backfill_runs_as_a_migration(): void

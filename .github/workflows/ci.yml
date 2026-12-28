@@ -1,9 +1,9 @@
 # Continuous integration — runs on every PR and on pushes to main.
-# Backend: PHPUnit suite (SQLite in-memory). Frontend: Metro bundle (catches
-# import/syntax errors). Website: node:test suite for the waitlist Pages
-# Function, welcome email and asset cache-busting versions (fetch is mocked).
-# None needs external services. Audit: known-vulnerability check of the
-# lockfiles (needs the Packagist / npm advisory APIs).
+# Backend: Pint code-style gate + PHPUnit suite on both SQLite in-memory and
+# MySQL 8.4 (strict mode / InnoDB parity with production). Frontend: Jest +
+# Metro Android & iOS bundles. Website: node:test suite for the waitlist Pages
+# Function, welcome email, CSP guard, and asset cache-busting versions.
+# Audit: known-vulnerability check of the lockfiles.
 
 name: CI
 
@@ -31,8 +31,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup PHP
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
         with:
           php-version: "8.4"
           extensions: pdo_sqlite, mbstring, bcmath, zip, intl, gd
@@ -53,7 +52,67 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
+      # Local PostToolUse hook uses pint.json (no_unused_imports: false); run
+      # `php vendor/bin/pint --config pint.ci.json` before pushing to auto-fix.
+      - name: Code style (Laravel Pint)
+        run: php vendor/bin/pint --config pint.ci.json --test
+
       - name: Run tests
+        run: php artisan test
+
+  backend-mysql:
+    name: Backend (MySQL 8.4 tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testing
+          MYSQL_DATABASE: pawpawcare_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --protocol=TCP -h 127.0.0.1 -uroot -ptesting"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: "8.4"
+          extensions: pdo_mysql, pdo_sqlite, mbstring, bcmath, zip, intl, gd
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v6
+        with:
+          path: backend/vendor
+          key: composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run tests against MySQL 8.4 (strict mode)
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: pawpawcare_test
+          DB_USERNAME: root
+          DB_PASSWORD: testing
         run: php artisan test
 
   frontend:
@@ -108,8 +167,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup PHP
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
         with:
           php-version: "8.4"
           coverage: none
