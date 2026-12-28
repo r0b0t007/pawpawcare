@@ -79,11 +79,10 @@ gh workflow run mobile-agent-testers.yml \
   `SENTRY_DISABLE_AUTO_UPLOAD=true`, and `api.pawpawcare.app`,
   `o4512223191105536.ingest.us.sentry.io`, `o.expo.dev`, `u.expo.dev`, and
   analytics hosts are always blocked at DNS and firewall level.
-- **Read-only web persona:** The opt-in `web-en` persona uses
+- **Read-only web persona:** The opt-in `web-en` persona always runs with
   `tests/mobile-agents/WEB_BRIEF.md`, which prohibits submitting the waitlist
-  form on any URL; `plan` also rejects custom briefs or `bug_report` runs
-  against `pawpawcare.app`, `www.pawpawcare.app`, and
-  `pawpawcare-website.pages.dev`.
+  form on any URL; `plan` rejects custom briefs or `bug_report` overrides when
+  `web_personas` is enabled.
 - **Zero EAS fingerprint impact:** Both E2E builds compile directly in GitHub
   Actions via Expo CNG with `ENVIRONMENT=e2e`. `frontend/eas.json` is
   untouched, and `frontend/app.config.js` returns the base `app.json` config

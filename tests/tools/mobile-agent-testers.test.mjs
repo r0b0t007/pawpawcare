@@ -133,13 +133,20 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     assert.doesNotMatch(workflow, /pnpm@10\b/);
   });
 
-  it('isolates production API, Sentry, and Expo Observe/Updates, uses SECRET_KEY + E2E_SEEDING + storage:link, and guards production web URLs', () => {
-    assert.match(workflow, /api\.pawpawcare\.app/);
-    assert.match(workflow, /o4512223191105536\.ingest\.us\.sentry\.io/);
-    assert.match(workflow, /o\.expo\.dev/);
-    assert.match(workflow, /u\.expo\.dev/);
-    assert.match(workflow, /urllib\.parse\.urlsplit/);
-    assert.match(workflow, /pawpawcare-website\.pages\.dev/);
+  it('isolates production API, Sentry, and Expo Observe/Updates, uses SECRET_KEY + E2E_SEEDING + storage:link, and enforces read-only web runs', () => {
+    const reqHostsMatch = workflow.match(/REQUIRED_BLOCK_HOSTS:\s*"([^"]+)"/);
+    assert.ok(reqHostsMatch, 'REQUIRED_BLOCK_HOSTS must be defined');
+    const reqHosts = new Set(reqHostsMatch[1].split(/\s+/));
+    for (const host of [
+      'api.pawpawcare.app',
+      'o4512223191105536.ingest.us.sentry.io',
+      'sentry.io',
+      'o.expo.dev',
+      'u.expo.dev',
+    ]) {
+      assert.ok(reqHosts.has(host), `REQUIRED_BLOCK_HOSTS must contain ${host}`);
+    }
+    assert.match(workflow, /BRIEF:\s*briefs\/pawpawcare_web\.md/);
     assert.equal(
       (workflow.match(/EXPO_PUBLIC_SENTRY_DSN:\s*"off"/g) || []).length,
       2,
@@ -149,7 +156,11 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     assert.match(workflow, /ENVIRONMENT:\s*e2e/);
     assert.match(workflow, /SECRET_KEY=/);
     assert.doesNotMatch(workflow, /JWT_SECRET=/);
-    assert.match(workflow, /CACHE_STORE=file/);
+    assert.equal(
+      (workflow.match(/CACHE_STORE=file/g) || []).length,
+      2,
+      'Both Android and iOS API boot steps must set CACHE_STORE=file',
+    );
     assert.match(workflow, /php artisan storage:link --force/);
     assert.match(workflow, /E2E_SEEDING=1 php artisan db:seed --class=E2eSeeder --force/);
     assert.doesNotMatch(workflow, /scripts\/bug_report\.sh/);
