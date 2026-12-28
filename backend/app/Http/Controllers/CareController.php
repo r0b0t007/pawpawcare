@@ -121,9 +121,10 @@ class CareController extends Controller
             abort(410, __('This caretaker link has been revoked.'));
         }
 
-        // The page takes the link's signed `lang` (English when absent or
-        // unsupported); the 404/410 above keep the browser language.
-        PublicPageLocale::apply($request);
+        // The page takes the link's signed `lang`, or the viewer's unsigned
+        // `hl` display override (ignored by the route's signature check;
+        // language only). The 404/410 above keep the browser language.
+        PublicPageLocale::apply($request, allowDisplayOverride: true);
 
         return response()
             ->view('care', [

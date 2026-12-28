@@ -113,7 +113,7 @@ class ReminderScheduler
      * (owner + co-owners), each in their own timezone. Default: notify 7 days
      * before the due date at 09:00 local.
      */
-    public static function syncVaccinationReminder(Vaccination $vax): void
+    public static function syncVaccinationReminder(Vaccination $vax, bool $preserveFired = false): void
     {
         $pet = $vax->pet()->with(['owner', 'members'])->first();
         if (! $pet || ! $pet->owner) {
@@ -122,7 +122,7 @@ class ReminderScheduler
 
         $recipients = self::petRecipients($pet);
         foreach ($recipients as $user) {
-            self::upsertVaccinationReminderFor($vax, $pet, $user);
+            self::upsertVaccinationReminderFor($vax, $pet, $user, $preserveFired);
         }
 
         // Drop reminders for anyone no longer sharing the pet.
@@ -133,7 +133,7 @@ class ReminderScheduler
     }
 
     /** Upsert one user's reminder for a vaccination (keyed per user). */
-    private static function upsertVaccinationReminderFor(Vaccination $vax, Pet $pet, User $user): void
+    private static function upsertVaccinationReminderFor(Vaccination $vax, Pet $pet, User $user, bool $preserveFired = false): void
     {
         $tz = $user->timezone ?: 'UTC';
         $fireAt = self::eventFireAt($vax->due_date->format('Y-m-d'), '09:00', $tz);
@@ -141,25 +141,30 @@ class ReminderScheduler
         $params = ReminderText::vaccinationParams($vax, $pet);
         [, $body] = ReminderText::body(ReminderText::VACCINATION_DUE, $params, 'en');
 
+        $attributes = [
+            'pet_id' => $pet->id,
+            'type' => 'vaccination',
+            // Rendered per reader at read time (Reminder::localizedTitle);
+            // title/body keep the English text as a fallback.
+            'template' => ReminderText::VACCINATION_DUE,
+            'template_params' => $params,
+            'title' => ReminderText::title(ReminderText::VACCINATION_DUE, $params, 'en'),
+            'body' => $body,
+            'schedule_type' => 'one_time',
+            'fire_at' => $fireAt,
+            'lead_time_days' => 7,
+            'time_of_day' => '09:00',
+            'timezone' => $tz,
+        ];
+
+        if (! $preserveFired) {
+            $attributes['enabled'] = true;
+            $attributes['last_fired_at'] = null;
+        }
+
         $reminder = Reminder::updateOrCreate(
             ['related_type' => 'vaccination', 'related_id' => $vax->id, 'user_id' => $user->id],
-            [
-                'pet_id' => $pet->id,
-                'type' => 'vaccination',
-                // Rendered per reader at read time (Reminder::localizedTitle);
-                // title/body keep the English text as a fallback.
-                'template' => ReminderText::VACCINATION_DUE,
-                'template_params' => $params,
-                'title' => ReminderText::title(ReminderText::VACCINATION_DUE, $params, 'en'),
-                'body' => $body,
-                'schedule_type' => 'one_time',
-                'fire_at' => $fireAt,
-                'lead_time_days' => 7,
-                'time_of_day' => '09:00',
-                'timezone' => $tz,
-                'enabled' => true,
-                'last_fired_at' => null,
-            ],
+            $attributes,
         );
 
         $reminder->next_fire_at = self::computeNextFireAt($reminder);

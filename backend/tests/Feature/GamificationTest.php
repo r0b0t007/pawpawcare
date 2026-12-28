@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class GamificationTest extends TestCase
@@ -280,5 +281,26 @@ class GamificationTest extends TestCase
         $this->withToken($token)->patchJson("/pets/{$petId}", [
             'adopted_on' => CarbonImmutable::now()->addYear()->toDateString(),
         ])->assertStatus(422);
+    }
+
+    public function test_recap_treats_past_due_upcoming_vaccination_as_overdue(): void
+    {
+        [$owner, $token] = $this->actingUser();
+        $pet = $this->makePet($owner);
+
+        // Inserted directly as `upcoming` with a past due_date (simulates a
+        // shot whose due date passed before GET /pets/{id}/vaccinations ran).
+        DB::table('vaccinations')->insert([
+            'id' => (string) Str::uuid(),
+            'pet_id' => $pet->id,
+            'name' => 'Rabies',
+            'due_date' => CarbonImmutable::today()->subDays(5)->toDateString(),
+            'status' => 'upcoming',
+            'created_at' => now(),
+        ]);
+
+        $recap = $this->withToken($token)->getJson('/gamification/recap')->assertOk()->json();
+        $this->assertCount(1, $recap['per_pet']);
+        $this->assertFalse($recap['per_pet'][0]['vax_current']);
     }
 }

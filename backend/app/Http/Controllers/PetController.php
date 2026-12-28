@@ -13,17 +13,79 @@ use App\Support\Uploads;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class PetController extends Controller
 {
+    /** Allowed ?include= sub-resources for bulk hydration on GET /pets. */
+    private const ALLOWED_INCLUDES = [
+        'vaccinations',
+        'activities',
+        'foods',
+        'medications',
+        'weights',
+        'expenses',
+    ];
+
     // ── Pets CRUD ──────────────────────────────────────────────────────────
 
     public function index(Request $request): JsonResponse
     {
         $pets = Pet::accessibleBy($request->user()->id)->get();
 
-        return response()->json($pets->map->toApi());
+        $rawInclude = $request->query('include');
+        $requested = is_string($rawInclude)
+            ? array_values(array_unique(array_filter(array_map('trim', explode(',', $rawInclude)))))
+            : [];
+        $includes = array_values(array_intersect($requested, self::ALLOWED_INCLUDES));
+
+        if ($includes === []) {
+            return response()->json($pets->map->toApi());
+        }
+
+        if ($pets->isNotEmpty()) {
+            $relations = [];
+            foreach ($includes as $inc) {
+                match ($inc) {
+                    'vaccinations' => $relations[] = 'vaccinations',
+                    'activities' => $relations[] = 'activities',
+                    'foods' => $relations[] = 'favoriteFoods',
+                    'medications' => $relations['medications'] = fn ($q) => $q
+                        ->withMax('logs', 'administered_at')
+                        ->orderByDesc('active')
+                        ->orderBy('name'),
+                    'weights' => $relations['weightLogs'] = fn ($q) => $q
+                        ->orderBy('logged_at')
+                        ->orderBy('created_at'),
+                    'expenses' => $relations['expenses'] = fn ($q) => $q
+                        ->orderByDesc('incurred_on')
+                        ->orderByDesc('created_at'),
+                };
+            }
+
+            $pets->load($relations);
+
+            if (in_array('vaccinations', $includes, true)) {
+                $this->promoteOverdueVaccinations($pets->flatMap->vaccinations);
+            }
+        }
+
+        return response()->json($pets->map(function (Pet $pet) use ($includes): array {
+            $row = $pet->toApi();
+            foreach ($includes as $inc) {
+                $row[$inc] = match ($inc) {
+                    'vaccinations' => $pet->vaccinations->map->toApi()->values()->all(),
+                    'activities' => $pet->activities->map->toApi()->values()->all(),
+                    'foods' => $pet->favoriteFoods->map->toApi()->values()->all(),
+                    'medications' => $pet->medications->map->toApi()->values()->all(),
+                    'weights' => $pet->weightLogs->map->toApi()->values()->all(),
+                    'expenses' => $pet->expenses->map->toApi()->values()->all(),
+                };
+            }
+
+            return $row;
+        }));
     }
 
     public function store(Request $request): JsonResponse
@@ -124,14 +186,7 @@ class PetController extends Controller
         $this->petOr404($request, $petId);
 
         $vaccinations = Vaccination::where('pet_id', $petId)->get();
-        $today = Carbon::today();
-
-        foreach ($vaccinations as $vax) {
-            if ($vax->status === 'upcoming' && $vax->due_date->lt($today)) {
-                $vax->status = 'overdue';
-                $vax->save();
-            }
-        }
+        $this->promoteOverdueVaccinations($vaccinations);
 
         return response()->json($vaccinations->map->toApi());
     }
@@ -158,6 +213,48 @@ class PetController extends Controller
         ReminderScheduler::syncVaccinationReminder($vax);
 
         return response()->json($vax->toApi(), 201);
+    }
+
+    public function updateVaccination(Request $request, string $petId, string $vaxId): JsonResponse
+    {
+        $this->petOr404($request, $petId);
+
+        $data = $request->validate([
+            'name' => 'sometimes|string|min:1|max:150',
+            'due_date' => 'sometimes|date',
+            'notes' => 'sometimes|nullable|string|max:2000',
+        ]);
+
+        $vax = Vaccination::where('id', $vaxId)->where('pet_id', $petId)->first();
+        if (! $vax) {
+            abort(404, __('Vaccination not found'));
+        }
+
+        if (array_key_exists('name', $data)) {
+            $vax->name = $data['name'];
+        }
+        if (array_key_exists('due_date', $data)) {
+            $vax->due_date = $data['due_date'];
+            if ($vax->status !== 'completed') {
+                $vax->status = Carbon::parse($data['due_date'])->startOfDay()->lt(Carbon::today())
+                    ? 'overdue'
+                    : 'upcoming';
+            }
+        }
+        if (array_key_exists('notes', $data)) {
+            $vax->notes = $data['notes'];
+        }
+        $vax->save();
+
+        if ($vax->status !== 'completed') {
+            if ($vax->wasChanged('due_date')) {
+                ReminderScheduler::syncVaccinationReminder($vax);
+            } elseif ($vax->wasChanged('name')) {
+                ReminderScheduler::syncVaccinationReminder($vax, preserveFired: true);
+            }
+        }
+
+        return response()->json($vax->toApi());
     }
 
     public function completeVaccination(Request $request, string $petId, string $vaxId): JsonResponse
@@ -345,7 +442,7 @@ class PetController extends Controller
         );
     }
 
-    /** Keep pet.weight in sync with the most recent logged entry. */
+    /** Keep pet.weight in sync with the most recent logged entry (or null when all are deleted). */
     private function syncCurrentWeight(Pet $pet): void
     {
         $latest = WeightLog::where('pet_id', $pet->id)
@@ -356,8 +453,10 @@ class PetController extends Controller
         if ($latest) {
             $pet->weight = $latest->weight;
             $pet->weight_unit = $latest->unit;
-            $pet->save();
+        } else {
+            $pet->weight = null;
         }
+        $pet->save();
     }
 
     // ── Expenses ───────────────────────────────────────────────────────────
@@ -411,6 +510,30 @@ class PetController extends Controller
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────
+
+    /**
+     * Promote past-due `upcoming` vaccinations to `overdue` in one batch UPDATE
+     * only when rows actually need promotion — keeps steady-state reads pure
+     * SELECTs with zero write locks.
+     *
+     * @param  Collection<int, Vaccination>  $vaccinations
+     */
+    private function promoteOverdueVaccinations($vaccinations): void
+    {
+        $today = Carbon::today();
+        $toPromote = $vaccinations->filter(
+            fn (Vaccination $vax) => $vax->status === 'upcoming' && $vax->due_date && $vax->due_date->lt($today)
+        );
+
+        if ($toPromote->isEmpty()) {
+            return;
+        }
+
+        Vaccination::whereIn('id', $toPromote->pluck('id'))->update(['status' => 'overdue']);
+        foreach ($toPromote as $vax) {
+            $vax->status = 'overdue';
+        }
+    }
 
     private function petOr404(Request $request, string $petId): Pet
     {

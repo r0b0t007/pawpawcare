@@ -103,17 +103,18 @@ export function assertPoolFor(peakRps) {
 }
 
 /**
- * The read mix a real session makes. Weighted toward /dashboard because it is
- * the heaviest endpoint: DashboardController fetches EVERY non-completed
- * vaccination for every accessible pet with no limit and filters them in PHP,
- * so its cost grows with account history.
+ * The read mix a real session makes. Weighted toward the bulk pet-records
+ * hydration endpoint (`GET /pets?include=...`), which replaces the old 1 + 6N
+ * fan-out and is the heaviest query on app open and pull-to-refresh.
+ * (Note: SeedLoadTestUsers currently seeds pets + vaccinations; the query
+ * remains pure read-only once overdue vaccinations have been promoted.)
  */
 export function readMix(user, extraTags = {}) {
   const headers = authHeaders(user).headers;
   const i = exec.scenario.iterationInTest % 10;
 
   const [name, path] =
-    i < 5 ? ['dashboard', '/dashboard']
+    i < 5 ? ['pets_hydrated', '/pets?include=vaccinations,activities,foods,medications,weights,expenses']
     : i < 7 ? ['pets', '/pets']
     : i < 9 ? ['reminders', '/reminders']
     : ['me', '/users/me'];

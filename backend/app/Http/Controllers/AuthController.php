@@ -43,7 +43,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'name' => 'required|string|min:1|max:100',
             'email' => 'required|email|ascii|max:255',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:6|max:128',
         ]);
 
         if (User::where('email', $data['email'])->exists()) {
@@ -56,7 +56,12 @@ class AuthController extends Controller
             'hashed_password' => Hash::make($data['password']),
         ]);
         $user->locale = User::requestLocale();
-        $user->save();
+        try {
+            $user->save();
+        } catch (UniqueConstraintViolationException) {
+            // Concurrent duplicate sign-up raced past the exists() check above.
+            abort(409, __('Email already registered'));
+        }
 
         return response()->json($this->issueTokens($user), 201);
     }
@@ -67,7 +72,7 @@ class AuthController extends Controller
 
         $data = $request->validate([
             'email' => 'required|email|ascii|max:255',
-            'password' => 'required|string',
+            'password' => 'required|string|max:128',
         ]);
 
         // Per-account failure budget, independent of source address: the
@@ -93,7 +98,14 @@ class AuthController extends Controller
             abort(429, $locked);
         }
 
-        if (! $user || ! Hash::check($data['password'], $user->hashed_password)) {
+        // Equalize timing for unknown emails and passwordless social accounts
+        // (matching forgotPassword / resetPassword) so response latency can't
+        // distinguish registered accounts from unregistered ones.
+        if (! $user || ! $user->hashed_password) {
+            Hash::make('000000');
+            abort(401, __('Invalid email or password'));
+        }
+        if (! Hash::check($data['password'], $user->hashed_password)) {
             abort(401, __('Invalid email or password'));
         }
 
@@ -330,7 +342,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'email' => 'required|email|ascii|max:255',
             'code' => 'required|string|max:10',
-            'password' => 'required|string|min:8',
+            'password' => 'required|string|min:8|max:128',
             'request_id' => 'sometimes|string|max:100',
         ]);
 
