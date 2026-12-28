@@ -31,8 +31,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup PHP
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
         with:
           php-version: "8.4"
           extensions: pdo_sqlite, mbstring, bcmath, zip, intl, gd
@@ -53,6 +52,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
+      # Local PostToolUse hook uses pint.json (no_unused_imports: false); run
+      # `php vendor/bin/pint --config pint.ci.json` before pushing to auto-fix.
       - name: Code style (Laravel Pint)
         run: php vendor/bin/pint --config pint.ci.json --test
 
@@ -83,8 +84,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup PHP
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
         with:
           php-version: "8.4"
           extensions: pdo_mysql, pdo_sqlite, mbstring, bcmath, zip, intl, gd
@@ -167,8 +167,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup PHP
-        # TODO: Pin to full commit SHA; Dependabot (github-actions) will maintain updates.
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
         with:
           php-version: "8.4"
           coverage: none

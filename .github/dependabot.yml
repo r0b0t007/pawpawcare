@@ -61,6 +61,12 @@ updates:
       # does (CHW-157: #106, #118 failed the Expo bundle job).
       - dependency-name: "@babel/*"
         update-types: [version-update:semver-major]
+      # react-i18next peer-depends on a matching i18next major; move both
+      # majors together by hand rather than shipping mismatched OTA updates.
+      - dependency-name: i18next
+        update-types: [version-update:semver-major]
+      - dependency-name: react-i18next
+        update-types: [version-update:semver-major]
     groups:
       frontend-js:
         update-types: [minor, patch]
