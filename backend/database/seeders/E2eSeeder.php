@@ -29,11 +29,11 @@ class E2eSeeder extends Seeder
 
     public const PASSWORD = 'PawPawE2E!2026';
 
+    private const ALLOWED_ENVIRONMENTS = ['local', 'testing'];
+
     public function run(): void
     {
-        if (app()->isProduction()) {
-            throw new \RuntimeException('E2eSeeder is for local/CI E2E testing only and cannot run in production.');
-        }
+        self::assertAllowedEnvironment();
 
         $this->call(GroupSeeder::class);
 
@@ -225,5 +225,31 @@ class E2eSeeder extends Seeder
             'pet_id' => $luna->id,
             'name' => 'Tuna Pate',
         ]);
+    }
+
+    /**
+     * Mirror SeedLoadTestUsers::allowedEnvironment():
+     * 1. Strict allow-list (`local`, `testing`) rather than a production deny-list.
+     * 2. Both runtime `app()->environment()` and `config('app.env')` must match,
+     *    closing `--env=local` overrides against a production `.env` / config cache.
+     * 3. Outside `testing`, require an explicit `E2E_SEEDING=1` process opt-in.
+     */
+    private static function assertAllowedEnvironment(): void
+    {
+        $runtime = (string) app()->environment();
+        $configured = (string) config('app.env');
+
+        if (! in_array($runtime, self::ALLOWED_ENVIRONMENTS, true)
+            || ! in_array($configured, self::ALLOWED_ENVIRONMENTS, true)) {
+            throw new \RuntimeException(
+                "E2eSeeder refused to run in APP_ENV={$configured}"
+                .($runtime !== $configured ? " (--env={$runtime})" : '')
+                .' (allowed: '.implode(', ', self::ALLOWED_ENVIRONMENTS).').'
+            );
+        }
+
+        if ($configured !== 'testing' && getenv('E2E_SEEDING') !== '1') {
+            throw new \RuntimeException('E2eSeeder requires E2E_SEEDING=1 outside the test suite.');
+        }
     }
 }

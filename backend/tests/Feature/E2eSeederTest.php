@@ -50,17 +50,69 @@ class E2eSeederTest extends TestCase
         $reminders->assertJsonCount(1);
     }
 
-    public function test_refuses_to_run_in_production(): void
+    public function test_refuses_disallowed_environments_and_env_flag_bypass(): void
     {
-        $original = $this->app['env'];
-        $this->app['env'] = 'production';
+        $cases = [
+            ['production', 'production'],
+            ['local', 'production'], // simulates `--env=local` on a production host
+            ['staging', 'staging'],
+            ['prod', 'prod'],
+        ];
+
+        $originalEnv = $this->app['env'];
+        $originalConfig = config('app.env');
 
         try {
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('production');
-            (new E2eSeeder)->run();
+            foreach ($cases as [$runtime, $configured]) {
+                $this->app['env'] = $runtime;
+                config(['app.env' => $configured]);
+
+                try {
+                    (new E2eSeeder)->run();
+                    $this->fail("Expected E2eSeeder to refuse runtime={$runtime}, config={$configured}");
+                } catch (\RuntimeException $e) {
+                    $this->assertStringContainsString('refused to run', $e->getMessage());
+                }
+            }
         } finally {
-            $this->app['env'] = $original;
+            $this->app['env'] = $originalEnv;
+            config(['app.env' => $originalConfig]);
+        }
+
+        $this->assertSame(0, User::count());
+    }
+
+    public function test_local_environment_requires_explicit_e2e_seeding_opt_in(): void
+    {
+        $originalEnv = $this->app['env'];
+        $originalConfig = config('app.env');
+        $originalFlag = getenv('E2E_SEEDING');
+
+        try {
+            $this->app['env'] = 'local';
+            config(['app.env' => 'local']);
+            putenv('E2E_SEEDING');
+
+            try {
+                (new E2eSeeder)->run();
+                $this->fail('Expected E2eSeeder to require E2E_SEEDING=1 in local env');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('E2E_SEEDING=1', $e->getMessage());
+            }
+
+            $this->assertSame(0, User::count());
+
+            putenv('E2E_SEEDING=1');
+            (new E2eSeeder)->run();
+            $this->assertSame(1, User::where('email', E2eSeeder::EMAIL)->count());
+        } finally {
+            $this->app['env'] = $originalEnv;
+            config(['app.env' => $originalConfig]);
+            if ($originalFlag === false) {
+                putenv('E2E_SEEDING');
+            } else {
+                putenv("E2E_SEEDING={$originalFlag}");
+            }
         }
     }
 }

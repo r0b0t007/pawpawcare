@@ -50,6 +50,9 @@ describe('mobile-agent-testers pilot configuration', () => {
       if (p.platform === 'android') {
         assert.ok(p.device.font_scale >= 0.85 && p.device.font_scale <= 2.0, `invalid font_scale on ${p.id}`);
       }
+      if (p.platform === 'web') {
+        assert.match(p.goal, /without submitting/i, 'web persona must not submit live waitlist forms');
+      }
     }
 
     assert.ok(platforms.has('android'));
@@ -74,13 +77,16 @@ describe('mobile-agent-testers pilot configuration', () => {
     assert.doesNotMatch(raw, /password|secret|token/i);
   });
 
-  it('ships PawPawCare QA and setup briefs', () => {
+  it('ships PawPawCare mobile, web, and setup briefs', () => {
     const brief = fs.readFileSync(path.join(MAT_DIR, 'BRIEF.md'), 'utf8');
+    const webBrief = fs.readFileSync(path.join(MAT_DIR, 'WEB_BRIEF.md'), 'utf8');
     const setupBrief = fs.readFileSync(path.join(MAT_DIR, 'setup_brief.md'), 'utf8');
 
     assert.match(brief, /findings\.json/);
     assert.match(brief, /report\.md/);
     assert.match(brief, /Milo/);
+    assert.match(webBrief, /NEVER submit the waitlist form/i);
+    assert.match(webBrief, /findings\.json/);
     assert.match(setupBrief, /setup_ctl\.py/);
     assert.match(setupBrief, /test_account\.md/);
     assert.match(setupBrief, /done "Dashboard"/);
@@ -90,14 +96,16 @@ describe('mobile-agent-testers pilot configuration', () => {
 describe('mobile-agent-testers GitHub Actions workflow', () => {
   const workflow = fs.readFileSync(WORKFLOW_PATH, 'utf8');
 
-  it('is strictly manual dispatch with read-only permissions and timeouts', () => {
+  it('is strictly manual dispatch with minimal permissions, concurrency, and timeouts', () => {
     assert.match(workflow, /^\s*workflow_dispatch:/m);
     assert.doesNotMatch(workflow, /^\s*(push|pull_request|schedule):/m);
     assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
+    assert.doesNotMatch(workflow, /issues:\s*read/);
+    assert.match(workflow, /^concurrency:/m);
     assert.match(workflow, /timeout-minutes:/);
   });
 
-  it('pins all third-party actions and external checkouts to 40-char commit SHAs', () => {
+  it('pins all third-party actions, external checkouts, and agent tool packages', () => {
     const usesMatches = [...workflow.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
     assert.ok(usesMatches.length > 0);
     for (const ref of usesMatches) {
@@ -109,18 +117,35 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
       );
     }
 
-    const externalRefs = [...workflow.matchAll(/repository:\s*pierridotite\/[^\n]+\n\s+ref:\s*([0-9a-f]+)/g)];
-    assert.ok(externalRefs.length >= 6, 'Expected pinned pierridotite checkouts');
-    for (const [, sha] of externalRefs) {
-      assert.equal(sha.length, 40, `Expected 40-char SHA, got ${sha}`);
+    // Match every `repository: ...` followed by `ref: <anything>` so mutable refs
+    // like `ref: main` are caught instead of skipped.
+    const externalRefs = [...workflow.matchAll(/repository:\s*([^\s]+)\s*\n\s+ref:\s*(\S+)/g)];
+    assert.ok(externalRefs.length >= 8, `Expected >= 8 external checkouts, got ${externalRefs.length}`);
+    for (const [, repo, ref] of externalRefs) {
+      assert.match(ref, /^[0-9a-f]{40}$/, `External checkout ${repo} must be pinned to a 40-char SHA, got ${ref}`);
     }
+
+    assert.match(workflow, /CLAUDE_CODE_VERSION:\s*"[0-9]+\.[0-9]+\.[0-9]+"/);
+    assert.match(workflow, /PILLOW_VERSION:\s*"[0-9]+\.[0-9]+\.[0-9]+"/);
+    assert.match(workflow, /MAESTRO_ZIP_SHA256:\s*"[0-9a-f]{64}"/);
+    assert.doesNotMatch(workflow, /get\.maestro\.mobile\.dev\s*"?\s*\|\s*bash/);
   });
 
-  it('isolates production API, skips Sentry upload in E2E builds, and scopes secrets tightly', () => {
+  it('isolates production API and Sentry, uses SECRET_KEY + E2E_SEEDING + storage:link, and blocks untrusted issue fetch', () => {
     assert.match(workflow, /api\.pawpawcare\.app/);
+    assert.match(workflow, /o4512223191105536\.ingest\.us\.sentry\.io/);
+    assert.equal(
+      (workflow.match(/EXPO_PUBLIC_SENTRY_DSN:\s*"off"/g) || []).length,
+      2,
+      'Both build-android and build-ios must set EXPO_PUBLIC_SENTRY_DSN: "off"',
+    );
     assert.match(workflow, /SENTRY_DISABLE_AUTO_UPLOAD:\s*"true"/);
     assert.match(workflow, /ENVIRONMENT:\s*e2e/);
-    assert.match(workflow, /E2eSeeder/);
+    assert.match(workflow, /SECRET_KEY=/);
+    assert.doesNotMatch(workflow, /JWT_SECRET=/);
+    assert.match(workflow, /php artisan storage:link --force/);
+    assert.match(workflow, /E2E_SEEDING=1 php artisan db:seed --class=E2eSeeder --force/);
+    assert.doesNotMatch(workflow, /scripts\/bug_report\.sh/);
     assert.doesNotMatch(workflow, /CLAUDE_CODE_OAUTH_TOKEN/);
     assert.doesNotMatch(workflow, /SENTRY_AUTH_TOKEN/);
     assert.doesNotMatch(workflow, /EXPO_TOKEN/);
@@ -128,7 +153,6 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
   });
 
   it('never interpolates workflow inputs directly inside run shell commands', () => {
-    // Inputs must be passed via env: bindings rather than inline ${{ inputs.* }} in run: blocks.
     const lines = workflow.split(/\r?\n/);
     let inRun = false;
     let runIndent = 0;

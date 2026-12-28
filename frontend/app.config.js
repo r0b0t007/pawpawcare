@@ -12,8 +12,9 @@ const BUILD_PROPERTIES = 'expo-build-properties';
 //   (Android blocks cleartext by default in non-debug builds).
 // - iOS Simulator reaches the host loopback at http://127.0.0.1:8080
 //   (ATS blocks plain HTTP unless NSAllowsLocalNetworking is set).
-// Both flags are scoped strictly to ENVIRONMENT=e2e. Production keeps default
-// cleartext/ATS denial and an unchanged EAS runtime fingerprint.
+// Both flags are scoped strictly to ENVIRONMENT=e2e. Outside ENVIRONMENT=e2e
+// this file adds no cleartext or ATS exceptions and leaves the production EAS
+// runtime fingerprint unchanged.
 const E2E_ANDROID = { usesCleartextTraffic: true };
 
 // Merge into an existing expo-build-properties entry rather than appending a

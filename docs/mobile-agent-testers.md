@@ -17,7 +17,8 @@ parallel headless Claude QA agents across real **Android emulators** and
 
 ## One-Time Setup
 
-Add a pay-as-you-go Anthropic API key as a GitHub Actions repository secret:
+Add a dedicated, low-limit pay-as-you-go Anthropic API key as a GitHub Actions
+repository secret:
 
 1. Create an API key at [console.anthropic.com](https://console.anthropic.com)
    (never use a consumer Claude Pro/Max OAuth token in CI).
@@ -52,11 +53,12 @@ gh workflow run mobile-agent-testers.yml \
 gh workflow run mobile-agent-testers.yml \
   -f setup_brief=none
 
-# Also test pawpawcare.app in mobile WebKit
+# Read-only mobile WebKit check against a preview URL (or pawpawcare.app; never submits waitlist)
 gh workflow run mobile-agent-testers.yml \
   -f android_personas=none \
   -f ios_personas=none \
-  -f web_personas=web-en
+  -f web_personas=web-en \
+  -f web_url=https://pawpawcare.app
 ```
 
 ## Reading Results
@@ -69,18 +71,30 @@ gh workflow run mobile-agent-testers.yml \
 
 ## Safety & Isolation Guarantees
 
-- **Zero production traffic:** Every test job boots a fresh ephemeral
-  Laravel + SQLite API on `127.0.0.1:8080` seeded by
-  `backend/database/seeders/E2eSeeder.php` (which throws if `APP_ENV=production`),
-  and `api.pawpawcare.app` plus analytics hosts are blocked at DNS and firewall
-  level inside every runner.
+- **Zero production API or Sentry traffic on mobile runs:** Every Android and
+  iOS job boots a fresh ephemeral Laravel + SQLite API on `127.0.0.1:8080`
+  seeded by `backend/database/seeders/E2eSeeder.php` (allow-listed to `local`
+  and `testing` on both runtime and config env, plus `E2E_SEEDING=1`). Both E2E
+  builds set `EXPO_PUBLIC_SENTRY_DSN=off` and `SENTRY_DISABLE_AUTO_UPLOAD=true`,
+  and `api.pawpawcare.app`, `o4512223191105536.ingest.us.sentry.io`, and
+  analytics hosts are blocked at DNS and firewall level.
+- **Read-only web persona:** The opt-in `web-en` persona uses
+  `tests/mobile-agents/WEB_BRIEF.md`, which prohibits submitting the waitlist
+  form; prefer pointing `web_url` at a Cloudflare Pages preview deployment when
+  testing website changes.
 - **Zero EAS fingerprint impact:** Both E2E builds compile directly in GitHub
-  Actions via Expo CNG with `ENVIRONMENT=e2e` and `SENTRY_DISABLE_AUTO_UPLOAD=true`.
-  `frontend/eas.json` is untouched, and `frontend/app.config.js` returns the
-  base `app.json` config unchanged whenever `ENVIRONMENT !== 'e2e'`.
-- **Budget caps:** `max_budget_usd` defaults to `$2.00` per persona (hard `$8`
-  ceiling for the 4-persona sweep; typical Sonnet runs spend `$0.40–$0.80` per
-  persona).
-- **Supply-chain pinning:** Every third-party GitHub Action and the upstream
-  `pierridotite/mobile-agent-testers` and `pierridotite/explore-compile-replay`
-  checkouts are pinned to full 40-character commit SHAs.
+  Actions via Expo CNG with `ENVIRONMENT=e2e`. `frontend/eas.json` is
+  untouched, and `frontend/app.config.js` returns the base `app.json` config
+  unchanged whenever `ENVIRONMENT !== 'e2e'`.
+- **Prompt-injection & secret guards:** `bug_report` accepts maintainer-typed
+  repro steps only (public GitHub issue URLs / `#N` references are rejected by
+  `plan`), `ANTHROPIC_API_KEY` is scoped only to persona jobs, and a pre-upload
+  check blocks uploading any artifact containing key material.
+- **Budget & concurrency caps:** `max_budget_usd` defaults to `$2.00` per
+  persona (hard `$8` ceiling for the 4-persona sweep; typical Sonnet runs spend
+  `$0.40–$0.80` per persona), and a `concurrency:` group prevents accidental
+  duplicate runs.
+- **Supply-chain pinning:** Every third-party GitHub Action, external repo
+  checkout (`pierridotite/mobile-agent-testers`,
+  `pierridotite/explore-compile-replay`), `@anthropic-ai/claude-code`,
+  `pillow`, `playwright`, and Maestro (`cli-2.12.1` zip SHA-256) is pinned.

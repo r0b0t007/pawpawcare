@@ -63,7 +63,7 @@
     "id": "web-en",
     "platform": "web",
     "profile": "Prospective pet parent checking the PawPawCare marketing site on a small iPhone.",
-    "goal": "Explore the landing page, try the vaccine schedule calculator, open the navigation menu, and check the privacy and waitlist flows.",
+    "goal": "Explore the landing page, try the vaccine schedule calculator, open the mobile navigation drawer and language switcher, inspect Privacy/Terms and the waitlist form layout without submitting any real or fake email.",
     "locale": "en-US",
     "geo": [37.7749, -122.4194],
     "device": {
