@@ -16,6 +16,8 @@ You are testing the **PawPawCare** marketing website in a mobile browser
   on production `https://pawpawcare.app` — submitting sends real confirmation
   emails. You may inspect form layout, focus states, and empty/invalid-format
   client validation only.
+- When inspecting the cookie banner or cookie settings, decline analytics
+  cookies so QA traffic never pollutes analytics.
 - Budget: ~20–25 meaningful actions, then write both final report files.
 - Write ONLY inside `results/<persona>/`.
 

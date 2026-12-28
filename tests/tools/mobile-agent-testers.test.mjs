@@ -127,8 +127,10 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
 
     assert.match(workflow, /CLAUDE_CODE_VERSION:\s*"[0-9]+\.[0-9]+\.[0-9]+"/);
     assert.match(workflow, /PILLOW_VERSION:\s*"[0-9]+\.[0-9]+\.[0-9]+"/);
+    assert.match(workflow, /PNPM_VERSION:\s*"[0-9]+\.[0-9]+\.[0-9]+"/);
     assert.match(workflow, /MAESTRO_ZIP_SHA256:\s*"[0-9a-f]{64}"/);
     assert.doesNotMatch(workflow, /get\.maestro\.mobile\.dev\s*"?\s*\|\s*bash/);
+    assert.doesNotMatch(workflow, /pnpm@10\b/);
   });
 
   it('isolates production API and Sentry, uses SECRET_KEY + E2E_SEEDING + storage:link, and blocks untrusted issue fetch', () => {
@@ -152,7 +154,7 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     assert.doesNotMatch(workflow, /DEPLOY_SSH/);
   });
 
-  it('never interpolates workflow inputs directly inside run shell commands', () => {
+  it('never interpolates GitHub expressions directly inside run shell commands', () => {
     const lines = workflow.split(/\r?\n/);
     let inRun = false;
     let runIndent = 0;
@@ -161,8 +163,8 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
       const runMatch = line.match(/^(\s*)run:\s*(.*)$/);
       if (runMatch) {
         const [, indent, rest] = runMatch;
-        assert.doesNotMatch(rest, /\$\{\{\s*inputs\./, `Inline inputs interpolation at line ${i + 1}`);
-        inRun = rest.trim() === '|' || rest.trim() === '>';
+        assert.doesNotMatch(rest, /\$\{\{/, `Inline GitHub expression at line ${i + 1}`);
+        inRun = /^[|>][+-]?$/.test(rest.trim());
         runIndent = indent.length;
         continue;
       }
@@ -172,7 +174,7 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
         if (curIndent <= runIndent) {
           inRun = false;
         } else {
-          assert.doesNotMatch(line, /\$\{\{\s*inputs\./, `Inline inputs interpolation inside run block at line ${i + 1}`);
+          assert.doesNotMatch(line, /\$\{\{/, `Inline GitHub expression inside run block at line ${i + 1}`);
         }
       }
     }

@@ -69,8 +69,10 @@ concurrency:
 env:
   CLAUDE_CODE_VERSION: "2.1.358"
   PILLOW_VERSION: "13.0.0"
+  PNPM_VERSION: "10.34.10"
   MAESTRO_VERSION: "2.12.1"
   MAESTRO_ZIP_SHA256: "54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7"
+  REQUIRED_BLOCK_HOSTS: "api.pawpawcare.app o4512223191105536.ingest.us.sentry.io sentry.io"
 
 jobs:
   plan:
@@ -157,6 +159,8 @@ jobs:
           I: ${{ inputs.ios_personas }}
           W: ${{ inputs.web_personas }}
           U: ${{ inputs.web_url }}
+          BRIEF: ${{ inputs.brief }}
+          BUG_REPORT: ${{ inputs.bug_report }}
         run: |
           {
             PERSONAS="$A" PLATFORM=android python3 scripts/matrix.py
@@ -170,6 +174,15 @@ jobs:
                 https://*|http://*) ;;
                 *) echo "::error::web_personas requires a valid http(s) web_url"; exit 1 ;;
               esac
+              # Prevent live waitlist emails on production pawpawcare.app: any run
+              # targeting production must keep the read-only pawpawcare_web.md brief.
+              host="$(printf '%s' "$U" | sed -E 's|^https?://([^/:]+).*|\1|' | tr '[:upper:]' '[:lower:]')"
+              if [ "$host" = "pawpawcare.app" ] || [ "$host" = "www.pawpawcare.app" ]; then
+                if [ -n "$BUG_REPORT" ] || { [ "$BRIEF" != "briefs/pawpawcare.md" ] && [ "$BRIEF" != "briefs/pawpawcare_web.md" ]; }; then
+                  echo "::error::Web runs targeting production pawpawcare.app require the read-only pawpawcare_web.md brief and empty bug_report; use a preview URL for custom briefs or repro runs."
+                  exit 1
+                fi
+              fi
               ;;
           esac
 
@@ -387,8 +400,9 @@ jobs:
 
       - name: Block production API, Sentry ingest, analytics, and ad hosts
         env:
-          HOSTS: ${{ inputs.block_hosts }}
+          EXTRA_HOSTS: ${{ inputs.block_hosts }}
         run: |
+          HOSTS="$(printf '%s %s\n' "$REQUIRED_BLOCK_HOSTS" "$EXTRA_HOSTS" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
           sudo apt-get install -y -qq dnsmasq dnsutils >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq dnsmasq dnsutils >/dev/null; }
           {
             printf 'listen-address=127.0.0.1\nbind-interfaces\nno-resolv\nserver=8.8.8.8\nserver=1.1.1.1\n'
@@ -443,7 +457,7 @@ jobs:
       - name: Install verified Maestro release for ECR replay
         if: inputs.replay_path
         run: |
-          npm install -g --silent pnpm@10 && (cd .ecr && pnpm install --frozen-lockfile --silent)
+          npm install -g --silent "pnpm@${PNPM_VERSION}" && (cd .ecr && pnpm install --frozen-lockfile --silent)
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" \
             "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
           echo "${MAESTRO_ZIP_SHA256}  $RUNNER_TEMP/maestro.zip" | sha256sum -c --quiet -
@@ -468,7 +482,7 @@ jobs:
           APP_ID: com.pawpawcare.app
           BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'briefs/pawpawcare.md' && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
-          BLOCK_HOSTS: ${{ inputs.block_hosts }}
+          BLOCK_HOSTS: "${{ env.REQUIRED_BLOCK_HOSTS }} ${{ inputs.block_hosts }}"
           MAX_BUDGET_USD: ${{ inputs.max_budget_usd }}
           FAIL_ON: ${{ inputs.fail_on }}
           SETUP_BRIEF: ${{ inputs.setup_brief }}
@@ -608,8 +622,9 @@ jobs:
 
       - name: Block production API, Sentry ingest, analytics, and ad hosts
         env:
-          HOSTS: ${{ inputs.block_hosts }}
+          EXTRA_HOSTS: ${{ inputs.block_hosts }}
         run: |
+          HOSTS="$(printf '%s %s\n' "$REQUIRED_BLOCK_HOSTS" "$EXTRA_HOSTS" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
           IPS=""
           for h in $HOSTS; do
             IPS="$IPS $(dig +short A "$h" @8.8.8.8 | grep -E '^[0-9.]+$' | tr '\n' ' ')"
@@ -663,7 +678,7 @@ jobs:
           APP_ID: com.pawpawcare.app
           BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'briefs/pawpawcare.md' && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
-          BLOCK_HOSTS: ${{ inputs.block_hosts }}
+          BLOCK_HOSTS: "${{ env.REQUIRED_BLOCK_HOSTS }} ${{ inputs.block_hosts }}"
           MAX_BUDGET_USD: ${{ inputs.max_budget_usd }}
           FAIL_ON: ${{ inputs.fail_on }}
           SETUP_BRIEF: ${{ inputs.setup_brief }}
@@ -732,13 +747,18 @@ jobs:
 
       - name: Block production API, Sentry ingest, analytics, and ad hosts
         env:
-          HOSTS: ${{ inputs.block_hosts }}
+          EXTRA_HOSTS: ${{ inputs.block_hosts }}
         run: |
+          HOSTS="$(printf '%s %s\n' "$REQUIRED_BLOCK_HOSTS" "$EXTRA_HOSTS" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
           for h in $HOSTS; do
             printf '0.0.0.0 %s\n:: %s\n' "$h" "$h" | sudo tee -a /etc/hosts >/dev/null
             for ip in $(dig +short A "$h" @8.8.8.8 | grep -E '^[0-9.]+$'); do
               sudo iptables -I OUTPUT -d "$ip" -j REJECT
             done
+          done
+          # Block GA4 / GTM by hostname only (avoid IP-level REJECT on shared Google IPs).
+          for h in www.googletagmanager.com www.google-analytics.com region1.google-analytics.com; do
+            printf '0.0.0.0 %s\n:: %s\n' "$h" "$h" | sudo tee -a /etc/hosts >/dev/null
           done
 
       - name: Write maintainer-provided reproduction steps
@@ -762,7 +782,7 @@ jobs:
           WEB_URL: ${{ inputs.web_url }}
           BRIEF: ${{ inputs.bug_report != '' && 'briefs/reproduce.md' || (inputs.brief == 'briefs/pawpawcare.md' && 'briefs/pawpawcare_web.md' || inputs.brief) }}
           MODEL: ${{ inputs.model }}
-          BLOCK_HOSTS: ${{ inputs.block_hosts }}
+          BLOCK_HOSTS: "${{ env.REQUIRED_BLOCK_HOSTS }} ${{ inputs.block_hosts }}"
           MAX_BUDGET_USD: ${{ inputs.max_budget_usd }}
           FAIL_ON: ${{ inputs.fail_on }}
           RECORD_VIDEO: ${{ inputs.record_video }}
