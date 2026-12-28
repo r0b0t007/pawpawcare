@@ -69,6 +69,25 @@ class AnthropicDriverTest extends TestCase
         $this->assertSame(['type' => 'adaptive'], $this->sent['thinking']);
         $this->assertSame(['type' => 'object'], $this->sent['output_config']['format']['schema']);
         $this->assertGreaterThan(4096, $this->sent['max_tokens']);
+
+        $block = $this->sent['messages'][0]['content'][0] ?? null;
+        $this->assertSame('document', $block['type'] ?? null);
+        $this->assertSame('base64', $block['source']['type'] ?? null);
+        $this->assertSame('application/pdf', $block['source']['media_type'] ?? null);
+        $this->assertSame(base64_encode('%PDF-1.4'), $block['source']['data'] ?? null);
+    }
+
+    public function test_sends_image_block_with_snake_case_media_type(): void
+    {
+        $driver = $this->driver('end_turn', '{"document_type":"vaccine"}');
+        $data = $driver->extract('image/jpeg', 'jpeg-bytes', 'system', 'user', ['type' => 'object']);
+
+        $this->assertSame(['document_type' => 'vaccine'], $data);
+        $block = $this->sent['messages'][0]['content'][0] ?? null;
+        $this->assertSame('image', $block['type'] ?? null);
+        $this->assertSame('base64', $block['source']['type'] ?? null);
+        $this->assertSame('image/jpeg', $block['source']['media_type'] ?? null);
+        $this->assertSame(base64_encode('jpeg-bytes'), $block['source']['data'] ?? null);
     }
 
     public function test_a_cut_off_answer_throws(): void
@@ -83,6 +102,20 @@ class AnthropicDriverTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('refusal');
         $this->extract($this->driver('refusal', 'I cannot help with that.'));
+    }
+
+    public function test_a_schema_enforcement_failure_throws(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('schema_enforcement_failed');
+        $this->extract($this->driver('schema_enforcement_failed', '{"document_type":"lab"}'));
+    }
+
+    public function test_a_context_window_overflow_throws(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('model_context_window_exceeded');
+        $this->extract($this->driver('model_context_window_exceeded', '{"document_type":"lab"}'));
     }
 
     public function test_unparseable_output_throws(): void
