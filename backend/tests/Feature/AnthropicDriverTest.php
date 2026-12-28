@@ -104,6 +104,20 @@ class AnthropicDriverTest extends TestCase
         $this->extract($this->driver('refusal', 'I cannot help with that.'));
     }
 
+    public function test_a_schema_enforcement_failure_throws(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('schema_enforcement_failed');
+        $this->extract($this->driver('schema_enforcement_failed', '{"document_type":"lab"}'));
+    }
+
+    public function test_a_context_window_overflow_throws(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('model_context_window_exceeded');
+        $this->extract($this->driver('model_context_window_exceeded', '{"document_type":"lab"}'));
+    }
+
     public function test_unparseable_output_throws(): void
     {
         $this->expectException(\RuntimeException::class);
