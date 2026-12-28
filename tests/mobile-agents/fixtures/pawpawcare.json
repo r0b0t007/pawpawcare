@@ -1,0 +1,14 @@
+{
+  "app_id": "com.pawpawcare.app",
+  "setup_brief": "briefs/pawpawcare_setup.md",
+  "android": {
+    "permissions": [
+      "android.permission.POST_NOTIFICATIONS"
+    ]
+  },
+  "ios": {
+    "permissions": [
+      "photos"
+    ]
+  }
+}

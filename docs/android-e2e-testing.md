@@ -90,14 +90,15 @@ cd frontend && npx eas build --profile e2e --platform android # one build credit
 adb install -r -g <downloaded.apk>
 ```
 
-> **Android only:** build with `--platform android`, never `all`. An iOS build
-> can't reach `10.0.2.2`, which is an Android-emulator alias, and ATS would
-> block the plain HTTP anyway. The profile `extends` preview (internal APK,
-> Google client IDs, `SENTRY_ALLOW_FAILURE`) and overrides only the channel,
-> `ENVIRONMENT` and `EXPO_PUBLIC_API_URL`. It was committed in the 2026-10-15
-> native build round (#134). Until then it lived only in local `eas.json`,
-> because the runtime fingerprint hashes the whole of `eas.json`: any edit
-> there moves the production and preview runtimes.
+> **Android only for the `eas.json` `e2e` profile:** build with `--platform android`,
+> never `all`. An iOS build can't reach `10.0.2.2`, which is an Android-emulator
+> alias (for iOS Simulator E2E against `127.0.0.1:8080`, see
+> [docs/mobile-agent-testers.md](mobile-agent-testers.md)). The profile `extends`
+> preview (internal APK, Google client IDs, `SENTRY_ALLOW_FAILURE`) and overrides
+> only the channel, `ENVIRONMENT` and `EXPO_PUBLIC_API_URL`. It was committed in
+> the 2026-10-15 native build round (#134). Until then it lived only in local
+> `eas.json`, because the runtime fingerprint hashes the whole of `eas.json`: any
+> edit there moves the production and preview runtimes.
 
 `EXPO_PUBLIC_API_URL` is **`http://10.0.2.2:8080`** — note the port. `10.0.2.2` is
 the emulator's alias for the **host's loopback**, so `php artisan serve` bound to
