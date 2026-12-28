@@ -14,6 +14,7 @@ let mockAuthState = { user: { id: 'u1' }, isLoading: false, restoreFailed: false
 let mockLastResponse = null;
 let capturedResponseListener = null;
 let capturedOnReady = null;
+let capturedBoundaryOnError = null;
 
 jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: jest.fn(() => Promise.resolve()),
@@ -58,7 +59,10 @@ jest.mock('../context/DataContext', () => ({
   DataProvider: ({ children }) => children,
 }));
 jest.mock('../components', () => ({ ToastHost: () => null }));
-jest.mock('../components/AppErrorBoundary', () => ({ children }) => children);
+jest.mock('../components/AppErrorBoundary', () => ({ children, onError }) => {
+  capturedBoundaryOnError = onError;
+  return children;
+});
 jest.mock('../hooks/useNotificationPermission', () => ({ NotificationPermissionWatcher: () => null }));
 jest.mock('../hooks/useNotifications', () => ({ NotificationsRefresher: () => null }));
 jest.mock('../navigation/AppNavigator', () => () => null);
@@ -75,7 +79,7 @@ jest.mock('../i18n', () => ({
   initI18n: () => Promise.resolve(),
 }));
 
-import App, { __resetHandledNotificationsForTest } from '../../App';
+import App, { __resetColdStartStateForTest } from '../../App';
 import { track } from '../services/analytics';
 import { clearLastNotificationResponseAsync } from '../services/notifications';
 
@@ -84,18 +88,20 @@ const SplashScreenMock = jest.requireMock('expo-splash-screen');
 let tree;
 beforeEach(() => {
   jest.clearAllMocks();
-  __resetHandledNotificationsForTest();
+  __resetColdStartStateForTest();
   mockFontsState = [true, null];
   mockAuthState = { user: { id: 'u1' }, isLoading: false, restoreFailed: false };
   mockNavReady = true;
   mockLastResponse = null;
   capturedResponseListener = null;
   capturedOnReady = null;
+  capturedBoundaryOnError = null;
 });
 
 afterEach(() => {
   act(() => tree?.unmount());
   tree = undefined;
+  jest.useRealTimers();
 });
 
 test('proceeds and hides splash screen even when useFonts returns a fontError once auth settles', async () => {
@@ -114,6 +120,73 @@ test('proceeds and hides splash screen even when useFonts returns a fontError on
 
   expect(SplashScreenMock.hideAsync).toHaveBeenCalledTimes(1);
   expect(capturedOnReady).toBeInstanceOf(Function);
+});
+
+test('bounds native splash hold during slow session restore so AppNavigator spinner can show', async () => {
+  jest.useFakeTimers();
+  mockAuthState = { user: null, isLoading: true, restoreFailed: false };
+
+  await act(async () => {
+    tree = TestRenderer.create(<App />);
+  });
+  expect(SplashScreenMock.hideAsync).not.toHaveBeenCalled();
+
+  await act(async () => {
+    jest.advanceTimersByTime(1500);
+  });
+  expect(SplashScreenMock.hideAsync).toHaveBeenCalledTimes(1);
+
+  // Finishing auth later must not call hideAsync a second time.
+  mockAuthState = { user: { id: 'u1' }, isLoading: false, restoreFailed: false };
+  await act(async () => {
+    tree.update(<App />);
+  });
+  expect(SplashScreenMock.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+test('dismisses native splash immediately if AppErrorBoundary catches a cold-start crash', async () => {
+  mockAuthState = { user: null, isLoading: true, restoreFailed: false };
+
+  await act(async () => {
+    tree = TestRenderer.create(<App />);
+  });
+  expect(SplashScreenMock.hideAsync).not.toHaveBeenCalled();
+  expect(capturedBoundaryOnError).toBeInstanceOf(Function);
+
+  act(() => {
+    capturedBoundaryOnError(new Error('launch crash'));
+  });
+  expect(SplashScreenMock.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+test('drops notification taps received while explicitly signed out so a later login does not jump to inbox', async () => {
+  mockAuthState = { user: null, isLoading: false, restoreFailed: false };
+
+  await act(async () => {
+    tree = TestRenderer.create(<App />);
+  });
+  await act(async () => {
+    capturedOnReady?.();
+  });
+
+  await act(async () => {
+    capturedResponseListener?.({
+      notification: {
+        request: {
+          identifier: 'signed-out-tap-1',
+          content: { data: { kind: 'reminder', screen: 'Notifications' } },
+        },
+      },
+    });
+  });
+  expect(mockNavigate).not.toHaveBeenCalled();
+
+  // Signing in later must NOT navigate to the stale signed-out notification.
+  mockAuthState = { user: { id: 'u2' }, isLoading: false, restoreFailed: false };
+  await act(async () => {
+    tree.update(<App />);
+  });
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test('cold-start notification tap waits across restoreFailed, clears OS cache, and deduplicates across remounts', async () => {

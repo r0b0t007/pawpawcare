@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ErrorBoundary } from '../services/sentry';
@@ -17,6 +17,15 @@ const SUPPORT_EMAIL = 'hello@pawpawcare.app';
 
 export function CrashFallback({ resetError }) {
   const t = (key, options) => i18n.t(key, options);
+  // Ensure a crash during cold start never traps the recovery UI behind a
+  // held native splash screen.
+  useEffect(() => {
+    try {
+      require('expo-splash-screen')?.hideAsync?.()?.catch?.(() => {});
+    } catch (_) {
+      // Native splash module absent in non-Expo environments.
+    }
+  }, []);
   return (
     <View
       style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: ui.background }}
@@ -36,9 +45,13 @@ export function CrashFallback({ resetError }) {
   );
 }
 
-export default function AppErrorBoundary({ children, onReset }) {
+export default function AppErrorBoundary({ children, onReset, onError }) {
   return (
-    <ErrorBoundary onReset={onReset} fallback={({ resetError }) => <CrashFallback resetError={resetError} />}>
+    <ErrorBoundary
+      onReset={onReset}
+      onError={onError}
+      fallback={({ resetError }) => <CrashFallback resetError={resetError} />}
+    >
       {children}
     </ErrorBoundary>
   );

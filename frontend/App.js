@@ -45,7 +45,26 @@ try {
   SplashScreen = null;
 }
 
+// Must match app.json's expo-splash-screen.backgroundColor so launch handoff never flashes.
 const SPLASH_BG = '#fff8f4';
+// Hold the native splash only for fast session restores; on slow networks hand
+// off to AppNavigator's spinner rather than looking frozen for ~32s.
+const SPLASH_AUTH_HOLD_MS = 1500;
+// Hard ceiling outside AppErrorBoundary so a stalled boot can never freeze splash.
+const SPLASH_HARD_TIMEOUT_MS = 5000;
+
+let splashHidden = false;
+let splashHardTimer = null;
+
+function hideSplashOnce() {
+  if (splashHardTimer) {
+    clearTimeout(splashHardTimer);
+    splashHardTimer = null;
+  }
+  if (splashHidden) return;
+  splashHidden = true;
+  SplashScreen?.hideAsync?.()?.catch?.(() => {});
+}
 
 // Must run at module scope, before any screen mounts.
 initSentry();
@@ -86,20 +105,27 @@ const queryClient = new QueryClient({
 // recreations in the same JS process never replay an already-handled tap.
 const handledNotificationIds = new Set();
 
-// Test-only helper to isolate module-scope dedup state between test cases.
-export function __resetHandledNotificationsForTest() {
+// Test-only helper to isolate module-scope cold-start state between test cases.
+export function __resetColdStartStateForTest() {
   handledNotificationIds.clear();
+  splashHidden = false;
+  if (splashHardTimer) {
+    clearTimeout(splashHardTimer);
+    splashHardTimer = null;
+  }
 }
 
-// Hide the native splash once AuthProvider finishes restoring the saved
-// session (so launch transitions straight to Home/Welcome without a spinner).
+// Hide the native splash once AuthProvider settles, or after SPLASH_AUTH_HOLD_MS
+// on slow networks so AppNavigator's animated spinner takes over.
 function SplashHider() {
   const { isLoading } = useAuth();
-  const hiddenRef = useRef(false);
   useEffect(() => {
-    if (isLoading || hiddenRef.current) return;
-    hiddenRef.current = true;
-    SplashScreen?.hideAsync().catch(() => {});
+    if (!isLoading) {
+      hideSplashOnce();
+      return undefined;
+    }
+    const timer = setTimeout(hideSplashOnce, SPLASH_AUTH_HOLD_MS);
+    return () => clearTimeout(timer);
   }, [isLoading]);
   return null;
 }
@@ -112,8 +138,8 @@ function SplashHider() {
 function NotificationTapNavigator({ navRef, navReady }) {
   const { user, isLoading, restoreFailed } = useAuth();
   const pendingScreenRef = useRef(null);
-  const readyStateRef = useRef({ navReady: false, user: null, isLoading: true });
-  readyStateRef.current = { navReady, user, isLoading };
+  const readyStateRef = useRef({ navReady: false, user: null, isLoading: true, restoreFailed: false });
+  readyStateRef.current = { navReady, user, isLoading, restoreFailed };
 
   const handleResponse = useCallback((response) => {
     if (!response) return;
@@ -128,10 +154,18 @@ function NotificationTapNavigator({ navRef, navReady }) {
     const data = response?.notification?.request?.content?.data ?? {};
     track('notification_opened', { kind: data.kind || 'reminder' });
     const screen = data.screen || 'Notifications';
-    const { navReady: isNavReady, user: currentUser, isLoading: authLoading } = readyStateRef.current;
+    const {
+      navReady: isNavReady,
+      user: currentUser,
+      isLoading: authLoading,
+      restoreFailed: authRestoreFailed,
+    } = readyStateRef.current;
     if (isNavReady && !authLoading && currentUser && navRef.isReady()) {
       navRef.navigate('Main', { screen: 'Dashboard', params: { screen } });
-    } else {
+    } else if (authLoading || authRestoreFailed || currentUser) {
+      // Buffer only while auth is restoring, offline-retrying, or signed in
+      // awaiting navReady; drop taps received while explicitly signed out so a
+      // later sign-in (possibly another account) doesn't jump to the inbox.
       pendingScreenRef.current = screen;
     }
   }, [navRef]);
@@ -189,6 +223,19 @@ function App() {
     PlusJakartaSans_800ExtraBold,
   });
 
+  // Hard safety ceiling outside AppErrorBoundary: even if fonts, i18n, or
+  // error recovery stall, never strand the user behind a static native splash.
+  useEffect(() => {
+    if (splashHidden) return undefined;
+    splashHardTimer = setTimeout(hideSplashOnce, SPLASH_HARD_TIMEOUT_MS);
+    return () => {
+      if (splashHardTimer) {
+        clearTimeout(splashHardTimer);
+        splashHardTimer = null;
+      }
+    };
+  }, []);
+
   // Proceed if fonts fail to load rather than stranding the user on a splash.
   const appReady = (fontsLoaded || !!fontError) && languageReady;
 
@@ -203,7 +250,7 @@ function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <AppErrorBoundary onReset={() => queryClient.clear()}>
+        <AppErrorBoundary onReset={() => queryClient.clear()} onError={hideSplashOnce}>
         <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <SplashHider />
