@@ -514,12 +514,11 @@ export default function AddPetScreen({ navigation }) {
 
   if (created) {
     const name = created.name;
-    // Prefer the photo the user just uploaded over the decorative stock hug.
+    // Prefer the saved pet photo over the decorative stock hug; never show an
+    // unsaved localPreview whose upload failed.
     const heroSource = created.avatarUrl
       ? { uri: resolveAsset(created.avatarUrl) }
-      : localPreview
-        ? { uri: localPreview }
-        : photos.successHug;
+      : photos.successHug;
     return (
       <View style={styles.safe}>
         <Image

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, Keyboard, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -28,7 +28,7 @@ const KEYBOARD_SHOW = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidS
 const KEYBOARD_HIDE = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 const KEYBOARD_MAX_MS = 250;
 
-export default function Sheet({ visible, onClose, title, children, style }) {
+export default function Sheet({ visible, onClose, title, children, style, scrollable = false }) {
   const { t } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -201,11 +201,11 @@ export default function Sheet({ visible, onClose, title, children, style }) {
               borderTopLeftRadius: radii.sheet,
               borderTopRightRadius: radii.sheet,
               borderCurve: 'continuous',
-              maxHeight: Math.round(windowHeight * 0.9),
               paddingHorizontal: 24,
               paddingBottom: Math.max(30, insets.bottom + 14),
               gap: 16,
             },
+            scrollable && { maxHeight: Math.round(windowHeight * 0.9) },
             sheetStyle,
             style,
           ]}
@@ -226,7 +226,16 @@ export default function Sheet({ visible, onClose, title, children, style }) {
               {title ? <Text style={[type.cardTitle, { color: ui.ink }]}>{title}</Text> : null}
             </View>
           </GestureDetector>
-          {children}
+          {scrollable ? (
+            <ScrollView
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ gap: 16 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {children}
+            </ScrollView>
+          ) : children}
         </Animated.View>
       </Animated.View>
     </AnimatedModal>

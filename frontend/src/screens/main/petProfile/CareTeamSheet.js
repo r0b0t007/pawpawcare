@@ -32,7 +32,7 @@ export default function CareTeamSheet({
   const { t } = useTranslation();
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={t('petProfile.careTeam.title')}>
+    <Sheet scrollable visible={visible} onClose={onClose} title={t('petProfile.careTeam.title')}>
       {shareStatus === 'loading' && !share ? (
         <ActivityIndicator color={ui.accent} accessibilityLabel={t('common.loading')} style={{ paddingVertical: 20 }} />
       ) : shareStatus === 'error' && !share ? (

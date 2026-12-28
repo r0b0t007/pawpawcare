@@ -13,6 +13,7 @@ import { resolveAsset } from '../../config';
 import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue, isPetOwner } from '../../utils/pets';
 import { dayKey, fmtFull, parseDay } from '../../utils/dates';
+import { parseDecimal } from '../../utils/numbers';
 import { ui, radii, type, PET_COLOR_PAIRS } from '../../theme';
 import { Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
@@ -122,6 +123,11 @@ export default function EditPetScreen({ navigation, route }) {
       showToast(t('editPet.nameRequired'));
       return;
     }
+    const trimmedWeight = form.weight.trim();
+    if (trimmedWeight !== '' && !(parseDecimal(trimmedWeight) > 0)) {
+      showToast(t('editPet.invalidWeight'));
+      return;
+    }
     setSaving(true);
     try {
       const updates = {
@@ -138,8 +144,8 @@ export default function EditPetScreen({ navigation, route }) {
       };
       // Only send weight when edited so saving name/breed doesn't create a
       // duplicate server-side weight log entry.
-      if (form.weight.trim() !== initialWeight) {
-        updates.weight = form.weight.trim();
+      if (trimmedWeight !== initialWeight) {
+        updates.weight = trimmedWeight;
       }
       const saved = await updatePet(petId, updates);
       if (!saved) {
@@ -387,8 +393,8 @@ export default function EditPetScreen({ navigation, route }) {
                   key={g.id}
                   style={[styles.genderChip, on && styles.typeChipOn]}
                   onPress={() => set('gender', on ? null : g.id)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
                 >
                   <MaterialCommunityIcons name={g.icon} size={16} color={on ? ui.background : ui.ink} />
                   <Text style={[styles.typeChipText, on && { color: ui.background }]}>{t(`pets.genders.${g.id}`)}</Text>

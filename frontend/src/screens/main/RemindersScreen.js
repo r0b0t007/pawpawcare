@@ -59,8 +59,13 @@ export default function RemindersScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    try { await refreshReminders?.(); } finally { setRefreshing(false); }
-  }, [refreshReminders]);
+    try {
+      const ok = await refreshReminders?.();
+      if (ok === false) showToast(t('home.loadFailed.title'));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshReminders, t]);
   // A reminder tied to a pet shows that pet's face — recognised before read.
   const petOf = (r) => petById(pets, r.pet_id) || null;
 

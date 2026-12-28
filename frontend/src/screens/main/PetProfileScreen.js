@@ -782,7 +782,11 @@ export default function PetProfileScreen({ navigation, route }) {
           title={t('petProfile.overview.careTeam')}
           subtitle={teamSummary}
           chevron
-          onPress={() => { setInviteError(null); setTeamSheet(true); }}
+          onPress={() => {
+            setInviteError(null);
+            if (shareStatus === 'error') loadShare();
+            setTeamSheet(true);
+          }}
         />
         <ListRow
           icon="share-variant-outline"
@@ -1089,7 +1093,7 @@ export default function PetProfileScreen({ navigation, route }) {
       {/* ── Sheets ── */}
 
       {/* Favorite foods */}
-      <Sheet visible={foodSheet} onClose={() => { setFoodSheet(false); setNewFood(''); }} title={t('petProfile.foods.title')}>
+      <Sheet scrollable visible={foodSheet} onClose={() => { setFoodSheet(false); setNewFood(''); }} title={t('petProfile.foods.title')}>
         {foods.length > 0 && (
           <View style={styles.foodWrap}>
             {foods.map((food) => (
@@ -1130,7 +1134,7 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Add activity */}
-      <Sheet visible={activitySheet} onClose={() => setActivitySheet(false)} title={t('petProfile.activity.title')}>
+      <Sheet scrollable visible={activitySheet} onClose={() => setActivitySheet(false)} title={t('petProfile.activity.title')}>
         <TextInput
           style={styles.input}
           placeholder={t('petProfile.activity.namePlaceholder')}
@@ -1163,7 +1167,7 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Add medication */}
-      <Sheet visible={medSheet} onClose={() => setMedSheet(false)} title={t('petProfile.medication.title')}>
+      <Sheet scrollable visible={medSheet} onClose={() => setMedSheet(false)} title={t('petProfile.medication.title')}>
         <TextInput
           style={styles.input}
           placeholder={t('petProfile.medication.namePlaceholder')}
@@ -1208,7 +1212,7 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Report lost */}
-      <Sheet visible={lostSheet} onClose={() => setLostSheet(false)} title={t('petProfile.lost.title', { name: pet.name })}>
+      <Sheet scrollable visible={lostSheet} onClose={() => setLostSheet(false)} title={t('petProfile.lost.title', { name: pet.name })}>
         <Text style={styles.sheetHint}>{t('petProfile.lost.hint')}</Text>
         <TextInput
           style={styles.input}
@@ -1240,7 +1244,7 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Log weight */}
-      <Sheet visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
+      <Sheet scrollable visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
         <View style={styles.inlineAddRow}>
           <TextInput
             style={[styles.input, { flex: 1 }]}
@@ -1260,7 +1264,7 @@ export default function PetProfileScreen({ navigation, route }) {
       </Sheet>
 
       {/* Add expense */}
-      <Sheet visible={expenseSheet} onClose={() => setExpenseSheet(false)} title={t('petProfile.expense.title', { name: pet.name })}>
+      <Sheet scrollable visible={expenseSheet} onClose={() => setExpenseSheet(false)} title={t('petProfile.expense.title', { name: pet.name })}>
         <View>
           <Text style={styles.fieldLabel}>{t('petProfile.expense.category')}</Text>
           <View style={styles.chipWrap}>

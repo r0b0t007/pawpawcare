@@ -729,7 +729,7 @@
       "deleted": "Registro eliminado",
       "deleteFailed": "No se ha podido eliminar el registro. Inténtelo de nuevo.",
       "rescheduled": "Vacuna reprogramada",
-      "rescheduleFailed": "No se pudo reprogramar la vacuna. Inténtalo de nuevo."
+      "rescheduleFailed": "No se pudo reprogramar la vacuna. Inténtelo de nuevo."
     },
     "confirmDone": {
       "title": "Marcar como administrada",
@@ -1289,7 +1289,7 @@
       "justYou": "Solo usted: invite a su familia a compartirla",
       "sharedWithYou": "Compartida con usted",
       "sharedWithYouBy": "Compartida con usted por {{owner}}",
-      "loadFailed": "No se pudo cargar — toca para reintentar"
+      "loadFailed": "No se pudo cargar — toque para reintentar"
     },
     "trend": {
       "steady": "Estable",
@@ -1441,7 +1441,7 @@
       "sharedHint": "Compartida con usted. Puede ver y actualizar los registros de {{name}}.",
       "sharedHintBy": "Compartida con usted por {{owner}}. Puede ver y actualizar los registros de {{name}}.",
       "leave": "Dejar esta mascota",
-      "loadFailed": "No se pudo cargar tu equipo de cuidado. Comprueba tu conexión e inténtalo de nuevo.",
+      "loadFailed": "No se pudo cargar su equipo de cuidado. Compruebe su conexión e inténtelo de nuevo.",
       "tryAgain": "Reintentar"
     },
     "vetShare": {
@@ -1604,7 +1604,8 @@
     "confirmMessage": "Se eliminarán todos los registros de forma permanente. Esta acción no se puede deshacer.",
     "confirmLabel": "Eliminar",
     "removePhoto": "Quitar foto",
-    "clearDateA11y": "Borrar {{field}}"
+    "clearDateA11y": "Borrar {{field}}",
+    "invalidWeight": "Introduzca un peso válido o deje el campo vacío"
   },
   "community": {
     "title": "Comunidad",

@@ -858,13 +858,14 @@ export function DataProvider({ children }) {
         }
         if (latestRemindersRefresh.current === current || !signedIn()) {
           if (failure) throw failure;
-          return;
+          return true;
         }
         current = latestRemindersRefresh.current;
       }
     } catch (err) {
       if (rethrow) throw err;
       handleApiError(err);
+      return false;
     }
   };
 

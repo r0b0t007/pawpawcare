@@ -1550,7 +1550,8 @@
     "confirmMessage": "This deletes all records permanently. This can't be undone.",
     "confirmLabel": "Remove",
     "removePhoto": "Remove photo",
-    "clearDateA11y": "Clear {{field}}"
+    "clearDateA11y": "Clear {{field}}",
+    "invalidWeight": "Enter a valid weight or leave it blank"
   },
   "community": {
     "title": "Community",

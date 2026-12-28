@@ -77,7 +77,8 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   }, [pet?.vaccinations]);
 
   // Dashboard's "Reschedule" CTA passes rescheduleVaccinationId so the user
-  // lands straight inside the date-edit sheet for that exact vaccine.
+  // lands straight inside the date-edit sheet for that exact vaccine. Clear
+  // the param right away so cancelling and tapping Reschedule again works.
   useEffect(() => {
     if (!rescheduleVaccinationId || !pet) return;
     if (handledRescheduleRef.current === rescheduleVaccinationId) return;
@@ -86,11 +87,12 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
     );
     if (!target) return;
     handledRescheduleRef.current = rescheduleVaccinationId;
+    navigation.setParams?.({ rescheduleVaccinationId: undefined });
     setEditingVax(target);
     setForm({ name: target.name || '', dueDate: target.dueDate ? String(target.dueDate).split('T')[0] : '' });
     setShowDatePicker(false);
     setModal(true);
-  }, [rescheduleVaccinationId, pet]);
+  }, [rescheduleVaccinationId, pet, navigation]);
 
   if (!pet) return null;
 
@@ -133,6 +135,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
     setModal(false);
     setEditingVax(null);
     setForm({ name: '', dueDate: '' });
+    handledRescheduleRef.current = null;
   };
 
   const handleSave = () => {

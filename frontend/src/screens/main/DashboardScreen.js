@@ -729,7 +729,6 @@ export default function DashboardScreen({ navigation }) {
                   <Pressable
                     key={item.key}
                     accessibilityRole="button"
-                    accessibilityLabel={`${item.title}, ${item.sub}`}
                     onPress={() => (
                       item.vaxId && item.pet
                         ? navigation.navigate('Pets', { screen: 'VaccinationTracker', params: { petId: item.pet.id } })

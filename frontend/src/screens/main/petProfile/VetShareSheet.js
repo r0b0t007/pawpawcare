@@ -62,7 +62,7 @@ export default function VetShareSheet({ visible, petName, onClose, onCreate, onR
   };
 
   return (
-    <Sheet visible={visible} onClose={close} title={t('petProfile.vetShare.title')}>
+    <Sheet scrollable visible={visible} onClose={close} title={t('petProfile.vetShare.title')}>
       <Text style={styles.sheetHint}>
         {t('petProfile.vetShare.hint', { name: petName })}
       </Text>

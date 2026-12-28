@@ -85,7 +85,7 @@ export default function HealthHubScreen({ navigation }) {
   // (and re-run the memos below that build date strings).
   const locale = useLocale();
   const { t } = useTranslation();
-  const { lastSyncedAt, addVaccination, markVaccinationComplete, takeFailureNote, reloadData, refreshReminders } = useData();
+  const { lastSyncedAt, addVaccination, markVaccinationComplete, takeFailureNote, reloadData } = useData();
   const pets = usePetRecords();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
   const reminders = useReminders();
@@ -94,11 +94,13 @@ export default function HealthHubScreen({ navigation }) {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.allSettled([reloadData?.(), refreshReminders?.()]);
+      // reloadData already refreshes pets and reminders in one pass.
+      const ok = await reloadData?.();
+      if (ok === false) showToast(t('home.loadFailed.title'));
     } finally {
       setRefreshing(false);
     }
-  }, [reloadData, refreshReminders]);
+  }, [reloadData, t]);
 
   const [filter, setFilter] = useState('all');
   // The Health tab stays mounted — "today" must roll over at midnight.

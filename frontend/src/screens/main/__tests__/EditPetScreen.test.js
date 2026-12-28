@@ -233,4 +233,20 @@ describe('extended pet profile fields', () => {
     }));
     act(() => tree.unmount());
   });
+
+  test('rejects unparseable weight without calling updatePet', async () => {
+    const { showToast } = require('../../../components/Toast');
+    const tree = render();
+    const weightInput = tree.root.findAllByType(TextInput).find((n) => n.props.keyboardType === 'decimal-pad');
+    act(() => weightInput.props.onChangeText('abc'));
+
+    const saveBtn = tree.root.find((n) => n.props.label === i18n.t('editPet.saveChanges') && typeof n.props.onPress === 'function');
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+
+    expect(mockUpdatePet).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith('Enter a valid weight or leave it blank');
+    act(() => tree.unmount());
+  });
 });

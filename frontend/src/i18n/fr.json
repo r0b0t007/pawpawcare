@@ -1604,7 +1604,8 @@
     "confirmMessage": "Tous les dossiers seront définitivement supprimés. Cette action est irréversible.",
     "confirmLabel": "Supprimer",
     "removePhoto": "Retirer la photo",
-    "clearDateA11y": "Effacer {{field}}"
+    "clearDateA11y": "Effacer {{field}}",
+    "invalidWeight": "Entrez un poids valide ou laissez ce champ vide"
   },
   "community": {
     "title": "Communauté",

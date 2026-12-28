@@ -79,7 +79,6 @@ export function ToastHost() {
       pointerEvents="none"
       entering={reduced ? TOAST_ENTER_REDUCED : TOAST_ENTER}
       exiting={reduced ? TOAST_EXIT_REDUCED : TOAST_EXIT}
-      accessibilityLiveRegion="polite"
       style={{
         position: 'absolute',
         left: 0,

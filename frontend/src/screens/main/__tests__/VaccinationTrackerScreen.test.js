@@ -47,7 +47,7 @@ import TestRenderer, { act } from 'react-test-renderer';
 import VaccinationTrackerScreen from '../VaccinationTrackerScreen';
 import { showToast } from '../../../components/Toast';
 
-const navigation = { goBack: jest.fn(), navigate: jest.fn() };
+const navigation = { goBack: jest.fn(), navigate: jest.fn(), setParams: jest.fn() };
 const flat = (node) => (node.children || []).map((c) => (typeof c === 'string' ? c : flat(c))).join('');
 const texts = (tree) => tree.root.findAllByType(Text).map(flat);
 
@@ -134,6 +134,7 @@ test('auto-opens reschedule sheet when navigated from Dashboard with rescheduleV
   });
 
   expect(texts(tree)).toContain('Reschedule vaccine');
+  expect(navigation.setParams).toHaveBeenCalledWith({ rescheduleVaccinationId: undefined });
   const saveBtn = tree.root.find(
     (n) => n.props.label === 'Save date' && typeof n.props.onPress === 'function',
   );

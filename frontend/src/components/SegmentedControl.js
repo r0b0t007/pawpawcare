@@ -92,7 +92,7 @@ export default function SegmentedControl({ segments, value, onChange, style, rol
             }}
             style={{
               flex: 1,
-              minHeight: 40,
+              minHeight: 44,
               alignItems: 'center',
               justifyContent: 'center',
               paddingVertical: 9,
