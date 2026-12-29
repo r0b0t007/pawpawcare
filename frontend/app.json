@@ -86,7 +86,8 @@
           "organization": "pawpawcare",
           "project": "pawpawcare-app"
         }
-      ]
+      ],
+      "./plugins/withExpoObserveSwift5"
     ],
     "extra": {
       "eas": {

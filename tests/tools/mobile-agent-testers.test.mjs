@@ -159,8 +159,13 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     assert.doesNotMatch(workflow, /^\s*build-ios:/m, 'iOS build and persona runs should share one macOS runner');
     assert.match(workflow, /ios_runner:\s*\n[\s\S]*?type:\s*choice\s*\n\s+default:\s*"macos-26"/);
     assert.match(workflow, /runs-on:\s*\$\{\{\s*inputs\.ios_runner\s*\}\}/);
-    assert.match(workflow, /ExpoObserve\.podspec/);
-    assert.match(workflow, /sed -i '' -E .*s\.swift_version = '5\.0'.*"\$PODSPEC"/);
+    assert.doesNotMatch(workflow, /ExpoObserve\.podspec/, 'ExpoObserve Swift 5 mode is handled by frontend/plugins/withExpoObserveSwift5.js');
+    const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'frontend', 'app.json'), 'utf8'));
+    const pluginNames = (appJson.expo?.plugins || []).map((p) => (Array.isArray(p) ? p[0] : p));
+    assert.ok(
+      pluginNames.includes('./plugins/withExpoObserveSwift5'),
+      'frontend/app.json must register ./plugins/withExpoObserveSwift5 once the CI podspec workaround is removed',
+    );
     assert.match(workflow, /CODE_SIGN_IDENTITY=-\s+CODE_SIGNING_REQUIRED=NO\s+CODE_SIGNING_ALLOWED=YES/);
     assert.match(workflow, /codesign --verify "\$APP_BUNDLE"/);
     assert.match(workflow, /migrate:fresh/);

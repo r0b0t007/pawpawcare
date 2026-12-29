@@ -538,20 +538,8 @@ jobs:
           set -euo pipefail
           cd repo/frontend
           npm ci
-          # Xcode 26.3 (Swift 6.3) rejects expo-observe@57.0.25's non-Sendable emit()
-          # under Swift 6 language mode. Compile ExpoObserve in Swift 5 mode strictly
-          # inside this ephemeral Simulator build without bumping package.json / EAS fingerprint.
-          # Remove this workaround once expo-observe ships a Swift 6.3-safe release.
-          PODSPEC="node_modules/expo-observe/ios/ExpoObserve.podspec"
-          if [ -f "$PODSPEC" ]; then
-            sed -i '' -E "s/s\.swift_version[[:space:]]*=[[:space:]]*['\"]6\.[0-9]+['\"]/s.swift_version = '5.0'/" "$PODSPEC"
-            if ! grep -q "s.swift_version = '5.0'" "$PODSPEC"; then
-              echo "::warning::ExpoObserve.podspec did not match Swift 6.x pattern; review workaround"
-            fi
-            grep -n "swift_version" "$PODSPEC" || true
-          else
-            echo "::warning::$PODSPEC not found; review ExpoObserve Swift 5 workaround"
-          fi
+          # ExpoObserve Swift 5 compatibility for Xcode 26.3 is applied via
+          # frontend/plugins/withExpoObserveSwift5.js during expo prebuild.
           CI=1 npx expo prebuild --platform ios --no-install
           cd ios
           pod install

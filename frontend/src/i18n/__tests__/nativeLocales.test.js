@@ -35,6 +35,8 @@ const REVIEWED_PLUGINS = [
   'expo-apple-authentication',
   '@react-native-google-signin/google-signin',
   '@sentry/react-native/expo',
+  // Modifies only ios/Podfile SWIFT_VERSION for the ExpoObserve pod target; declares zero Info.plist permissions.
+  './plugins/withExpoObserveSwift5',
 ];
 
 // The iOS prompts those plugins put in Info.plist: each one is on unless its
