@@ -125,13 +125,15 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   top: 0;
   z-index: 50;
   height: var(--header-h);
-  background: rgba(255, 248, 244, 0.96);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transition: box-shadow 150ms ease-in-out;
+  background: var(--paper);
+  border-bottom: 1px solid transparent;
+  transition: box-shadow 150ms ease-in-out, border-color 150ms ease-in-out;
 }
 
-.site-header.scrolled { box-shadow: 0 2px 18px rgba(90, 53, 0, 0.1); }
+.site-header.scrolled {
+  border-bottom-color: rgba(90, 53, 0, 0.08);
+  box-shadow: 0 2px 18px rgba(90, 53, 0, 0.1);
+}
 
 .header-inner {
   height: 100%;

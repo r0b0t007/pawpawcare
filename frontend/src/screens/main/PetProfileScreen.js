@@ -531,7 +531,9 @@ function PetProfileScreenBody({ navigation, route }) {
   // ── Derived data ──
 
   const vaccinations = pet.vaccinations || [];
-  const upcoming = vaccinations.filter((v) => v.status !== 'completed');
+  const upcoming = vaccinations
+    .filter((v) => v.status !== 'completed')
+    .sort((a, b) => (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31'));
   const completedVax = vaccinations.filter((v) => v.status === 'completed');
   const { status, label: statusLabel } = petHealthStatus(vaccinations);
   // Vaccinations that didn't load (DataContext's pet.missing) have no status:
@@ -539,9 +541,7 @@ function PetProfileScreenBody({ navigation, route }) {
   const vaxUnknown = pet.missing?.includes('vaccinations');
   // The Health tile names the earliest open vaccine, neutrally — the status
   // itself is shown once, in the hero pill.
-  const nextVax = [...upcoming]
-    .filter((v) => v.dueDate)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+  const nextVax = upcoming.find((v) => v.dueDate);
   const healthTileValue = vaxUnknown
     ? t('petProfile.overview.couldntLoadVaccines')
     : nextVax

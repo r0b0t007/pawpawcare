@@ -1101,8 +1101,8 @@
       "male": "Male",
       "female": "Female"
     },
-    "ageShort_one": "{{age}} y",
-    "ageShort_other": "{{age}} y",
+    "ageShort_one": "{{age}}\u00a0y",
+    "ageShort_other": "{{age}}\u00a0y",
     "colors": {
       "peach": "Peach",
       "skyBlue": "Sky blue",

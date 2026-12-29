@@ -276,7 +276,10 @@ export default function DashboardScreen({ navigation }) {
           dueSoon: v.status === 'due_soon',
         })),
       ...reminders
-        .filter((r) => r.next_fire_at || r.fire_at)
+        // Match HealthHubScreen: hide paused reminders and vaccination advance-
+        // notification reminders (vaccinations already appear above with their
+        // real due date, so showing the 7-day-early fire time reads like the wrong due date).
+        .filter((r) => r.enabled !== false && r.type !== 'vaccination' && (r.next_fire_at || r.fire_at))
         .map((r) => ({ r, date: new Date(r.next_fire_at || r.fire_at) }))
         .filter(({ r, date }) => (
           !Number.isNaN(date.getTime()) && (r.schedule_type === 'recurring' || date >= now) && inWeek(date)
@@ -402,8 +405,8 @@ export default function DashboardScreen({ navigation }) {
   ].filter(Boolean).join(t('home.more.separator'));
 
   const goPet = (pet) =>
-    navigation.navigate('Pets', { screen: 'PetProfile', params: { petId: pet.id } });
-  const addPet = () => navigation.navigate('Pets', { screen: 'AddPet' });
+    navigation.navigate('Pets', { screen: 'PetProfile', initial: false, params: { petId: pet.id } });
+  const addPet = () => navigation.navigate('Pets', { screen: 'AddPet', initial: false });
   const loadFailed = dataLoaded && petsLoadError && pets.length === 0;
   const noPets = dataLoaded && !loadFailed && pets.length === 0;
 
@@ -641,6 +644,7 @@ export default function DashboardScreen({ navigation }) {
                 onReschedule={() =>
                   navigation.navigate('Pets', {
                     screen: 'VaccinationTracker',
+                    initial: false,
                     params: { petId: upNext.pet.id, rescheduleVaccinationId: upNext.id },
                   })
                 }
@@ -750,7 +754,7 @@ export default function DashboardScreen({ navigation }) {
                     accessibilityRole="button"
                     onPress={() => (
                       item.vaxId && item.pet
-                        ? navigation.navigate('Pets', { screen: 'VaccinationTracker', params: { petId: item.pet.id } })
+                        ? navigation.navigate('Pets', { screen: 'VaccinationTracker', initial: false, params: { petId: item.pet.id } })
                         : navigation.navigate('Reminders')
                     )}
                     style={({ pressed }) => [

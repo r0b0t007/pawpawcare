@@ -48,28 +48,28 @@ describe('petMeta / breedLabel / breedValue', () => {
   const inLanguage = (lng) => i18n.changeLanguage(lng);
   afterEach(() => inLanguage('en'));
 
-  test('English output is unchanged', async () => {
+  test('English output is unchanged (age binds number and unit with NBSP)', async () => {
     await inLanguage('en');
-    expect(petMeta({ type: 'dog', age: 4 })).toBe('Dog · 4 y');
-    expect(petMeta({ type: 'cat', age: 1 })).toBe('Cat · 1 y');
-    expect(petMeta({ type: 'dog', breed: 'Golden Retriever', age: 4 })).toBe('Golden Retriever · 4 y');
+    expect(petMeta({ type: 'dog', age: 4 })).toBe('Dog · 4\u00a0y');
+    expect(petMeta({ type: 'cat', age: 1 })).toBe('Cat · 1\u00a0y');
+    expect(petMeta({ type: 'dog', breed: 'Golden Retriever', age: 4 })).toBe('Golden Retriever · 4\u00a0y');
     expect(petMeta({ type: 'ferret' })).toBe('Ferret');
     expect(petMeta({})).toBe('');
   });
 
   test('French: species, age and suggested breeds translated; typed breeds as-is', async () => {
     await inLanguage('fr');
-    expect(petMeta({ type: 'dog', age: 4 })).toBe('Chien · 4 ans');
-    expect(petMeta({ type: 'cat', age: 1 })).toBe('Chat · 1 an');
-    expect(petMeta({ type: 'dog', breed: 'Mixed', age: 2 })).toBe('Croisé · 2 ans');
+    expect(petMeta({ type: 'dog', age: 4 })).toBe('Chien · 4\u00a0ans');
+    expect(petMeta({ type: 'cat', age: 1 })).toBe('Chat · 1\u00a0an');
+    expect(petMeta({ type: 'dog', breed: 'Mixed', age: 2 })).toBe('Croisé · 2\u00a0ans');
     expect(petMeta({ type: 'dog', breed: 'Berger des Shetland' })).toBe('Berger des Shetland');
     expect(petMeta({ type: 'ferret' })).toBe('Ferret');
   });
 
   test('Spanish: species, age and suggested breeds translated', async () => {
     await inLanguage('es');
-    expect(petMeta({ type: 'dog', age: 4 })).toBe('Perro · 4 años');
-    expect(petMeta({ type: 'cat', age: 1 })).toBe('Gato · 1 año');
+    expect(petMeta({ type: 'dog', age: 4 })).toBe('Perro · 4\u00a0años');
+    expect(petMeta({ type: 'cat', age: 1 })).toBe('Gato · 1\u00a0año');
     expect(petMeta({ type: 'bird', breed: 'Budgie' })).toBe(i18n.t('addPet.breeds.budgie'));
   });
 

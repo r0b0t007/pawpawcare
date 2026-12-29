@@ -141,6 +141,7 @@ test('Health Add record -> Medication / Weight passes deep-link sheet intent to 
 
   expect(navigation.navigate).toHaveBeenCalledWith('Pets', {
     screen: 'PetProfile',
+    initial: false,
     params: expect.objectContaining({
       petId: 'p1',
       initialSegment: 'health',

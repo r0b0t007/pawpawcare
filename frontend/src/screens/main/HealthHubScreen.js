@@ -284,6 +284,7 @@ export default function HealthHubScreen({ navigation }) {
     } else {
       navigation.navigate('Pets', {
         screen: 'PetProfile',
+        initial: false,
         params: {
           petId: recPet.id,
           initialSegment: recType === 'medication' ? 'health' : 'overview',
@@ -434,7 +435,7 @@ export default function HealthHubScreen({ navigation }) {
               body={t('health.noPets.body')}
               actionLabel={t('health.noPets.action')}
               actionIcon="plus"
-              onAction={() => navigation.navigate('Pets', { screen: 'AddPet' })}
+              onAction={() => navigation.navigate('Pets', { screen: 'AddPet', initial: false })}
               style={styles.empty}
             />
           )

@@ -248,4 +248,16 @@ describe('initial pet-load failure vs empty state and pull-to-refresh', () => {
     expect(shown).toContain('Both pets have care to review.');
     expect(shown).not.toContain('0 of your 2 pets are all good.');
   });
+
+  it('omits advance vaccination reminders and paused reminders from Coming up on Home', async () => {
+    const reminders = [
+      { id: 'r-vax', pet_id: 'p1', type: 'vaccination', enabled: true, title: 'Vaccination due: Deworming', schedule_type: 'once', fire_at: '2026-10-17T09:00:00' },
+      { id: 'r-off', pet_id: 'p1', type: 'custom', enabled: false, title: 'Paused walk', schedule_type: 'recurring', next_fire_at: '2026-10-17T10:00:00' },
+      { id: 'r-ok', pet_id: 'p1', type: 'custom', enabled: true, title: 'Morning walk', schedule_type: 'recurring', next_fire_at: '2026-10-17T08:00:00' },
+    ];
+    const shown = await render({ store: { dataLoaded: true, pets: [BISCUIT], reminders }, early: [BISCUIT] });
+    expect(shown).toContain('Morning walk');
+    expect(shown).not.toContain('Vaccination due: Deworming');
+    expect(shown).not.toContain('Paused walk');
+  });
 });

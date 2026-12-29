@@ -297,4 +297,32 @@ describe('deep-linked add sheets and weight chart labels', () => {
       act(() => tree?.unmount());
     }
   });
+
+  it('sorts upcoming vaccines soonest dueDate first on the Health tab', () => {
+    let tree;
+    mockPets = [{
+      ...LUNA,
+      vaccinations: [
+        { id: 'v-later', name: 'Rabies Booster', status: 'due_soon', dueDate: '2027-01-14' },
+        { id: 'v-sooner', name: 'DHPP Annual', status: 'due_soon', dueDate: '2027-01-10' },
+      ],
+    }];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'health' } }}
+          />,
+        );
+      });
+      const shown = texts(tree);
+      const dhppIdx = shown.indexOf('DHPP Annual');
+      const rabiesIdx = shown.indexOf('Rabies Booster');
+      expect(dhppIdx).toBeGreaterThan(-1);
+      expect(rabiesIdx).toBeGreaterThan(dhppIdx);
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
 });
