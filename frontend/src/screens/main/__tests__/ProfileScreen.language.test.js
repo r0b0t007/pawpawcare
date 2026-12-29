@@ -171,3 +171,20 @@ test('a change made outside the screen shows here, while the tab stays mounted (
   });
   expect(languageRow(tree, 'App language').props.value).toBe('Device default');
 });
+
+test('updates the Language row to Device default even when the displayed language stays the same (en fixed -> device)', async () => {
+  // Phone is pinned to English in jest-setup. Picking English keeps i18n.language === 'en';
+  // flipping back to 'device' also keeps i18n.language === 'en', yet the row must switch to Device default.
+  const tree = await render();
+  await act(async () => languageRow(tree, 'App language').props.onPress());
+  await act(async () => {
+    await chip(tree, 'English').props.onPress();
+  });
+  expect(languageRow(tree, 'App language').props.value).toBe('English');
+
+  await act(async () => {
+    await setLanguageChoice('device');
+  });
+  expect(i18n.language).toBe('en');
+  expect(languageRow(tree, 'App language').props.value).toBe('Device default');
+});

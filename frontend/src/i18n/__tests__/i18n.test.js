@@ -176,6 +176,39 @@ describe('latest change wins: the phone language vs a fixed choice (CHW-189)', (
     expect(currentLocale()).toBe('en');
   });
 
+  test('setLanguageChoice records the current device language so split-screen switches do not undo a Profile choice', async () => {
+    const { initI18n, setLanguageChoice, languageChoice } = load({ device: 'en', seen: 'en' });
+    await initI18n();
+    mockDeviceLanguage = 'fr';
+    await setLanguageChoice('es');
+    expect(mockPrefs.languageDeviceSeen).toBe('fr');
+
+    appStateListener('active');
+    await Promise.resolve();
+    expect(languageChoice()).toBe('es');
+  });
+
+  test('notifies choice and external-locale subscribers on Android foreground switches', async () => {
+    const { initI18n, setLanguageChoice, subscribeLanguageChoice, subscribeExternalLocaleChange } = load({ device: 'en', seen: 'en' });
+    await initI18n();
+    await setLanguageChoice('fr');
+
+    const choices = [];
+    const externals = [];
+    const offChoice = subscribeLanguageChoice((c) => choices.push(c));
+    const offExt = subscribeExternalLocaleChange((l) => externals.push(l));
+
+    mockDeviceLanguage = 'es';
+    appStateListener('active');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(choices).toEqual(['device']);
+    expect(externals).toEqual(['es']);
+
+    offChoice();
+    offExt();
+  });
+
   test('with detection switched off nothing is tracked', async () => {
     const { initI18n, languageChoice } = load({ device: 'fr', saved: 'es', seen: 'en', follow: false });
     expect(await initI18n()).toBe('es');

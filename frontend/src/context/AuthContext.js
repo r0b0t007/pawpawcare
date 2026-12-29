@@ -14,7 +14,7 @@ import { track } from '../services/analytics';
 import { identify, resetIdentity } from '../services/identity';
 import { cancelPendingReview } from '../services/storeReview';
 import { showToast } from '../components/Toast';
-import i18n, { currentLocale } from '../i18n';
+import i18n, { currentLocale, subscribeExternalLocaleChange } from '../i18n';
 
 const PUSH_TOKEN_KEY = '@pawpawcare/push_token';
 
@@ -63,6 +63,25 @@ export function AuthProvider({ children }) {
   // Bumped whenever a session ends, so a /users/me response that was in
   // flight for the previous session can never land on the next one.
   const sessionRef = useRef(0);
+
+  // Android does not restart the app when the phone or per-app language
+  // changes: sync the account locale when i18n adopts a new device language
+  // on foreground so server pushes, emails and seeded groups stay in sync.
+  useEffect(() => subscribeExternalLocaleChange((nextLocale) => {
+    const current = userRef.current;
+    const session = sessionRef.current;
+    if (!current || !nextLocale || current.locale === nextLocale) return;
+    patch('/users/me', { locale: nextLocale })
+      .then((saved) => {
+        const latest = userRef.current;
+        if (session !== sessionRef.current || !latest || latest.id !== saved?.id) return;
+        if (!saved.locale || saved.locale === latest.locale || saved.locale !== currentLocale()) return;
+        const next = { ...latest, locale: saved.locale };
+        userRef.current = next;
+        dispatch({ type: 'SET_USER', payload: next });
+      })
+      .catch(() => {});
+  }), []);
   const lastRefresh = useRef(0);
 
   // Every sign-in path and refresh applies the account through here: state,

@@ -45,9 +45,10 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
 
 import { AuthProvider, useAuth } from '../AuthContext';
 import {
-  post, get, request, getTokens, storeTokens, clearTokens,
+  post, get, patch, request, getTokens, storeTokens, clearTokens,
   storePendingLogout, getPendingLogout, clearPendingLogout,
 } from '../../services/api';
+import i18n, { subscribeExternalLocaleChange } from '../../i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { track } from '../../services/analytics';
 import { clearSentryUser, setSentryUser } from '../../services/sentry';
@@ -548,6 +549,34 @@ describe('AuthContext refresh (review fixes)', () => {
     });
 
     expect(snapshots[snapshots.length - 1]).toBe(settled);
+  });
+
+  it('syncs account locale when an external OS language change fires while signed in', async () => {
+    let externalListener;
+    jest.spyOn(require('../../i18n'), 'subscribeExternalLocaleChange').mockImplementation((fn) => {
+      externalListener = fn;
+      return () => { externalListener = null; };
+    });
+
+    await mount();
+    await signIn({ id: 'A', name: 'Sam', locale: 'en' });
+    patch.mockClear();
+
+    const prevLng = i18n.language;
+    await i18n.changeLanguage('es');
+    patch.mockResolvedValueOnce({ id: 'A', name: 'Sam', locale: 'es' });
+
+    await act(async () => {
+      externalListener('es');
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(patch).toHaveBeenCalledWith('/users/me', { locale: 'es' });
+    expect(auth.user.locale).toBe('es');
+
+    await i18n.changeLanguage(prevLng);
+    jest.restoreAllMocks();
   });
 });
 

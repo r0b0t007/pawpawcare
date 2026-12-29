@@ -13,7 +13,7 @@ import { isAnalyticsEnabled, setAnalyticsEnabled } from '../../services/analytic
 import { usePlan } from '../../hooks/useSubscription';
 import { useInFlight } from '../../hooks/useInFlight';
 import { planStatus, planTitle } from '../../utils/subscription';
-import { useTranslation, LANGUAGE_CHOICES, languageChoice, setLanguageChoice } from '../../i18n';
+import { useTranslation, LANGUAGE_CHOICES, languageChoice, setLanguageChoice, subscribeLanguageChoice } from '../../i18n';
 import { ui, type, motion } from '../../theme';
 import { Card, ListRow, ConfirmDialog, Sheet, Chip, Button, PetFaceStack, Toggle, showToast, NotificationsBanner } from '../../components';
 
@@ -32,7 +32,7 @@ function SectionLabel({ children }) {
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { user, isAdmin, logout, updateUser } = useAuth();
   const { rescheduleReminders, cancelReminderNotifications } = useData();
   const pets = usePetRecords();
@@ -162,8 +162,12 @@ export default function ProfileScreen({ navigation }) {
   const [language, setLanguage] = useState(languageChoice);
   const [languageOpen, setLanguageOpen] = useState(false);
   // A change of the phone's language ends a fixed choice (i18n
-  // noteDeviceLanguage) while this tab stays mounted: show the setting again.
-  useEffect(() => setLanguage(languageChoice()), [i18n.language]);
+  // noteDeviceLanguage) while this tab stays mounted — including when the new
+  // phone language matches the old fixed choice so i18n.language stays put.
+  useEffect(() => {
+    setLanguage(languageChoice());
+    return subscribeLanguageChoice(setLanguage);
+  }, []);
   const chooseLanguage = async (next) => {
     setLanguageOpen(false);
     setLanguage(next);

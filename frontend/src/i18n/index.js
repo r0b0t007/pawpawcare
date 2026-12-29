@@ -67,17 +67,42 @@ function rawDeviceLanguage() {
 }
 
 let deviceSeen = null;
+const choiceListeners = new Set();
+const externalLocaleListeners = new Set();
+
+function notifyChoice() {
+  choiceListeners.forEach((fn) => fn(choice));
+}
+
+function notifyExternalLocale(lng) {
+  externalLocaleListeners.forEach((fn) => fn(lng));
+}
+
+/** Subscribe to Language setting changes ('device' | 'en' | 'fr' | 'es'). */
+export function subscribeLanguageChoice(listener) {
+  choiceListeners.add(listener);
+  return () => choiceListeners.delete(listener);
+}
+
+/**
+ * Subscribe to locale changes triggered outside Profile (e.g. Android
+ * foreground switch after changing phone or per-app language).
+ */
+export function subscribeExternalLocaleChange(listener) {
+  externalLocaleListeners.add(listener);
+  return () => externalLocaleListeners.delete(listener);
+}
 
 // Latest change wins (CHW-189). The phone has its own per-app language setting
 // for PawPawCare (Android 13+, iOS Settings) next to Profile → Language. When
 // the device language changes after a fixed choice was made there — the phone's
 // language or that per-app setting, which the app sees the same way — the
-// setting goes back to "Device default", so the screens follow the app name
-// and the system prompts. A choice made in Profile afterwards wins again. The
-// first sighting (a fresh install, or the update that added this) only
-// records the language. Saving is best-effort, like the rest of the setting.
-// Checked at launch (iOS restarts the app on a change) and, on Android, on
-// return to the foreground: changing either setting leaves the app first.
+// setting goes back to "Device default", so the screens match the system
+// prompts. A choice made in Profile afterwards wins again. The first sighting
+// (a fresh install, or the update that added this) only records the language.
+// Saving is best-effort, like the rest of the setting. Checked at launch (iOS
+// restarts the app on a change) and, on Android, on return to the foreground:
+// changing either setting leaves the app first.
 function noteDeviceLanguage() {
   const now = rawDeviceLanguage();
   if (!FOLLOW_DEVICE_LANGUAGE || now == null || now === deviceSeen) return;
@@ -87,6 +112,7 @@ function noteDeviceLanguage() {
   if (changed) {
     choice = 'device';
     setPref(LANGUAGE_PREF, choice).catch(() => {});
+    notifyChoice();
   }
 }
 
@@ -134,8 +160,16 @@ export function languageChoice() {
  */
 export async function setLanguageChoice(next) {
   choice = normalizeChoice(next);
+  if (FOLLOW_DEVICE_LANGUAGE) {
+    const now = rawDeviceLanguage();
+    if (now != null && now !== deviceSeen) {
+      deviceSeen = now;
+      setPref(DEVICE_SEEN_PREF, now).catch(() => {});
+    }
+  }
   const lng = resolveChoice(choice);
   if (lng !== i18n.language) await i18n.changeLanguage(lng);
+  notifyChoice();
   await setPref(LANGUAGE_PREF, choice);
   return lng;
 }
@@ -158,6 +192,7 @@ export function initI18n() {
     choice = normalizeChoice(saved);
     deviceSeen = seen;
     noteDeviceLanguage();
+    notifyChoice();
     const lng = resolveChoice(choice);
     if (lng !== i18n.language) await i18n.changeLanguage(lng);
     if (FOLLOW_DEVICE_LANGUAGE && Platform.OS === 'android' && !appStateSub) {
@@ -166,7 +201,11 @@ export function initI18n() {
         noteDeviceLanguage();
         if (choice !== 'device') return;
         const device = deviceLanguage();
-        if (device !== i18n.language) i18n.changeLanguage(device);
+        if (device !== i18n.language) {
+          Promise.resolve(i18n.changeLanguage(device))
+            .then(() => notifyExternalLocale(device))
+            .catch(() => {});
+        }
       });
     }
     return lng;
