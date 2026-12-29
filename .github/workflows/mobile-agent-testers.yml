@@ -25,6 +25,13 @@ on:
       ios_personas:
         description: iOS personas from tests/mobile-agents/personas.json (comma-separated, all, or none)
         default: "se-en-a11y,ios-fr"
+      ios_runner:
+        description: GitHub-hosted Apple Silicon macOS runner label for iOS build and QA personas
+        type: choice
+        default: "macos-26"
+        options:
+          - macos-26
+          - macos-15
       web_personas:
         description: Web personas for pawpawcare.app (comma-separated, all, or none; read-only)
         default: "none"
@@ -479,7 +486,7 @@ jobs:
     name: iOS (Build & QA personas)
     needs: plan
     if: needs.plan.outputs.ios != '[]'
-    runs-on: macos-15
+    runs-on: ${{ inputs.ios_runner }}
     timeout-minutes: 180
     steps:
       - name: Checkout mobile-agent-testers harness (pinned SHA)
@@ -516,8 +523,8 @@ jobs:
           path: |
             ~/.npm
             ~/Library/Caches/CocoaPods
-          key: mat-npm-pods-ios-${{ hashFiles('repo/frontend/package-lock.json') }}
-          restore-keys: mat-npm-pods-ios-
+          key: mat-npm-pods-${{ inputs.ios_runner }}-${{ hashFiles('repo/frontend/package-lock.json') }}
+          restore-keys: mat-npm-pods-${{ inputs.ios_runner }}-
 
       - name: Build ad-hoc signed arm64 Simulator .app
         timeout-minutes: 75
@@ -578,8 +585,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: repo/backend/vendor
-          key: mat-composer-nodev-mac-${{ hashFiles('repo/backend/composer.lock') }}
-          restore-keys: mat-composer-nodev-mac-
+          key: mat-composer-nodev-${{ inputs.ios_runner }}-${{ hashFiles('repo/backend/composer.lock') }}
+          restore-keys: mat-composer-nodev-${{ inputs.ios_runner }}-
 
       - name: Boot ephemeral Laravel + SQLite API on 127.0.0.1:8080
         working-directory: repo/backend
@@ -740,7 +747,7 @@ jobs:
                   print(f"Booting Simulator {device} ({udid})", flush=True)
 
                   run_checked(["xcrun", "simctl", "boot", udid])
-                  run_checked(["xcrun", "simctl", "bootstatus", udid, "-b"], stdout=subprocess.DEVNULL)
+                  run_checked(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=600, stdout=subprocess.DEVNULL)
 
                   def sim_default(*args):
                       run_checked(["xcrun", "simctl", "spawn", udid, "defaults", "write", *args])
@@ -767,7 +774,7 @@ jobs:
 
                   run_checked(["xcrun", "simctl", "shutdown", udid])
                   run_checked(["xcrun", "simctl", "boot", udid])
-                  run_checked(["xcrun", "simctl", "bootstatus", udid, "-b"], stdout=subprocess.DEVNULL)
+                  run_checked(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=600, stdout=subprocess.DEVNULL)
 
                   run_env = os.environ.copy()
                   run_env.update(sim_vars)

@@ -157,6 +157,8 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     assert.match(workflow, /GRADLE_OPTS:\s*"-Xmx4g -XX:MaxMetaspaceSize=1g"/);
     assert.match(workflow, /--no-daemon/);
     assert.doesNotMatch(workflow, /^\s*build-ios:/m, 'iOS build and persona runs should share one macOS runner');
+    assert.match(workflow, /ios_runner:\s*\n[\s\S]*?type:\s*choice\s*\n\s+default:\s*"macos-26"/);
+    assert.match(workflow, /runs-on:\s*\$\{\{\s*inputs\.ios_runner\s*\}\}/);
     assert.match(workflow, /ExpoObserve\.podspec/);
     assert.match(workflow, /sed -i '' -E .*s\.swift_version = '5\.0'.*"\$PODSPEC"/);
     assert.match(workflow, /CODE_SIGN_IDENTITY=-\s+CODE_SIGNING_REQUIRED=NO\s+CODE_SIGNING_ALLOWED=YES/);

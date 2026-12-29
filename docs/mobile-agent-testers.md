@@ -67,7 +67,8 @@ gh workflow run mobile-agent-testers.yml \
 1. Open the finished workflow run in GitHub Actions — the consolidated
    **`SUMMARY.md`** renders directly in the run summary (`Consolidate SUMMARY.md`).
 2. Download `agent-test-summary`, `results-ios` (all iOS personas, which share a
-   single `macos-15` runner to avoid repeated macOS arm64 queue delays), or
+   single Apple Silicon macOS runner — `macos-26` by default, with `macos-15`
+   selectable via `ios_runner` — to avoid repeated macOS arm64 queue delays), or
    individual `results-<persona>` artifacts to inspect numbered PNG screenshots,
    `report.md`, `findings.json`, and (when `replay_path=true`) compiled Maestro
    traces.
@@ -93,7 +94,7 @@ gh workflow run mobile-agent-testers.yml \
 - **Prompt-injection & secret guards:** `bug_report` accepts maintainer-typed
   repro steps only (public GitHub issue URLs / `#N` references are rejected by
   `plan`), `ANTHROPIC_API_KEY` is scoped only to persona execution steps (the
-  iOS job builds and runs personas on the same `macos-15` runner to avoid
+  iOS job builds and runs personas on the same macOS runner to avoid
   double-queuing macOS arm64 capacity, with lockfile pinning and step-scoped
   `env`), and a best-effort pre-upload scan blocks artifacts containing
   plain-text `sk-ant-...` key strings. Use a dedicated, low-spend-limit API key
