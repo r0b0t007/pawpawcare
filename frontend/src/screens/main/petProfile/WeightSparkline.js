@@ -55,7 +55,7 @@ export default function WeightSparkline({ weights }) {
       </View>
       <View style={styles.sparkLabels}>
         {data.map((d, i) => (
-          <Text key={d.id} style={styles.sparkLabel} numberOfLines={2}>
+          <Text key={d.id} style={styles.sparkLabel} numberOfLines={2} maxFontSizeMultiplier={1.2}>
             {labels[i]}
           </Text>
         ))}

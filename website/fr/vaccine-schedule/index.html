@@ -87,6 +87,8 @@
     table.vx-table th { color: var(--ink-soft); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
     .vx-tables-wrap { overflow-x: auto; }
     @media (max-width: 480px) {
+      .vx-row { flex-direction: column; gap: 4px; }
+      .vx-date { white-space: normal; text-align: left; }
       table.vx-table { table-layout: fixed; }
       table.vx-table th, table.vx-table td { padding: 8px 6px; font-size: 0.84rem; line-height: 1.4; overflow-wrap: anywhere; hyphens: auto; vertical-align: top; }
       table.vx-table th { font-size: 0.72rem; letter-spacing: 0.02em; }

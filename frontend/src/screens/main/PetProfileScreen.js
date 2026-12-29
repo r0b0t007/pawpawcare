@@ -96,7 +96,17 @@ const vaxPill = (v) => (v.status === 'overdue'
 // Stable fallback so the weight memos don't recompute for pets with no entries.
 const NO_WEIGHTS = [];
 
-export default function PetProfileScreen({ navigation, route }) {
+// Sheet.js keeps its native <Modal> mounted for motion.duration.sheet + 50ms
+// (350ms) while closing; wait past that before opening a second iOS <Modal>.
+const SHEET_SWITCH_DELAY_MS = 400;
+
+export default function PetProfileScreen(props) {
+  // Keying by petId resets all local drafts and child panels (CareNotesPanel,
+  // VetShareSheet, CareTeamSheet) when switching pets in place on the Pets tab.
+  return <PetProfileScreenBody key={String(props.route?.params?.petId ?? '')} {...props} />;
+}
+
+function PetProfileScreenBody({ navigation, route }) {
   // Re-render dates and times when the app language changes: this screen
   // can stay mounted under another tab while the language is switched.
   const locale = useLocale();
@@ -159,25 +169,16 @@ export default function PetProfileScreen({ navigation, route }) {
   const [vetSheet, setVetSheet] = useState(false);
   const [menuSheet, setMenuSheet] = useState(false);
 
-  // Clear unsaved drafts when switching pets in place (e.g. Health Hub -> another pet).
-  useEffect(() => {
-    setNewWeight({ value: '' });
-    setNewMed({ name: '', dosage: '', frequency: 'daily', times: ['08:00'], notes: '' });
-  }, [petId]);
-
   // Honor deep-link intents from Health Hub ("Add record -> Medication / Weight").
-  // HealthHub's Sheet native <Modal> stays mounted for 350ms while dismissing
-  // (Sheet.js: motion.duration.sheet + 50); presenting a second iOS <Modal>
-  // before it finishes unmounting gets silently dropped by UIKit.
   useEffect(() => {
     if (openSheet === 'medication') {
       setSegment('health');
-      const timer = setTimeout(() => setMedSheet(true), 400);
+      const timer = setTimeout(() => setMedSheet(true), SHEET_SWITCH_DELAY_MS);
       return () => clearTimeout(timer);
     }
     if (openSheet === 'weight') {
       setSegment('overview');
-      const timer = setTimeout(() => setWeightSheet(true), 400);
+      const timer = setTimeout(() => setWeightSheet(true), SHEET_SWITCH_DELAY_MS);
       return () => clearTimeout(timer);
     }
     if (SEGMENT_IDS.includes(initialSegment)) {
@@ -517,14 +518,14 @@ export default function PetProfileScreen({ navigation, route }) {
   const handleLeave = () => setTeamConfirm(leaveConfig());
 
   // Close the ••• menu before presenting the next modal — iOS drops a modal
-  // presented while another is still dismissing (Sheet exits in ≤300ms).
+  // presented while another is still dismissing (Sheet exits in 350ms).
   const fromMenu = (fn) => {
     setMenuSheet(false);
     if (menuTimerRef.current) clearTimeout(menuTimerRef.current);
     menuTimerRef.current = setTimeout(() => {
       menuTimerRef.current = null;
       fn();
-    }, 320);
+    }, SHEET_SWITCH_DELAY_MS);
   };
 
   // ── Derived data ──

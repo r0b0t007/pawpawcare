@@ -264,4 +264,37 @@ describe('deep-linked add sheets and weight chart labels', () => {
       { loggedAt: '2026-12-26' },
     ])).toEqual(['OCT', 'NOV', 'DEC']);
   });
+
+  it('resets segment and mounted sub-panels when switching petId in place', () => {
+    const MILO = { ...LUNA, id: 'p2', name: 'Milo' };
+    let tree;
+    mockPets = [LUNA, MILO];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'notes' } }}
+          />,
+        );
+      });
+      expect(texts(tree)).toContain('Luna');
+      expect(texts(tree)).toContain('Daily routine');
+
+      act(() => {
+        tree.update(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p2' } }}
+          />,
+        );
+      });
+      expect(texts(tree)).toContain('Milo');
+      // Keying by petId resets back to Overview rather than leaving Luna's Notes panel mounted.
+      expect(texts(tree)).toContain('Nothing to give today');
+      expect(texts(tree)).not.toContain('Daily routine');
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
 });
