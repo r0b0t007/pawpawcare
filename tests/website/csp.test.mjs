@@ -232,15 +232,13 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     assert.match(css, /\.site-footer\s+\.nav-links\s+a,\s*\n\.lang-switch-footer\s+a\s*\{[\s\S]*?min-height:\s*36px/);
   });
 
-  test("_headers CSP permits Cloudflare Web Analytics beacon without relaxing script-src", () => {
+  test("_headers CSP keeps script-src free of unsafe-inline and unconsented third-party analytics", () => {
     const headers = readFileSync(`${SITE}_headers`, "utf8");
     const cspLine = headers.split(/\r?\n/).find((l) => l.includes("Content-Security-Policy:"));
     assert.ok(cspLine, "missing Content-Security-Policy header");
     const scriptSrc = cspLine.match(/script-src\s+([^;]+)/)?.[1] || "";
-    const connectSrc = cspLine.match(/connect-src\s+([^;]+)/)?.[1] || "";
-    assert.ok(scriptSrc.includes("https://static.cloudflareinsights.com"));
     assert.ok(!scriptSrc.includes("unsafe-inline"));
-    assert.ok(connectSrc.includes("https://cloudflareinsights.com"));
+    assert.ok(!scriptSrc.includes("cloudflareinsights.com"), "privacy policy promises opt-in GA only");
   });
 
   test("above-the-fold hero phone mockup is not lazy-loaded on EN, FR, ES", () => {

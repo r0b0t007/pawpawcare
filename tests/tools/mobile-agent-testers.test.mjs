@@ -120,7 +120,7 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     // Match every `repository: ...` followed by `ref: <anything>` so mutable refs
     // like `ref: main` are caught instead of skipped.
     const externalRefs = [...workflow.matchAll(/repository:\s*([^\s]+)\s*\n\s+ref:\s*(\S+)/g)];
-    assert.ok(externalRefs.length >= 8, `Expected >= 8 external checkouts, got ${externalRefs.length}`);
+    assert.ok(externalRefs.length >= 6, `Expected >= 6 external checkouts, got ${externalRefs.length}`);
     for (const [, repo, ref] of externalRefs) {
       assert.match(ref, /^[0-9a-f]{40}$/, `External checkout ${repo} must be pinned to a 40-char SHA, got ${ref}`);
     }

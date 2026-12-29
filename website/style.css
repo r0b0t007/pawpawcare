@@ -259,21 +259,20 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
 @media (max-width: 390px) {
   .site-header .container { padding-inline: 14px; }
   .header-inner { gap: 6px; }
-  .wordmark { font-size: 1.02rem; gap: 6px; }
+  .wordmark { font-size: 1rem; gap: 6px; }
   .wordmark .paw { width: 20px; height: 20px; }
   .header-actions { gap: 6px; }
   .site-header .btn-sm {
-    min-height: 38px;
-    padding: 6px 11px;
+    min-height: 40px;
+    padding: 6px 10px;
     font-size: 0.84rem;
   }
-  .nav-toggle { width: 40px; height: 40px; }
 }
 
 /* ---------- Language switcher ---------- */
 /* Each language in its own name; the page's own language is marked, not a
-   link elsewhere. In the header from tablet width up; cloned into the mobile
-   nav drawer by script.js on narrow screens; always in the footer. */
+   link elsewhere. In the header above 900px; cloned into the mobile nav
+   drawer by script.js at 640px and below; always in the footer. */
 .lang-switch { display: flex; gap: 12px; font-size: 0.85rem; font-weight: 600; }
 .lang-switch a { color: var(--ink-soft); text-decoration: none; transition: color 150ms ease-in-out; }
 .lang-switch a:hover { color: var(--bark); }

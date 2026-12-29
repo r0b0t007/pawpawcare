@@ -191,17 +191,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout mobile-agent-testers harness (pinned SHA)
-        uses: actions/checkout@v7
-        with:
-          repository: pierridotite/mobile-agent-testers
-          ref: 5d7ccc9c387569c8abca1cdcbdb1f2a7eb950a17
-          persist-credentials: false
-
       - name: Checkout PawPawCare repo
         uses: actions/checkout@v7
         with:
-          path: repo
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -220,7 +212,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.npm
-          key: mat-npm-android-${{ hashFiles('repo/frontend/package-lock.json') }}
+          key: mat-npm-android-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: mat-npm-android-
 
       - name: Build unsigned x86_64 E2E APK
@@ -233,7 +225,7 @@ jobs:
           GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g"
         run: |
           set -euo pipefail
-          cd repo/frontend
+          cd frontend
           npm ci
           CI=1 npx expo prebuild --platform android --no-install
           cd android
@@ -264,17 +256,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
-      - name: Checkout mobile-agent-testers harness (pinned SHA)
-        uses: actions/checkout@v7
-        with:
-          repository: pierridotite/mobile-agent-testers
-          ref: 5d7ccc9c387569c8abca1cdcbdb1f2a7eb950a17
-          persist-credentials: false
-
       - name: Checkout PawPawCare repo
         uses: actions/checkout@v7
         with:
-          path: repo
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -289,7 +273,7 @@ jobs:
           path: |
             ~/.npm
             ~/Library/Caches/CocoaPods
-          key: mat-npm-pods-ios-${{ hashFiles('repo/frontend/package-lock.json') }}
+          key: mat-npm-pods-ios-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: mat-npm-pods-ios-
 
       - name: Build unsigned arm64 Simulator .app
@@ -301,7 +285,7 @@ jobs:
           SENTRY_ALLOW_FAILURE: "true"
         run: |
           set -euo pipefail
-          cd repo/frontend
+          cd frontend
           npm ci
           CI=1 npx expo prebuild --platform ios --no-install
           cd ios
