@@ -506,7 +506,7 @@ jobs:
           script: >-
             rc=0; bash scripts/android/run_agent.sh || rc=$?;
             mkdir -p "results/$PERSONA";
-            adb logcat -d ReactNativeJS:V AndroidRuntime:E '*:S' 2>&1 | tail -n 400 > "results/$PERSONA/logcat.txt" || true;
+            timeout 30 adb logcat -d ReactNativeJS:V AndroidRuntime:E '*:S' 2>&1 | tail -n 400 > "results/$PERSONA/logcat.txt" || true;
             exit "$rc"
 
       - name: Guard artifacts against secret leakage and stage upload
@@ -845,12 +845,20 @@ jobs:
           merge-multiple: true
 
       - name: Generate consolidated SUMMARY.md
+        env:
+          BUG_REPORT: ${{ inputs.bug_report }}
         run: |
           mkdir -p results
           if [ -z "$(ls -A results)" ]; then
             echo "No persona results were uploaded." > SUMMARY.md
           else
-            python3 scripts/summarize.py results > SUMMARY.md
+            rm -rf summary-input
+            mkdir -p summary-input/run/results
+            cp -R results/. summary-input/run/results/
+            if [ -n "$BUG_REPORT" ]; then
+              printf '%s\n' "$BUG_REPORT" > summary-input/run/results/bug_report.md
+            fi
+            python3 scripts/summarize.py summary-input > SUMMARY.md
           fi
           cat SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
 
