@@ -244,7 +244,8 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     }
     for (const file of ["vaccine-schedule/index.html", "fr/vaccine-schedule/index.html", "es/vaccine-schedule/index.html"]) {
       const html = readFileSync(`${SITE}${file}`, "utf8");
-      assert.match(html, /@media\s*\(max-width:\s*480px\)\s*\{\s*\.vx-row\s*\{[^}]*flex-direction:\s*column[^}]*\}\s*\.vx-date\s*\{[^}]*white-space:\s*normal[^}]*\}\s*table\.vx-table\s*\{[^}]*table-layout:\s*fixed/);
+      assert.match(html, /@media\s*\(max-width:\s*700px\)\s*\{\s*\.vx-row\s*\{[^}]*flex-direction:\s*column[^}]*\}\s*\.vx-date\s*\{[^}]*white-space:\s*normal/);
+      assert.match(html, /@media\s*\(max-width:\s*480px\)\s*\{\s*table\.vx-table\s*\{[^}]*table-layout:\s*fixed/);
     }
   });
 
