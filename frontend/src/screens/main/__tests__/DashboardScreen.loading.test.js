@@ -234,4 +234,30 @@ describe('initial pet-load failure vs empty state and pull-to-refresh', () => {
     expect(mockRefetchUnread).toHaveBeenCalledTimes(1);
     expect(mockRefetchGamification).toHaveBeenCalledTimes(1);
   });
+
+  it('uses warm copy instead of "0 of your 2 pets are all good" when every pet has upcoming care', async () => {
+    const milo = {
+      id: 'p1', name: 'Milo', type: 'dog', color: '#ffddb8',
+      vaccinations: [{ id: 'v1', name: 'Rabies', status: 'overdue', dueDate: '2026-10-10' }],
+    };
+    const luna = {
+      id: 'p2', name: 'Luna', type: 'cat', color: '#c5e7ff',
+      vaccinations: [{ id: 'v2', name: 'FVRCP', status: 'due_soon', dueDate: '2026-10-25' }],
+    };
+    const shown = await render({ store: { dataLoaded: true, pets: [milo, luna] }, early: [milo, luna] });
+    expect(shown).toContain('Both pets have care to review.');
+    expect(shown).not.toContain('0 of your 2 pets are all good.');
+  });
+
+  it('omits advance vaccination reminders and paused reminders from Coming up on Home', async () => {
+    const reminders = [
+      { id: 'r-vax', pet_id: 'p1', type: 'vaccination', enabled: true, title: 'Vaccination due: Deworming', schedule_type: 'once', fire_at: '2026-10-17T09:00:00' },
+      { id: 'r-off', pet_id: 'p1', type: 'custom', enabled: false, title: 'Paused walk', schedule_type: 'recurring', next_fire_at: '2026-10-17T10:00:00' },
+      { id: 'r-ok', pet_id: 'p1', type: 'custom', enabled: true, title: 'Morning walk', schedule_type: 'recurring', next_fire_at: '2026-10-17T08:00:00' },
+    ];
+    const shown = await render({ store: { dataLoaded: true, pets: [BISCUIT], reminders }, early: [BISCUIT] });
+    expect(shown).toContain('Morning walk');
+    expect(shown).not.toContain('Vaccination due: Deworming');
+    expect(shown).not.toContain('Paused walk');
+  });
 });

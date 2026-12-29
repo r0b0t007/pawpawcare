@@ -59,7 +59,7 @@ const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // 'Scheduled' / 'Completed' / 'Cancelled' (a newer server value reads as-is).
 const apptStatusLabel = (s) => (s ? i18n.t(`records.apptStatus.${s}`, { defaultValue: cap(s) }) : s);
 
-// "Fri 10 Oct · 9:30 AM" — plain-language day plus time, never an ISO date.
+// "Fri, Oct 10 · 9:30 AM" — plain-language day plus time, never an ISO date.
 const fmtWhen = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -273,7 +273,7 @@ export default function MedicalRecordsScreen({ navigation, route }) {
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.rowTitle} numberOfLines={1}>{a.title}</Text>
-          <Text style={styles.rowSub} numberOfLines={1}>
+          <Text style={styles.rowSub} numberOfLines={2}>
             {fmtWhen(a.scheduledAt)}{a.clinicName ? ` · ${a.clinicName}` : ''}
           </Text>
         </View>
@@ -1037,10 +1037,10 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingVertical: 14,
     paddingLeft: 16,
-    paddingRight: 10,
+    paddingRight: 4,
     minHeight: 64,
   },
   rowIcon: {

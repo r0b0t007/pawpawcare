@@ -110,8 +110,8 @@ export default function PetCard({
         </Text>
         {meta ? (
           <Text
-            numberOfLines={1}
-            style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, lineHeight: 17, color: pair.fg }}
+            numberOfLines={2}
+            style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, lineHeight: 16, color: pair.fg, marginTop: 1 }}
           >
             {meta}
           </Text>

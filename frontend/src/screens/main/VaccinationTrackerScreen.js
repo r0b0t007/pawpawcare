@@ -222,7 +222,6 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
         <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
         <Pressable
           onPress={() => openRescheduleSheet(vax)}
-          hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={t('vaccines.rescheduleA11y', { name: vax.name })}
           style={({ pressed }) => [styles.rescheduleBtn, pressed && { backgroundColor: ui.pressTint }]}
@@ -390,29 +389,29 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 14,
+    gap: 6,
+    paddingVertical: 12,
     paddingLeft: 18,
-    paddingRight: 16,
+    paddingRight: 8,
   },
   rowTitle: { ...type.rowTitle, color: ui.ink },
   rowSub: { ...type.secondary, color: ui.sub, marginTop: 1 },
   rowPill: { marginTop: 6 },
   rowWhen: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, color: ui.sub },
   rescheduleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   doneRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
+    gap: 10,
+    paddingVertical: 10,
     paddingLeft: 18,
-    paddingRight: 16,
+    paddingRight: 8,
   },
   doneTitle: {
     flex: 1,

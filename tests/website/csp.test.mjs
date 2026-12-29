@@ -229,7 +229,24 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     assert.doesNotMatch(css, /\.site-header(?:\.nav-open)?\s+nav\b/);
     assert.match(css, /@media\s*\(max-width:\s*390px\)/);
     assert.match(css, /\.site-header\.nav-open\s+\.lang-switch-drawer\s*\{/);
-    assert.match(css, /\.site-footer\s+\.nav-links\s+a,\s*\n\.lang-switch-footer\s+a\s*\{[\s\S]*?min-height:\s*36px/);
+    assert.match(css, /\.site-footer\s+\.nav-links\s+a,\s*\n\.lang-switch-footer\s+a\s*\{[^}]*min-height:\s*36px/);
+    assert.match(css, /\.hero-copy[^{]*\{[^}]*min-width:\s*0/);
+    assert.match(css, /\.site-header\s*\{[^}]*background:\s*var\(--paper\)/);
+    assert.match(css, /\.site-header\.nav-open\s+#primary-nav\s*\{[^}]*overflow-y:\s*auto/);
+  });
+
+  test("hero H1 contains no &nbsp; and vaccine tables adapt cleanly at <=480px across EN, FR, ES", () => {
+    for (const file of ["index.html", "fr/index.html", "es/index.html"]) {
+      const html = readFileSync(`${SITE}${file}`, "utf8");
+      const h1 = html.match(/<h1 id="hero-title">([\s\S]*?)<\/h1>/);
+      assert.ok(h1, `${file} missing #hero-title`);
+      assert.doesNotMatch(h1[1], /&nbsp;|&#160;|&#xa0;|\u00a0/i, `${file} hero H1 must not chain words with non-breaking spaces (overflows 320px)`);
+    }
+    for (const file of ["vaccine-schedule/index.html", "fr/vaccine-schedule/index.html", "es/vaccine-schedule/index.html"]) {
+      const html = readFileSync(`${SITE}${file}`, "utf8");
+      assert.match(html, /@media\s*\(max-width:\s*700px\)\s*\{\s*\.vx-row\s*\{[^}]*flex-direction:\s*column[^}]*\}\s*\.vx-date\s*\{[^}]*white-space:\s*normal/);
+      assert.match(html, /@media\s*\(max-width:\s*480px\)\s*\{\s*table\.vx-table\s*\{[^}]*table-layout:\s*fixed/);
+    }
   });
 
   test("_headers CSP keeps script-src free of unsafe-inline and unconsented third-party analytics", () => {

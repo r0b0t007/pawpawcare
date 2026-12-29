@@ -195,3 +195,134 @@ describe('the lost-pet menu action', () => {
     act(() => tree.unmount());
   });
 });
+
+describe('deep-linked add sheets and weight chart labels', () => {
+  const { Sheet } = require('../../../components');
+  const { sparklineLabels } = require('../petProfile/WeightSparkline');
+
+  it('opens the Add medication sheet on the Health tab after the prior modal dismiss delay', () => {
+    jest.useFakeTimers();
+    const i18n = require('../../../i18n').default;
+    let tree;
+    mockPets = [LUNA];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'health', openSheet: 'medication', openNonce: 1 } }}
+          />,
+        );
+      });
+      const findMedSheet = () => tree.root.findAllByType(Sheet).find((s) => s.props.title === i18n.t('petProfile.health.addMedication'));
+      // Segment switches immediately while modal waits past Sheet.js's 350ms iOS dismiss window.
+      expect(texts(tree)).toContain('Add medication');
+      expect(findMedSheet()?.props.visible).toBe(false);
+      act(() => { jest.advanceTimersByTime(400); });
+      expect(findMedSheet()?.props.visible).toBe(true);
+    } finally {
+      act(() => tree?.unmount());
+      jest.useRealTimers();
+    }
+  });
+
+  it('opens the Log weight sheet after the prior modal dismiss delay', () => {
+    jest.useFakeTimers();
+    const i18n = require('../../../i18n').default;
+    let tree;
+    mockPets = [LUNA];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'overview', openSheet: 'weight', openNonce: 2 } }}
+          />,
+        );
+      });
+      const findWeightSheet = () => tree.root.findAllByType(Sheet).find((s) => s.props.title === i18n.t('petProfile.weight.title', { name: 'Luna' }));
+      expect(findWeightSheet()?.props.visible).toBe(false);
+      act(() => { jest.advanceTimersByTime(400); });
+      expect(findWeightSheet()?.props.visible).toBe(true);
+    } finally {
+      act(() => tree?.unmount());
+      jest.useRealTimers();
+    }
+  });
+
+  it('disambiguates duplicate months in WeightSparkline while keeping distinct months short', () => {
+    expect(sparklineLabels([
+      { loggedAt: '2026-10-29' },
+      { loggedAt: '2026-11-29' },
+      { loggedAt: '2026-12-26' },
+      { loggedAt: '2026-12-29' },
+    ])).toEqual(['OCT', 'NOV', 'DEC\n26', 'DEC\n29']);
+
+    expect(sparklineLabels([
+      { loggedAt: '2026-10-29' },
+      { loggedAt: '2026-11-29' },
+      { loggedAt: '2026-12-26' },
+    ])).toEqual(['OCT', 'NOV', 'DEC']);
+  });
+
+  it('resets segment and mounted sub-panels when switching petId in place', () => {
+    const MILO = { ...LUNA, id: 'p2', name: 'Milo' };
+    let tree;
+    mockPets = [LUNA, MILO];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'notes' } }}
+          />,
+        );
+      });
+      expect(texts(tree)).toContain('Luna');
+      expect(texts(tree)).toContain('Daily routine');
+
+      act(() => {
+        tree.update(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p2' } }}
+          />,
+        );
+      });
+      expect(texts(tree)).toContain('Milo');
+      // Keying by petId resets back to Overview rather than leaving Luna's Notes panel mounted.
+      expect(texts(tree)).toContain('Nothing to give today');
+      expect(texts(tree)).not.toContain('Daily routine');
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
+
+  it('sorts upcoming vaccines soonest dueDate first on the Health tab', () => {
+    let tree;
+    mockPets = [{
+      ...LUNA,
+      vaccinations: [
+        { id: 'v-later', name: 'Rabies Booster', status: 'due_soon', dueDate: '2027-01-14' },
+        { id: 'v-sooner', name: 'DHPP Annual', status: 'due_soon', dueDate: '2027-01-10' },
+      ],
+    }];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'health' } }}
+          />,
+        );
+      });
+      const shown = texts(tree);
+      const dhppIdx = shown.indexOf('DHPP Annual');
+      const rabiesIdx = shown.indexOf('Rabies Booster');
+      expect(dhppIdx).toBeGreaterThan(-1);
+      expect(rabiesIdx).toBeGreaterThan(dhppIdx);
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
+});

@@ -10,11 +10,11 @@ export default function DeleteButton({ label, onPress, size = 17, style }) {
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={{ top: 12, bottom: 12, left: 8, right: 12 }}
+      hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={label}
       style={({ pressed }) => [
-        { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
+        { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
         pressed && { opacity: motion.pressOpacity },
         style,
       ]}

@@ -542,6 +542,8 @@
     "okPets_one": "{{count}} de vos {{total}} animaux se porte bien.",
     "okPets_many": "{{count}} de vos {{total}} animaux se portent bien.",
     "okPets_other": "{{count}} de vos {{total}} animaux se portent bien.",
+    "bothNeedCare": "Vos deux animaux ont un suivi à prévoir.",
+    "allNeedCare": "Vos {{total}} animaux ont un suivi à prévoir.",
     "notificationsA11y": "Notifications",
     "notificationsUnreadA11y_one": "Notifications, {{count}} non lue",
     "notificationsUnreadA11y_many": "Notifications, {{count}} non lues",
@@ -1143,9 +1145,9 @@
       "male": "Mâle",
       "female": "Femelle"
     },
-    "ageShort_one": "{{age}} an",
-    "ageShort_many": "{{age}} ans",
-    "ageShort_other": "{{age}} ans",
+    "ageShort_one": "{{age}}\u00a0an",
+    "ageShort_many": "{{age}}\u00a0ans",
+    "ageShort_other": "{{age}}\u00a0ans",
     "colors": {
       "peach": "Pêche",
       "skyBlue": "Bleu ciel",

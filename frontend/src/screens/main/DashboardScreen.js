@@ -276,7 +276,10 @@ export default function DashboardScreen({ navigation }) {
           dueSoon: v.status === 'due_soon',
         })),
       ...reminders
-        .filter((r) => r.next_fire_at || r.fire_at)
+        // Match HealthHubScreen: hide paused reminders and vaccination advance-
+        // notification reminders (vaccinations already appear above with their
+        // real due date, so showing the 7-day-early fire time reads like the wrong due date).
+        .filter((r) => r.enabled !== false && r.type !== 'vaccination' && (r.next_fire_at || r.fire_at))
         .map((r) => ({ r, date: new Date(r.next_fire_at || r.fire_at) }))
         .filter(({ r, date }) => (
           !Number.isNaN(date.getTime()) && (r.schedule_type === 'recurring' || date >= now) && inWeek(date)
@@ -402,8 +405,8 @@ export default function DashboardScreen({ navigation }) {
   ].filter(Boolean).join(t('home.more.separator'));
 
   const goPet = (pet) =>
-    navigation.navigate('Pets', { screen: 'PetProfile', params: { petId: pet.id } });
-  const addPet = () => navigation.navigate('Pets', { screen: 'AddPet' });
+    navigation.navigate('Pets', { screen: 'PetProfile', initial: false, params: { petId: pet.id } });
+  const addPet = () => navigation.navigate('Pets', { screen: 'AddPet', initial: false });
   const loadFailed = dataLoaded && petsLoadError && pets.length === 0;
   const noPets = dataLoaded && !loadFailed && pets.length === 0;
 
@@ -436,7 +439,12 @@ export default function DashboardScreen({ navigation }) {
     <>
       <View style={styles.sectionHead}>
         <Text style={styles.sectionLabel}>{t('home.pets.title')}</Text>
-        <Pressable onPress={() => navigation.navigate('Pets')} hitSlop={8} accessibilityRole="link">
+        <Pressable
+          onPress={() => navigation.navigate('Pets')}
+          hitSlop={8}
+          accessibilityRole="link"
+          style={styles.sectionLinkBtn}
+        >
           <Text style={styles.sectionLink}>{t('home.pets.seeAll')}</Text>
         </Pressable>
       </View>
@@ -507,7 +515,9 @@ export default function DashboardScreen({ navigation }) {
             ) : (
               okPets < pets.length && pets.length > 1 && (
                 <Text style={styles.subline}>
-                  {t('home.okPets', { count: okPets, total: pets.length })}
+                  {okPets === 0
+                    ? (pets.length === 2 ? t('home.bothNeedCare') : t('home.allNeedCare', { total: pets.length }))
+                    : t('home.okPets', { count: okPets, total: pets.length })}
                 </Text>
               )
             )}
@@ -611,7 +621,13 @@ export default function DashboardScreen({ navigation }) {
                       </Text>
                     )}
                   </View>
-                  <Pressable onPress={dismissCelebration} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('home.celebration.dismiss')}>
+                  <Pressable
+                    onPress={dismissCelebration}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('home.celebration.dismiss')}
+                    style={styles.dismissBtn}
+                  >
                     <MaterialCommunityIcons name="close" size={16} color={ui.subtle} />
                   </Pressable>
                 </Card>
@@ -628,6 +644,7 @@ export default function DashboardScreen({ navigation }) {
                 onReschedule={() =>
                   navigation.navigate('Pets', {
                     screen: 'VaccinationTracker',
+                    initial: false,
                     params: { petId: upNext.pet.id, rescheduleVaccinationId: upNext.id },
                   })
                 }
@@ -715,7 +732,12 @@ export default function DashboardScreen({ navigation }) {
 
             <View style={styles.sectionHead}>
               <Text style={styles.sectionLabel}>{t('home.comingUp.title')}</Text>
-              <Pressable onPress={() => navigation.navigate('Health')} hitSlop={8} accessibilityRole="link">
+              <Pressable
+                onPress={() => navigation.navigate('Health')}
+                hitSlop={8}
+                accessibilityRole="link"
+                style={styles.sectionLinkBtn}
+              >
                 <Text style={styles.sectionLink}>{t('home.comingUp.healthLink')}</Text>
               </Pressable>
             </View>
@@ -732,7 +754,7 @@ export default function DashboardScreen({ navigation }) {
                     accessibilityRole="button"
                     onPress={() => (
                       item.vaxId && item.pet
-                        ? navigation.navigate('Pets', { screen: 'VaccinationTracker', params: { petId: item.pet.id } })
+                        ? navigation.navigate('Pets', { screen: 'VaccinationTracker', initial: false, params: { petId: item.pet.id } })
                         : navigation.navigate('Reminders')
                     )}
                     style={({ pressed }) => [
@@ -849,16 +871,30 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionLabel: { ...type.sectionLabel, color: ui.subtle },
+  sectionLinkBtn: {
+    minHeight: 44,
+    paddingHorizontal: 4,
+    marginVertical: -12,
+    justifyContent: 'center',
+  },
   sectionLink: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
-  showMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 4 },
+  dismissBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    margin: -12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  showMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44 },
   moreLink: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 2,
+    minHeight: 44,
     marginHorizontal: 24,
-    marginTop: -12,
-    marginBottom: 14,
+    marginTop: -18,
+    marginBottom: 8,
   },
   petsRow: { gap: 12, paddingHorizontal: 16, paddingBottom: 24 },
   addCard: {

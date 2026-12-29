@@ -96,12 +96,22 @@ const vaxPill = (v) => (v.status === 'overdue'
 // Stable fallback so the weight memos don't recompute for pets with no entries.
 const NO_WEIGHTS = [];
 
-export default function PetProfileScreen({ navigation, route }) {
+// Sheet.js keeps its native <Modal> mounted for motion.duration.sheet + 50ms
+// (350ms) while closing; wait past that before opening a second iOS <Modal>.
+const SHEET_SWITCH_DELAY_MS = 400;
+
+export default function PetProfileScreen(props) {
+  // Keying by petId resets all local drafts and child panels (CareNotesPanel,
+  // VetShareSheet, CareTeamSheet) when switching pets in place on the Pets tab.
+  return <PetProfileScreenBody key={String(props.route?.params?.petId ?? '')} {...props} />;
+}
+
+function PetProfileScreenBody({ navigation, route }) {
   // Re-render dates and times when the app language changes: this screen
   // can stay mounted under another tab while the language is switched.
   const locale = useLocale();
   const { t } = useTranslation();
-  const { petId } = route.params;
+  const { petId, initialSegment, openSheet, openNonce } = route.params;
   const {
     medDoseDays, medDoseCounts, addFavoriteFood, removeFavoriteFood, addActivity,
     addMedication, deleteMedication, logMedicationDose, reportPetLost, resolveLostPet,
@@ -121,7 +131,9 @@ export default function PetProfileScreen({ navigation, route }) {
   const activeReport = myReports?.find((r) => r.petId === petId && r.status === 'active');
   const isOwner = isPetOwner(pet, user);
 
-  const [segment, setSegment] = useState('overview');
+  const [segment, setSegment] = useState(() =>
+    SEGMENT_IDS.includes(initialSegment) ? initialSegment : 'overview',
+  );
   const insets = useSafeAreaInsets();
   // A scheduled medication sets up dose reminders: the moment to offer
   // notifications (CHW-230).
@@ -157,6 +169,24 @@ export default function PetProfileScreen({ navigation, route }) {
   const [vetSheet, setVetSheet] = useState(false);
   const [menuSheet, setMenuSheet] = useState(false);
 
+  // Honor deep-link intents from Health Hub ("Add record -> Medication / Weight").
+  useEffect(() => {
+    if (openSheet === 'medication') {
+      setSegment('health');
+      const timer = setTimeout(() => setMedSheet(true), SHEET_SWITCH_DELAY_MS);
+      return () => clearTimeout(timer);
+    }
+    if (openSheet === 'weight') {
+      setSegment('overview');
+      const timer = setTimeout(() => setWeightSheet(true), SHEET_SWITCH_DELAY_MS);
+      return () => clearTimeout(timer);
+    }
+    if (SEGMENT_IDS.includes(initialSegment)) {
+      setSegment(initialSegment);
+    }
+    return undefined;
+  }, [petId, initialSegment, openSheet, openNonce]);
+
   const [newFood, setNewFood] = useState('');
   const [newActivity, setNewActivity] = useState({ name: '', duration: '', timeOfDay: 'morning', icon: 'run' });
   const [newMed, setNewMed] = useState({ name: '', dosage: '', frequency: 'daily', times: ['08:00'], notes: '' });
@@ -186,9 +216,13 @@ export default function PetProfileScreen({ navigation, route }) {
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.value = e.contentOffset.y;
   });
-  const statusBackdropStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollY.value, [HERO_HEIGHT - 60, HERO_HEIGHT - 20], [0, 1], Extrapolation.CLAMP),
-  }));
+  const hasHeroPhoto = !photoError && !!(pet && petPhoto(pet));
+  const statusBackdropStyle = useAnimatedStyle(() => {
+    const fadeStart = hasHeroPhoto ? HERO_HEIGHT - 130 : HERO_HEIGHT - 72;
+    return {
+      opacity: interpolate(scrollY.value, [fadeStart, HERO_HEIGHT - 28], [0, 1], Extrapolation.CLAMP),
+    };
+  }, [hasHeroPhoto]);
   const { run, isBusy } = useInFlight();
   const askConfirm = (cfg) => setConfirm(cfg);
 
@@ -484,20 +518,22 @@ export default function PetProfileScreen({ navigation, route }) {
   const handleLeave = () => setTeamConfirm(leaveConfig());
 
   // Close the ••• menu before presenting the next modal — iOS drops a modal
-  // presented while another is still dismissing (Sheet exits in ≤300ms).
+  // presented while another is still dismissing (Sheet exits in 350ms).
   const fromMenu = (fn) => {
     setMenuSheet(false);
     if (menuTimerRef.current) clearTimeout(menuTimerRef.current);
     menuTimerRef.current = setTimeout(() => {
       menuTimerRef.current = null;
       fn();
-    }, 320);
+    }, SHEET_SWITCH_DELAY_MS);
   };
 
   // ── Derived data ──
 
   const vaccinations = pet.vaccinations || [];
-  const upcoming = vaccinations.filter((v) => v.status !== 'completed');
+  const upcoming = vaccinations
+    .filter((v) => v.status !== 'completed')
+    .sort((a, b) => (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31'));
   const completedVax = vaccinations.filter((v) => v.status === 'completed');
   const { status, label: statusLabel } = petHealthStatus(vaccinations);
   // Vaccinations that didn't load (DataContext's pet.missing) have no status:
@@ -505,9 +541,7 @@ export default function PetProfileScreen({ navigation, route }) {
   const vaxUnknown = pet.missing?.includes('vaccinations');
   // The Health tile names the earliest open vaccine, neutrally — the status
   // itself is shown once, in the hero pill.
-  const nextVax = [...upcoming]
-    .filter((v) => v.dueDate)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+  const nextVax = upcoming.find((v) => v.dueDate);
   const healthTileValue = vaxUnknown
     ? t('petProfile.overview.couldntLoadVaccines')
     : nextVax
@@ -1068,6 +1102,12 @@ export default function PetProfileScreen({ navigation, route }) {
           </Animated.View>
         </View>
       </Animated.ScrollView>
+      {!photoUri && insets.top > 0 && (
+        <View
+          pointerEvents="none"
+          style={[styles.statusBackdrop, { height: insets.top, backgroundColor: pair.bg }]}
+        />
+      )}
       <Animated.View
         pointerEvents="none"
         style={[styles.statusBackdrop, { height: insets.top }, statusBackdropStyle]}

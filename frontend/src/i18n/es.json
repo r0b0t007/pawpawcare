@@ -542,6 +542,8 @@
     "okPets_one": "{{count}} de sus {{total}} mascotas está perfectamente.",
     "okPets_many": "{{count}} de sus {{total}} mascotas están perfectamente.",
     "okPets_other": "{{count}} de sus {{total}} mascotas están perfectamente.",
+    "bothNeedCare": "Sus dos mascotas tienen cuidados pendientes.",
+    "allNeedCare": "Sus {{total}} mascotas tienen cuidados pendientes.",
     "notificationsA11y": "Notificaciones",
     "notificationsUnreadA11y_one": "Notificaciones, {{count}} sin leer",
     "notificationsUnreadA11y_many": "Notificaciones, {{count}} sin leer",
@@ -1143,9 +1145,9 @@
       "male": "Macho",
       "female": "Hembra"
     },
-    "ageShort_one": "{{age}} año",
-    "ageShort_many": "{{age}} años",
-    "ageShort_other": "{{age}} años",
+    "ageShort_one": "{{age}}\u00a0año",
+    "ageShort_many": "{{age}}\u00a0años",
+    "ageShort_other": "{{age}}\u00a0años",
     "colors": {
       "peach": "Melocotón",
       "skyBlue": "Azul cielo",
