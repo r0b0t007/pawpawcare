@@ -1,5 +1,8 @@
-// Reanimated test hooks (jest-expo maps the native module to the JS mock;
-// setUpTests wires timing so entering/exiting props don't throw).
+// Worklets 0.13 + RNGH 3 + Reanimated 4.7 Jest mocks: register worklets'
+// official mock before loading Reanimated/RNGH so RNGH 3's UI runtime binding
+// hook doesn't throw on the web fallback of react-native-worklets.
+jest.mock('react-native-worklets', () => require('react-native-worklets/lib/module/mock'));
+require('react-native-gesture-handler/jestSetup');
 require('react-native-reanimated').setUpTests();
 
 // AsyncStorage has no native module under Jest; use the package's official
