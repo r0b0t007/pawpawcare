@@ -349,6 +349,7 @@ export default function DashboardScreen({ navigation }) {
     (p) => !unknownPets.includes(p) && petHealthStatus(p.vaccinations).status === 'ok'
   ).length;
 
+  const upNextPair = upNext ? petPair(upNext.pet.color) : null;
   const upNextItem = upNext
     ? {
         title: upNext.name,
@@ -363,8 +364,8 @@ export default function DashboardScreen({ navigation }) {
           upNext.status === 'overdue'
             ? t('home.upNext.note', { pet: upNext.pet.name, vaccine: upNext.name })
             : null,
-        avatarColor: upNext.pet.color || ui.accentTint,
-        avatarTextColor: petPair(upNext.pet.color).fg,
+        avatarColor: upNextPair.bg,
+        avatarTextColor: upNextPair.fg,
         initial: upNext.pet.name[0],
         photo: petPhoto(upNext.pet),
       }

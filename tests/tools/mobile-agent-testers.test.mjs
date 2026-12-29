@@ -120,7 +120,7 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     // Match every `repository: ...` followed by `ref: <anything>` so mutable refs
     // like `ref: main` are caught instead of skipped.
     const externalRefs = [...workflow.matchAll(/repository:\s*([^\s]+)\s*\n\s+ref:\s*(\S+)/g)];
-    assert.ok(externalRefs.length >= 8, `Expected >= 8 external checkouts, got ${externalRefs.length}`);
+    assert.ok(externalRefs.length >= 6, `Expected >= 6 external checkouts, got ${externalRefs.length}`);
     for (const [, repo, ref] of externalRefs) {
       assert.match(ref, /^[0-9a-f]{40}$/, `External checkout ${repo} must be pinned to a 40-char SHA, got ${ref}`);
     }
@@ -147,6 +147,18 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
       assert.ok(reqHosts.has(host), `REQUIRED_BLOCK_HOSTS must contain ${host}`);
     }
     assert.match(workflow, /BRIEF:\s*briefs\/pawpawcare_web\.md/);
+    assert.match(workflow, /if \[ -n "\$BUG_REPORT" \] \|\| \{ \[ "\$BRIEF" != "briefs\/pawpawcare\.md" \] && \[ "\$BRIEF" != "briefs\/pawpawcare_web\.md" \]; \}; then/);
+    assert.match(workflow, /merge-multiple:\s*true/);
+    assert.equal(
+      (workflow.match(/cp -R "results\/\$PERSONA" "upload\/\$PERSONA"/g) || []).length,
+      3,
+      'Android, iOS, and Web jobs must all stage results under upload/<persona>',
+    );
+    assert.match(workflow, /GRADLE_OPTS:\s*"-Xmx4g -XX:MaxMetaspaceSize=1g"/);
+    assert.match(workflow, /--no-daemon/);
+    assert.match(workflow, /timeout 30 adb logcat -d ReactNativeJS:V AndroidRuntime:E '\*:S' 2>&1 \| tail -n 400/);
+    assert.match(workflow, /cp -R results\/\. summary-input\/run\/results\//);
+    assert.match(workflow, /python3 scripts\/summarize\.py summary-input > SUMMARY\.md/);
     assert.equal(
       (workflow.match(/EXPO_PUBLIC_SENTRY_DSN:\s*"off"/g) || []).length,
       2,

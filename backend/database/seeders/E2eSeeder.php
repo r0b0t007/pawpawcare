@@ -71,7 +71,7 @@ class E2eSeeder extends Seeder
             'weight_unit' => 'kg',
             'gender' => 'male',
             'microchipped' => true,
-            'color' => 'Golden',
+            'color' => '#ffddb8',
             'activity_level' => 'High',
         ]);
 
@@ -195,7 +195,7 @@ class E2eSeeder extends Seeder
             'weight_unit' => 'kg',
             'gender' => 'female',
             'microchipped' => true,
-            'color' => 'Tabby',
+            'color' => '#c5e7ff',
             'activity_level' => 'Moderate',
         ]);
 

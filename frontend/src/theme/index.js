@@ -140,7 +140,10 @@ export const PET_COLOR_PAIRS = [
 ];
 
 // The pair for a pet's stored color (falls back to peach for legacy colors).
-export const petPair = (bg) => PET_COLOR_PAIRS.find((p) => p.bg === bg) ?? PET_COLOR_PAIRS[0];
+export const petPair = (bg) => {
+  const key = typeof bg === 'string' ? bg.trim().toLowerCase() : '';
+  return PET_COLOR_PAIRS.find((p) => p.bg === key) ?? PET_COLOR_PAIRS[0];
+};
 
 // A person's avatar pair, stable per name (Community authors). Identity
 // colors only — never UI chrome.

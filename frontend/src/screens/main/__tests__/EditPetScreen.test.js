@@ -249,4 +249,15 @@ describe('extended pet profile fields', () => {
     expect(showToast).toHaveBeenCalledWith('Enter a valid weight or leave it blank');
     act(() => tree.unmount());
   });
+
+  test('normalizes legacy non-hex pet color to default swatch hex', async () => {
+    mockPets = [{ id: 'p1', name: 'Milo', type: 'dog', breed: 'Golden Retriever', color: 'Golden', ownerId: 'u1' }];
+    const tree = render();
+    const saveBtn = tree.root.find((n) => n.props.label === i18n.t('editPet.saveChanges') && typeof n.props.onPress === 'function');
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+    expect(mockUpdatePet).toHaveBeenCalledWith('p1', expect.objectContaining({ color: '#ffddb8' }));
+    act(() => tree.unmount());
+  });
 });

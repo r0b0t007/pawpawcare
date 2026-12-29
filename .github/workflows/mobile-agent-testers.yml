@@ -191,17 +191,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout mobile-agent-testers harness (pinned SHA)
-        uses: actions/checkout@v7
-        with:
-          repository: pierridotite/mobile-agent-testers
-          ref: 5d7ccc9c387569c8abca1cdcbdb1f2a7eb950a17
-          persist-credentials: false
-
       - name: Checkout PawPawCare repo
         uses: actions/checkout@v7
         with:
-          path: repo
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -213,14 +205,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
           cache-read-only: false
 
       - uses: actions/cache@v6
         with:
           path: ~/.npm
-          key: mat-npm-android-${{ hashFiles('repo/frontend/package-lock.json') }}
+          key: mat-npm-android-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: mat-npm-android-
 
       - name: Build unsigned x86_64 E2E APK
@@ -230,22 +222,32 @@ jobs:
           EXPO_PUBLIC_SENTRY_DSN: "off"
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
           SENTRY_ALLOW_FAILURE: "true"
-        run: bash scripts/build/android.sh repo/frontend expo
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g"
+        run: |
+          set -euo pipefail
+          cd frontend
+          npm ci
+          CI=1 npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease \
+            --no-daemon \
+            --console=plain \
+            --build-cache \
+            -PreactNativeArchitectures=x86_64 \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          APK="$(find app/build/outputs/apk/release -name '*.apk' -not -name '*androidTest*' -not -name '*unaligned*' | head -1)"
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "::error::No release APK found after Gradle build"
+            exit 1
+          fi
+          cp "$APK" "$GITHUB_WORKSPACE/app.apk"
+          ls -lh "$GITHUB_WORKSPACE/app.apk"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: app-android
           path: app.apk
           retention-days: 3
-
-      - name: Upload Android build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v6
-        with:
-          name: build-log-android
-          path: results/build-android.log
-          if-no-files-found: ignore
-          retention-days: 7
 
   build-ios:
     name: Build iOS Simulator E2E .app
@@ -254,17 +256,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
-      - name: Checkout mobile-agent-testers harness (pinned SHA)
-        uses: actions/checkout@v7
-        with:
-          repository: pierridotite/mobile-agent-testers
-          ref: 5d7ccc9c387569c8abca1cdcbdb1f2a7eb950a17
-          persist-credentials: false
-
       - name: Checkout PawPawCare repo
         uses: actions/checkout@v7
         with:
-          path: repo
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -279,7 +273,7 @@ jobs:
           path: |
             ~/.npm
             ~/Library/Caches/CocoaPods
-          key: mat-npm-pods-ios-${{ hashFiles('repo/frontend/package-lock.json') }}
+          key: mat-npm-pods-ios-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: mat-npm-pods-ios-
 
       - name: Build unsigned arm64 Simulator .app
@@ -289,22 +283,32 @@ jobs:
           EXPO_PUBLIC_SENTRY_DSN: "off"
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
           SENTRY_ALLOW_FAILURE: "true"
-        run: bash scripts/build/ios.sh repo/frontend expo
+        run: |
+          set -euo pipefail
+          cd frontend
+          npm ci
+          CI=1 npx expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+          WS="$(find . -maxdepth 2 -name '*.xcworkspace' -not -path '*/Pods/*' -not -path '*.xcodeproj/*' | head -1)"
+          SCHEME="$(xcodebuild -workspace "$WS" -list -json | python3 -c 'import json,sys,os; d=json.load(sys.stdin)["workspace"]; sc=d["schemes"]; b=os.path.splitext(os.path.basename(sys.argv[1]))[0]; print(b if b in sc else sc[0])' "$WS")"
+          echo "Building iOS Simulator scheme: $SCHEME"
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            EXCLUDED_ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+          APP_BUNDLE="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -path '*iphonesimulator/*.app' -not -name '*Tests*' | head -1)"
+          if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
+            echo "::error::No Simulator .app found after xcodebuild"
+            exit 1
+          fi
+          tar czf "$GITHUB_WORKSPACE/app-ios.tgz" -C "$(dirname "$APP_BUNDLE")" "$(basename "$APP_BUNDLE")"
+          ls -lh "$GITHUB_WORKSPACE/app-ios.tgz"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: app-ios
           path: app-ios.tgz
           retention-days: 3
-
-      - name: Upload iOS build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v6
-        with:
-          name: build-log-ios
-          path: results/build-ios.log
-          if-no-files-found: ignore
-          retention-days: 7
 
   android:
     name: Android (${{ matrix.persona }})
@@ -340,7 +344,7 @@ jobs:
           mkdir -p fixtures
           cp -r repo/tests/mobile-agents/fixtures/. fixtures/
 
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           name: app-android
 
@@ -499,9 +503,13 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 127.0.0.1
-          script: bash scripts/android/run_agent.sh
+          script: >-
+            rc=0; bash scripts/android/run_agent.sh || rc=$?;
+            mkdir -p "results/$PERSONA";
+            timeout 30 adb logcat -d ReactNativeJS:V AndroidRuntime:E '*:S' 2>&1 | tail -n 400 > "results/$PERSONA/logcat.txt" || true;
+            exit "$rc"
 
-      - name: Guard artifacts against secret leakage
+      - name: Guard artifacts against secret leakage and stage upload
         if: always()
         env:
           PERSONA: ${{ matrix.persona }}
@@ -511,13 +519,18 @@ jobs:
             rm -rf "results/$PERSONA"
             exit 1
           fi
+          rm -rf upload
+          if [ -d "results/$PERSONA" ]; then
+            mkdir -p upload
+            cp -R "results/$PERSONA" "upload/$PERSONA"
+          fi
 
       - name: Upload persona results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: results-${{ matrix.persona }}
-          path: results/${{ matrix.persona }}
+          path: upload
           if-no-files-found: ignore
           retention-days: 14
 
@@ -555,7 +568,7 @@ jobs:
           mkdir -p fixtures
           cp -r repo/tests/mobile-agents/fixtures/. fixtures/
 
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           name: app-ios
 
@@ -686,7 +699,7 @@ jobs:
           RECORD_VIDEO: ${{ inputs.record_video }}
         run: bash scripts/ios/run_agent.sh
 
-      - name: Guard artifacts against secret leakage
+      - name: Guard artifacts against secret leakage and stage upload
         if: always()
         env:
           PERSONA: ${{ matrix.persona }}
@@ -696,13 +709,18 @@ jobs:
             rm -rf "results/$PERSONA"
             exit 1
           fi
+          rm -rf upload
+          if [ -d "results/$PERSONA" ]; then
+            mkdir -p upload
+            cp -R "results/$PERSONA" "upload/$PERSONA"
+          fi
 
       - name: Upload persona results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: results-${{ matrix.persona }}
-          path: results/${{ matrix.persona }}
+          path: upload
           if-no-files-found: ignore
           retention-days: 14
 
@@ -759,12 +777,6 @@ jobs:
             printf '0.0.0.0 %s\n:: %s\n' "$h" "$h" | sudo tee -a /etc/hosts >/dev/null
           done
 
-      - name: Write maintainer-provided reproduction steps
-        if: inputs.bug_report != ''
-        env:
-          BUG_REPORT: ${{ inputs.bug_report }}
-        run: printf '%s\n' "$BUG_REPORT" > bug_report.md
-
       - name: Run mobile browser + Claude QA agent
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -786,7 +798,7 @@ jobs:
           RECORD_VIDEO: ${{ inputs.record_video }}
         run: bash scripts/web/run_agent.sh
 
-      - name: Guard artifacts against secret leakage
+      - name: Guard artifacts against secret leakage and stage upload
         if: always()
         env:
           PERSONA: ${{ matrix.persona }}
@@ -796,13 +808,18 @@ jobs:
             rm -rf "results/$PERSONA"
             exit 1
           fi
+          rm -rf upload
+          if [ -d "results/$PERSONA" ]; then
+            mkdir -p upload
+            cp -R "results/$PERSONA" "upload/$PERSONA"
+          fi
 
       - name: Upload persona results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: results-${{ matrix.persona }}
-          path: results/${{ matrix.persona }}
+          path: upload
           if-no-files-found: ignore
           retention-days: 14
 
@@ -821,27 +838,31 @@ jobs:
           persist-credentials: false
 
       - name: Download persona result artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v7
         with:
           pattern: results-*
-          path: collected
+          path: results
+          merge-multiple: true
 
       - name: Generate consolidated SUMMARY.md
+        env:
+          BUG_REPORT: ${{ inputs.bug_report }}
         run: |
           mkdir -p results
-          for d in collected/results-*; do
-            [ -d "$d" ] || continue
-            persona="${d#collected/results-}"
-            mv "$d" "results/$persona"
-          done
           if [ -z "$(ls -A results)" ]; then
             echo "No persona results were uploaded." > SUMMARY.md
           else
-            python3 scripts/summarize.py results > SUMMARY.md
+            rm -rf summary-input
+            mkdir -p summary-input/run/results
+            cp -R results/. summary-input/run/results/
+            if [ -n "$BUG_REPORT" ]; then
+              printf '%s\n' "$BUG_REPORT" > summary-input/run/results/bug_report.md
+            fi
+            python3 scripts/summarize.py summary-input > SUMMARY.md
           fi
           cat SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: agent-test-summary
           path: SUMMARY.md
