@@ -282,7 +282,15 @@ export default function HealthHubScreen({ navigation }) {
     if (recType === 'vetVisit') {
       navigation.navigate('MedicalRecords', { petId: recPet.id, petName: recPet.name });
     } else {
-      navigation.navigate('Pets', { screen: 'PetProfile', params: { petId: recPet.id } });
+      navigation.navigate('Pets', {
+        screen: 'PetProfile',
+        params: {
+          petId: recPet.id,
+          initialSegment: recType === 'medication' ? 'health' : 'overview',
+          openSheet: recType,
+          openNonce: Date.now(),
+        },
+      });
     }
   };
 
@@ -480,10 +488,11 @@ export default function HealthHubScreen({ navigation }) {
                     onPress={() => openVault(p)}
                     accessibilityRole="button"
                     accessibilityLabel={t('health.vault.petTitle', { name: p.name })}
-                    hitSlop={6}
-                    style={({ pressed }) => pressed && { opacity: motion.pressOpacity }}
+                    style={({ pressed }) => [styles.vaultFaceBtn, pressed && { opacity: motion.pressOpacity }]}
                   >
-                    <PetFace pet={p} size={30} />
+                    <View style={styles.vaultFaceHalo}>
+                      <PetFace pet={p} size={32} ring={false} />
+                    </View>
                   </Pressable>
                 ))}
               </View>
@@ -719,7 +728,18 @@ const styles = StyleSheet.create({
   },
   vaultTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 15, color: ui.ink },
   vaultSub: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, color: VAULT.fg, marginTop: 1 },
-  vaultFaces: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  vaultFaces: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6, marginLeft: -4 },
+  vaultFaceBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vaultFaceHalo: {
+    backgroundColor: ui.surface,
+    padding: 2.5,
+    borderRadius: 999,
+  },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',

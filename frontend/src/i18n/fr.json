@@ -542,6 +542,8 @@
     "okPets_one": "{{count}} de vos {{total}} animaux se porte bien.",
     "okPets_many": "{{count}} de vos {{total}} animaux se portent bien.",
     "okPets_other": "{{count}} de vos {{total}} animaux se portent bien.",
+    "bothNeedCare": "Vos deux animaux ont un suivi à prévoir.",
+    "allNeedCare": "Vos {{total}} animaux ont un suivi à prévoir.",
     "notificationsA11y": "Notifications",
     "notificationsUnreadA11y_one": "Notifications, {{count}} non lue",
     "notificationsUnreadA11y_many": "Notifications, {{count}} non lues",

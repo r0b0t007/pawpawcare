@@ -195,3 +195,73 @@ describe('the lost-pet menu action', () => {
     act(() => tree.unmount());
   });
 });
+
+describe('deep-linked add sheets and weight chart labels', () => {
+  const { Sheet } = require('../../../components');
+  const { sparklineLabels } = require('../petProfile/WeightSparkline');
+
+  it('opens the Add medication sheet on the Health tab after the prior modal dismiss delay', () => {
+    jest.useFakeTimers();
+    const i18n = require('../../../i18n').default;
+    let tree;
+    mockPets = [LUNA];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'health', openSheet: 'medication', openNonce: 1 } }}
+          />,
+        );
+      });
+      const findMedSheet = () => tree.root.findAllByType(Sheet).find((s) => s.props.title === i18n.t('petProfile.health.addMedication'));
+      // Segment switches immediately while modal waits past Sheet.js's 350ms iOS dismiss window.
+      expect(texts(tree)).toContain('Add medication');
+      expect(findMedSheet()?.props.visible).toBe(false);
+      act(() => { jest.advanceTimersByTime(400); });
+      expect(findMedSheet()?.props.visible).toBe(true);
+    } finally {
+      act(() => tree?.unmount());
+      jest.useRealTimers();
+    }
+  });
+
+  it('opens the Log weight sheet after the prior modal dismiss delay', () => {
+    jest.useFakeTimers();
+    const i18n = require('../../../i18n').default;
+    let tree;
+    mockPets = [LUNA];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'overview', openSheet: 'weight', openNonce: 2 } }}
+          />,
+        );
+      });
+      const findWeightSheet = () => tree.root.findAllByType(Sheet).find((s) => s.props.title === i18n.t('petProfile.weight.title', { name: 'Luna' }));
+      expect(findWeightSheet()?.props.visible).toBe(false);
+      act(() => { jest.advanceTimersByTime(400); });
+      expect(findWeightSheet()?.props.visible).toBe(true);
+    } finally {
+      act(() => tree?.unmount());
+      jest.useRealTimers();
+    }
+  });
+
+  it('disambiguates duplicate months in WeightSparkline while keeping distinct months short', () => {
+    expect(sparklineLabels([
+      { loggedAt: '2026-10-29' },
+      { loggedAt: '2026-11-29' },
+      { loggedAt: '2026-12-26' },
+      { loggedAt: '2026-12-29' },
+    ])).toEqual(['OCT', 'NOV', 'DEC\n26', 'DEC\n29']);
+
+    expect(sparklineLabels([
+      { loggedAt: '2026-10-29' },
+      { loggedAt: '2026-11-29' },
+      { loggedAt: '2026-12-26' },
+    ])).toEqual(['OCT', 'NOV', 'DEC']);
+  });
+});

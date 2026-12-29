@@ -119,10 +119,34 @@ afterEach(() => {
 test('Health', async () => {
   const shown = await render(<HealthHubScreen navigation={navigation} />);
   expect(shown).toContain('Health');
-  expect(shown).toContain('Biscuit · was due Thu 1 Oct');
+  expect(shown).toContain('Biscuit · was due Thu, Oct 1');
   await inFrench(async () => {
     expect(texts(tree)).toContain('Santé');
     expect(texts(tree)).toContain('Coffre médical de Biscuit');
+  });
+});
+
+test('Health Add record -> Medication / Weight passes deep-link sheet intent to PetProfile', async () => {
+  navigation.navigate.mockClear();
+  await render(<HealthHubScreen navigation={navigation} />);
+
+  const addBtn = tree.root.find((n) => n.props.label === 'Add record' && typeof n.props.onPress === 'function');
+  await act(async () => { addBtn.props.onPress(); });
+
+  const medChip = tree.root.find((n) => n.props.accessibilityRole === 'radio' && n.props.label === 'Medication');
+  await act(async () => { medChip.props.onPress(); });
+
+  const contBtn = tree.root.find((n) => n.props.label === 'Continue' && typeof n.props.onPress === 'function');
+  await act(async () => { contBtn.props.onPress(); });
+
+  expect(navigation.navigate).toHaveBeenCalledWith('Pets', {
+    screen: 'PetProfile',
+    params: expect.objectContaining({
+      petId: 'p1',
+      initialSegment: 'health',
+      openSheet: 'medication',
+      openNonce: expect.any(Number),
+    }),
   });
 });
 

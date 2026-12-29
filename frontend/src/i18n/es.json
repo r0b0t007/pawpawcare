@@ -542,6 +542,8 @@
     "okPets_one": "{{count}} de sus {{total}} mascotas está perfectamente.",
     "okPets_many": "{{count}} de sus {{total}} mascotas están perfectamente.",
     "okPets_other": "{{count}} de sus {{total}} mascotas están perfectamente.",
+    "bothNeedCare": "Sus dos mascotas tienen cuidados pendientes.",
+    "allNeedCare": "Sus {{total}} mascotas tienen cuidados pendientes.",
     "notificationsA11y": "Notificaciones",
     "notificationsUnreadA11y_one": "Notificaciones, {{count}} sin leer",
     "notificationsUnreadA11y_many": "Notificaciones, {{count}} sin leer",

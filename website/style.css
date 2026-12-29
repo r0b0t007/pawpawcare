@@ -82,7 +82,7 @@ h1, h2, h3 {
 }
 
 h1, h2 { font-family: var(--font-display); letter-spacing: -0.01em; line-height: 1.08; }
-h1 { font-size: clamp(2.4rem, 5vw, 3.35rem); font-weight: 800; }
+h1 { font-size: clamp(2.05rem, 5.5vw, 3.35rem); font-weight: 800; }
 h2 { font-size: clamp(1.8rem, 3.8vw, 2.5rem); font-weight: 700; }
 h3 { font-size: 1.2rem; font-weight: 700; color: var(--ink); }
 
@@ -125,7 +125,7 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   top: 0;
   z-index: 50;
   height: var(--header-h);
-  background: rgba(255, 248, 244, 0.88);
+  background: rgba(255, 248, 244, 0.96);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   transition: box-shadow 150ms ease-in-out;
@@ -210,7 +210,7 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   .wordmark .paw { width: 22px; height: 22px; }
   .header-actions { gap: 8px; flex: none; }
   .site-header .btn-sm {
-    min-height: 40px;
+    min-height: 44px;
     padding: 8px 14px;
     font-size: 0.88rem;
     white-space: nowrap;
@@ -225,6 +225,8 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
     top: var(--header-h);
     left: 0;
     right: 0;
+    max-height: calc(100dvh - var(--header-h));
+    overflow-y: auto;
     background: var(--paper);
     border-bottom: 1px solid var(--surface-high);
     box-shadow: var(--shadow-card);
@@ -263,10 +265,12 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   .wordmark .paw { width: 20px; height: 20px; }
   .header-actions { gap: 6px; }
   .site-header .btn-sm {
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 10px;
     font-size: 0.84rem;
   }
+  .site-header.nav-open .nav-links { padding-inline: 14px; }
+  .site-header.nav-open .lang-switch-drawer { padding-inline: 14px; }
 }
 
 /* ---------- Language switcher ---------- */
@@ -290,6 +294,7 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  max-width: 100%;
   font: inherit;
   font-weight: 700;
   text-decoration: none;
@@ -338,6 +343,15 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   gap: clamp(28px, 5vw, 64px);
   align-items: center;
 }
+
+/* Allow grid children to shrink inside 320px viewports without blowing out 1fr tracks. */
+.hero-copy,
+.hero-visual,
+.split-copy,
+.split-visual,
+.feature-card,
+.share-card,
+.step { min-width: 0; }
 
 .hero-copy .lede {
   font-size: 1.14rem;

@@ -109,6 +109,7 @@ export const petProfileStyles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: 'PlusJakartaSans_600SemiBold',
     fontSize: 11,
+    lineHeight: 13,
     color: ui.sub,
   },
   weightRow: {

@@ -53,14 +53,14 @@ describe('dayDiff / relativeDay', () => {
     expect(relativeDay(plus(1), TODAY)).toBe('tomorrow');
     expect(relativeDay(plus(8), TODAY)).toBe('in 8 days');
     expect(relativeDay(plus(21), TODAY)).toBe('in 3 weeks');
-    expect(relativeDay(new Date('2026-12-25T12:00:00'), TODAY)).toBe('on 25 Dec');
+    expect(relativeDay(new Date('2026-12-25T12:00:00'), TODAY)).toBe('on Dec 25');
     expect(relativeDay(new Date('nope'), TODAY)).toBe('—');
   });
 });
 
 describe('fmtDay', () => {
   it('reads as a plain-language day', () => {
-    expect(fmtDay(new Date('2026-10-10T12:00:00'))).toBe('Sat 10 Oct');
+    expect(fmtDay(new Date('2026-10-10T12:00:00'))).toBe('Sat, Oct 10');
     expect(fmtDay(new Date('nope'))).toBe('—');
   });
 });
@@ -117,7 +117,7 @@ describe('fmtClock / fmtDayTime', () => {
     expect(fmtDayTime(new Date('2026-10-13T00:30:00'), today)).toBe('tomorrow 12:30 AM');
     expect(fmtDayTime(new Date('2026-10-11T18:00:00'), today)).toBe('yesterday 6:00 PM');
     expect(fmtDayTime(new Date('2026-10-15T09:00:00'), today)).toBe('Thu 9:00 AM');
-    expect(fmtDayTime(new Date('2026-11-02T09:00:00'), today)).toBe('Mon 2 Nov 9:00 AM');
+    expect(fmtDayTime(new Date('2026-11-02T09:00:00'), today)).toBe('Mon, Nov 2 9:00 AM');
     expect(fmtDayTime(new Date('nope'), today)).toBe('');
   });
 });
