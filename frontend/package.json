@@ -23,6 +23,11 @@
       "**/__tests__/**/*.test.js"
     ],
     "resolver": "react-native-reanimated/jest/resolver.js",
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/|native-base|standard-navigation))",
+      "/node_modules/react-native-reanimated/plugin/",
+      "/node_modules/@react-native/babel-preset/"
+    ],
     "setupFilesAfterEnv": [
       "./jest-setup.js"
     ]
@@ -66,7 +71,7 @@
     "react-i18next": "^17.1.13",
     "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
-    "react-native-purchases": "~10.12.2",
+    "react-native-purchases": "~11.1.1",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
