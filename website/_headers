@@ -32,3 +32,6 @@
 
 /analytics.js
   Cache-Control: public, max-age=31536000, immutable
+
+/vaccine-calculator.js
+  Cache-Control: public, max-age=31536000, immutable

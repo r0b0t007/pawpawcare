@@ -31,9 +31,10 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/style.css?v=76659a278a">
-  <script src="/script.js?v=9acbec862d" defer></script>
+  <link rel="stylesheet" href="/style.css?v=386d271652">
+  <script src="/script.js?v=f5455b3e87" defer></script>
   <script src="/analytics.js?v=7250edbaf3" defer></script>
+  <script src="/vaccine-calculator.js?v=e24704c464" defer></script>
 
   <!-- Note: general pet-health info written by the founder, not a veterinarian.
        A DVM review would further strengthen E-E-A-T — if one happens, add a
@@ -85,6 +86,18 @@
     table.vx-table th, table.vx-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--surface-high); font-size: 0.96rem; }
     table.vx-table th { color: var(--ink-soft); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
     .vx-tables-wrap { overflow-x: auto; }
+    @media (max-width: 700px) {
+      .vx-row { flex-direction: column; gap: 4px; }
+      .vx-date { white-space: normal; text-align: left; }
+    }
+    @media (max-width: 480px) {
+      table.vx-table { table-layout: fixed; }
+      table.vx-table th, table.vx-table td { padding: 8px 6px; font-size: 0.84rem; line-height: 1.4; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; vertical-align: top; }
+      table.vx-table th { font-size: 0.72rem; letter-spacing: 0.02em; }
+      table.vx-table th:nth-child(1), table.vx-table td:nth-child(1) { width: 31%; }
+      table.vx-table th:nth-child(2), table.vx-table td:nth-child(2) { width: 41%; }
+      table.vx-table th:nth-child(3), table.vx-table td:nth-child(3) { width: 28%; }
+    }
     .vx-cta { background: var(--surface-low); border: 1.5px solid var(--peach); border-radius: var(--r-2xl); padding: clamp(24px, 4vw, 40px); text-align: center; margin-top: 32px; }
   </style>
 </head>
@@ -150,10 +163,10 @@
             <caption>Chiots — vaccins essentiels</caption>
             <thead><tr><th scope="col">Vaccin</th><th scope="col">Protège contre</th><th scope="col">Âge habituel</th></tr></thead>
             <tbody>
-              <tr><td>CHPPi n°&nbsp;1</td><td>Maladie de Carré, hépatite de Rubarth (adénovirus), parvovirose, parainfluenza</td><td>6 à 8&nbsp;semaines</td></tr>
-              <tr><td>CHPPi n°&nbsp;2</td><td>Même association, deuxième dose</td><td>10 à 12&nbsp;semaines</td></tr>
-              <tr><td>CHPPi n°&nbsp;3</td><td>Même association, troisième dose</td><td>14 à 16&nbsp;semaines</td></tr>
-              <tr><td>Rage</td><td>Rage</td><td>12 à 16&nbsp;semaines</td></tr>
+              <tr><td>CHPPi n°&nbsp;1</td><td>Maladie de Carré, hépatite de Rubarth (adénovirus), parvovirose, parainfluenza</td><td>6 à 8 semaines</td></tr>
+              <tr><td>CHPPi n°&nbsp;2</td><td>Même association, deuxième dose</td><td>10 à 12 semaines</td></tr>
+              <tr><td>CHPPi n°&nbsp;3</td><td>Même association, troisième dose</td><td>14 à 16 semaines</td></tr>
+              <tr><td>Rage</td><td>Rage</td><td>12 à 16 semaines</td></tr>
               <tr><td>Rappel CHPPi</td><td>Premier rappel à l'âge adulte</td><td>Vers 12&nbsp;mois</td></tr>
             </tbody>
           </table>
@@ -161,10 +174,10 @@
             <caption>Chatons — vaccins essentiels</caption>
             <thead><tr><th scope="col">Vaccin</th><th scope="col">Protège contre</th><th scope="col">Âge habituel</th></tr></thead>
             <tbody>
-              <tr><td>Typhus-coryza (RCP) n°&nbsp;1</td><td>Rhinotrachéite virale féline et calicivirose (coryza), panleucopénie (typhus)</td><td>6 à 8&nbsp;semaines</td></tr>
-              <tr><td>Typhus-coryza (RCP) n°&nbsp;2</td><td>Même association, deuxième dose</td><td>10 à 12&nbsp;semaines</td></tr>
-              <tr><td>Typhus-coryza (RCP) n°&nbsp;3</td><td>Même association, troisième dose</td><td>14 à 16&nbsp;semaines</td></tr>
-              <tr><td>Rage</td><td>Rage</td><td>12 à 16&nbsp;semaines</td></tr>
+              <tr><td>Typhus-coryza (RCP) n°&nbsp;1</td><td>Rhinotrachéite virale féline et calicivirose (coryza), panleucopénie (typhus)</td><td>6 à 8 semaines</td></tr>
+              <tr><td>Typhus-coryza (RCP) n°&nbsp;2</td><td>Même association, deuxième dose</td><td>10 à 12 semaines</td></tr>
+              <tr><td>Typhus-coryza (RCP) n°&nbsp;3</td><td>Même association, troisième dose</td><td>14 à 16 semaines</td></tr>
+              <tr><td>Rage</td><td>Rage</td><td>12 à 16 semaines</td></tr>
               <tr><td>Rappel typhus-coryza (RCP)</td><td>Premier rappel à l'âge adulte</td><td>Vers 12&nbsp;mois</td></tr>
             </tbody>
           </table>
@@ -203,64 +216,33 @@
         </ul>
       </nav>
       <nav class="lang-switch lang-switch-footer" aria-label="Langue"><a href="/vaccine-schedule/" lang="en" hreflang="en">English</a><a href="/fr/vaccine-schedule/" lang="fr" hreflang="fr" aria-current="true">Français</a><a href="/es/vaccine-schedule/" lang="es" hreflang="es">Español</a></nav>
-      <p class="footer-legal">© 2026 PawPawCare · Créé par <a href="https://ahmedchioua.com" rel="author">Ahmed Chioua</a></p>
+      <p class="footer-legal">© 2026 PawPawCare · Créé par <a href="https://ahmedchioua.com" rel="author">Ahmed Chioua</a> · <a href="https://ahmedchioua.com/fr/services/developpement-saas">Développement SaaS et MVP</a></p>
     </div>
   </footer>
 
-  <script>
-    (function () {
-      var SCHEDULES = {
-        dog: [
-          { v: 'CHPPi n° 1', age: '6 à 8 semaines', lo: 6, hi: 8 },
-          { v: 'CHPPi n° 2', age: '10 à 12 semaines', lo: 10, hi: 12 },
-          { v: 'CHPPi n° 3', age: '14 à 16 semaines', lo: 14, hi: 16 },
-          { v: 'Rage', age: '12 à 16 semaines', lo: 12, hi: 16 },
-          { v: 'Rappel CHPPi', age: 'vers 12 mois', lo: 52, hi: 52 }
-        ],
-        cat: [
-          { v: 'Typhus-coryza (RCP) n° 1', age: '6 à 8 semaines', lo: 6, hi: 8 },
-          { v: 'Typhus-coryza (RCP) n° 2', age: '10 à 12 semaines', lo: 10, hi: 12 },
-          { v: 'Typhus-coryza (RCP) n° 3', age: '14 à 16 semaines', lo: 14, hi: 16 },
-          { v: 'Rage', age: '12 à 16 semaines', lo: 12, hi: 16 },
-          { v: 'Rappel typhus-coryza (RCP)', age: 'vers 12 mois', lo: 52, hi: 52 }
-        ]
-      };
-      var species = document.getElementById('vx-species');
-      var dob = document.getElementById('vx-dob');
-      var out = document.getElementById('vx-results');
-      if (!species || !dob || !out) return;
-
-      var fmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', day: 'numeric', year: 'numeric' });
-      function addWeeks(date, w) { var d = new Date(date.getTime()); d.setDate(d.getDate() + w * 7); return d; }
-
-      function render() {
-        out.innerHTML = '';
-        var val = dob.value;
-        if (!val) return;
-        var birth = new Date(val + 'T00:00:00');
-        if (isNaN(birth.getTime())) return;
-        var today = new Date(); today.setHours(0, 0, 0, 0);
-        SCHEDULES[species.value].forEach(function (item) {
-          var start = addWeeks(birth, item.lo);
-          var end = addWeeks(birth, item.hi);
-          var when = item.lo === item.hi ? fmt.format(start) : fmt.format(start) + ' – ' + fmt.format(end);
-          var past = end < today;
-          var row = document.createElement('div');
-          row.className = 'vx-row';
-          row.innerHTML = '<span><span class="vx-vac">' + item.v + '</span><br><span class="vx-age">Âge habituel : ' + item.age + '</span></span>' +
-            '<span class="vx-date' + (past ? ' past' : '') + '">' + when + (past ? ' · probablement déjà fait' : '') + '</span>';
-          out.appendChild(row);
-        });
-        var note = document.createElement('p');
-        note.className = 'vx-age';
-        note.style.marginTop = '14px';
-        note.textContent = 'Estimation fondée sur les tranches d\'âge habituelles ci-dessus : confirmez les dates exactes avec votre vétérinaire.';
-        out.appendChild(note);
-      }
-      species.addEventListener('change', render);
-      dob.addEventListener('change', render);
-      dob.addEventListener('input', render);
-    })();
+  <script type="application/json" id="vx-config">
+  {
+    "locale": "fr-FR",
+    "usualAgePrefix": "Âge habituel\u00a0: ",
+    "pastSuffix": " · probablement déjà fait",
+    "note": "Estimation fondée sur les tranches d'âge habituelles ci-dessus\u00a0: confirmez les dates exactes avec votre vétérinaire.",
+    "schedules": {
+      "dog": [
+        { "v": "CHPPi n°\u00a01", "age": "6 à 8\u00a0semaines", "lo": 6, "hi": 8 },
+        { "v": "CHPPi n°\u00a02", "age": "10 à 12\u00a0semaines", "lo": 10, "hi": 12 },
+        { "v": "CHPPi n°\u00a03", "age": "14 à 16\u00a0semaines", "lo": 14, "hi": 16 },
+        { "v": "Rage", "age": "12 à 16\u00a0semaines", "lo": 12, "hi": 16 },
+        { "v": "Rappel CHPPi", "age": "vers 12\u00a0mois", "lo": 52, "hi": 52 }
+      ],
+      "cat": [
+        { "v": "Typhus-coryza (RCP) n°\u00a01", "age": "6 à 8\u00a0semaines", "lo": 6, "hi": 8 },
+        { "v": "Typhus-coryza (RCP) n°\u00a02", "age": "10 à 12\u00a0semaines", "lo": 10, "hi": 12 },
+        { "v": "Typhus-coryza (RCP) n°\u00a03", "age": "14 à 16\u00a0semaines", "lo": 14, "hi": 16 },
+        { "v": "Rage", "age": "12 à 16\u00a0semaines", "lo": 12, "hi": 16 },
+        { "v": "Rappel typhus-coryza (RCP)", "age": "vers 12\u00a0mois", "lo": 52, "hi": 52 }
+      ]
+    }
+  }
   </script>
 </body>
 </html>

@@ -191,6 +191,28 @@ export function addNotificationResponseListener(handler) {
   return Notifications.addNotificationResponseReceivedListener(handler);
 }
 
+// Read the notification that launched the app from a terminated state so cold-start
+// taps still route into the inbox once navigation and auth are ready.
+export async function getLastNotificationResponseAsync() {
+  if (!Notifications?.getLastNotificationResponseAsync) return null;
+  try {
+    return await Notifications.getLastNotificationResponseAsync();
+  } catch {
+    return null;
+  }
+}
+
+// Clear the cached launch notification once handled so an error-boundary reset
+// or Android Activity recreation never replays the same tap.
+export async function clearLastNotificationResponseAsync() {
+  if (!Notifications?.clearLastNotificationResponseAsync) return;
+  try {
+    await Notifications.clearLastNotificationResponseAsync();
+  } catch {
+    // ignore
+  }
+}
+
 // A notification shown while the app is in the foreground (a server push or a
 // local reminder firing).
 export function addNotificationReceivedListener(handler) {

@@ -127,17 +127,17 @@ describe('pet age', () => {
   const pet = (age) => ({ type: 'cat', age });
 
   it('keeps the English wording', () => {
-    expect(petMeta(pet(4))).toBe('Cat · 4 y');
-    expect(petMeta(pet(1.5))).toBe('Cat · 1.5 y');
+    expect(petMeta(pet(4))).toBe('Cat · 4\u00a0y');
+    expect(petMeta(pet(1.5))).toBe('Cat · 1.5\u00a0y');
   });
 
   it('uses the comma and the right plural in French and Spanish', async () => {
     await i18n.changeLanguage('fr');
-    expect(petMeta(pet(1.5))).toBe('Chat · 1,5 an');
-    expect(petMeta(pet(3))).toBe('Chat · 3 ans');
+    expect(petMeta(pet(1.5))).toBe('Chat · 1,5\u00a0an');
+    expect(petMeta(pet(3))).toBe('Chat · 3\u00a0ans');
     await i18n.changeLanguage('es');
-    expect(petMeta(pet(1.5))).toBe('Gato · 1,5 años');
-    expect(petMeta(pet(1))).toBe('Gato · 1 año');
+    expect(petMeta(pet(1.5))).toBe('Gato · 1,5\u00a0años');
+    expect(petMeta(pet(1))).toBe('Gato · 1\u00a0año');
   });
 
 });
@@ -161,6 +161,6 @@ describe('pluralCount', () => {
   it('gives "1,5 an" in French even with the one/other fallback rule', async () => {
     await i18n.changeLanguage('fr');
     // The count i18next sees is exactly 1, which every engine maps to "one".
-    expect(i18n.t('pets.ageShort', { count: pluralCount(1.5), age: '1,5' })).toBe('1,5 an');
+    expect(i18n.t('pets.ageShort', { count: pluralCount(1.5), age: '1,5' })).toBe('1,5\u00a0an');
   });
 });

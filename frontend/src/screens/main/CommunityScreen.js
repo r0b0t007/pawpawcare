@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TextInput, Alert, Image, Keyboard,
-  ActivityIndicator, Linking, Pressable,
+  ActivityIndicator, Linking, Pressable, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -38,6 +38,8 @@ const GROUP_ICONS = ['dog', 'cat', 'bird', 'rabbit', 'paw'];
 const SECTIONS = ['feed', 'lost', 'groups'];
 
 export default function CommunityScreen({ navigation }) {
+  // The composer's Post, kept above the keyboard by FormScrollView (CHW-154).
+  const postRef = useRef(null);
   // Re-render dates and times when the app language changes: this screen
   // can stay mounted under another tab while the language is switched.
   useLocale();
@@ -70,6 +72,7 @@ export default function CommunityScreen({ navigation }) {
   } = useLostPetsBoardQuery();
 
   const [section, setSection] = useState('feed');
+  const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [draftImage, setDraftImage] = useState(null);
@@ -186,12 +189,32 @@ export default function CommunityScreen({ navigation }) {
   // Someone else's active report, newest first — the feed's top card.
   const othersLost = lostPets.filter((r) => !isMyReport(r, user?.id) && r.status !== 'resolved');
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      if (section === 'feed') await Promise.all([refetchFeed(), refetchBoard()]);
+      else if (section === 'lost') await refetchBoard();
+      else await refetchGroups();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [section, refetchFeed, refetchBoard, refetchGroups]);
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <FormScrollView
         contentContainerStyle={styles.scroll}
+        keepVisible={postRef}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
       >
-        <Text style={styles.title}>{t('community.title')}</Text>
+        <Text style={styles.title} accessibilityRole="header">{t('community.title')}</Text>
 
         <SegmentedControl
           segments={SECTIONS.map((value) => ({ value, label: t(`community.sections.${value}`) }))}
@@ -288,7 +311,9 @@ export default function CommunityScreen({ navigation }) {
                   <Pressable onPress={closeComposer} hitSlop={8} style={styles.cancelBtn} accessibilityRole="button">
                     <Text style={styles.cancelText}>{t('common.cancel')}</Text>
                   </Pressable>
-                  <Button pill label={t('community.post')} onPress={handlePost} disabled={!draft.trim() || isBusy('post')} />
+                  <View ref={postRef} collapsable={false}>
+                    <Button pill label={t('community.post')} onPress={handlePost} disabled={!draft.trim() || isBusy('post')} />
+                  </View>
                 </View>
               </Card>
             )}

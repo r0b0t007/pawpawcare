@@ -18,6 +18,7 @@ return [
     'vaccinations' => 'Vacunas',
     'given' => 'Administrada el :date',
     'completed' => 'Administrada',
+    'overdue' => 'Atrasada · :date',
     'due' => 'Vence el :date',
     'no_vaccinations' => 'No hay vacunas registradas.',
 

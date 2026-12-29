@@ -12,12 +12,29 @@ name: Deploy website (Cloudflare Pages)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-website-cloudflare
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: wrangler pages deploy
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+
+      # 22+ for ESM syntax detection (website/functions/*.js has no
+      # package.json "type") and glob support in --test.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Run website tests
+        run: node --test "tests/website/*.test.mjs"
 
       # `wrangler pages deploy` only picks up a Functions route if it finds a
       # pre-built _worker.js in the deploy directory — it does NOT bundle
@@ -25,7 +42,7 @@ jobs:
       # deploy without this step silently serves 200 instead of routing to
       # the Function at all).
       - name: Build Pages Functions
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -36,7 +53,7 @@ jobs:
             --compatibility-date=2026-08-30
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

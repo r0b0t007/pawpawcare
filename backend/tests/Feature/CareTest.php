@@ -160,6 +160,11 @@ class CareTest extends TestCase
         // Inactive meds are not shown to the sitter.
         $res->assertDontSee('Retired');
         $res->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->assertStringContainsString('private', (string) $res->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
+        $res->assertHeader('Referrer-Policy', 'no-referrer');
+        $res->assertHeader('X-Content-Type-Options', 'nosniff');
+        $res->assertHeader('X-Frame-Options', 'DENY');
     }
 
     public function test_page_does_not_leak_owner_identity(): void
@@ -318,8 +323,38 @@ class CareTest extends TestCase
         $url = $this->mintUrl($token, $pet);
 
         $this->get(str_replace('lang=fr', 'lang=en', $url))->assertStatus(403);
-        // The caretaker page has no language switch: an extra hl is tampering too.
-        $this->get($url.'&hl=en')->assertStatus(403);
+        // Only an exact `hl` key is ignored by the signature check; look-alikes
+        // and extra query params still fail verification.
+        $this->get($url.'&hl[]=en')->assertStatus(403);
+        $this->get($url.'&h%6C=en')->assertStatus(403);
+        $this->get($url.'&hl=en&extra=1')->assertStatus(403);
+    }
+
+    public function test_caretaker_page_supports_viewer_language_switch_and_landmarks(): void
+    {
+        [$owner, $token] = $this->userIn('fr');
+        $pet = $this->pet($owner);
+        $this->seedHandoff($pet, $token);
+        $url = $this->mintUrl($token, $pet);
+
+        $fr = $this->get($url)->assertOk();
+        $fr->assertSee('<nav class="langs"', false);
+        $fr->assertSee('<header class="hero">', false);
+        $fr->assertSee('<main>', false);
+        $fr->assertSee('<footer class="foot">', false);
+        $fr->assertSee('@media print', false);
+
+        // Switching via unsigned ?hl= changes UI copy only, never the data.
+        $en = $this->get($url.'&hl=en')->assertOk();
+        $en->assertSee('<html lang="en">', false);
+        $en->assertSee('Caring for Luna');
+        $en->assertSee('1 cup kibble at 8am and 6pm.', false);
+
+        // Invalid ?hl= falls back to the signed language without reflecting input.
+        $this->get($url.'&hl=de')->assertOk()->assertSee('<html lang="fr">', false);
+        $this->get($url.'&hl=%3Cscript%3E')->assertOk()
+            ->assertSee('<html lang="fr">', false)
+            ->assertDontSee('<script>', false);
     }
 
     public function test_an_unsupported_lang_value_falls_back_to_english(): void

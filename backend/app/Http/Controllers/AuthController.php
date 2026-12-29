@@ -8,7 +8,9 @@ use App\Models\PasswordResetCode;
 use App\Models\RefreshToken;
 use App\Models\User;
 use App\Services\JwtService;
+use App\Support\ClientNetwork;
 use App\Support\JwtSecretGuard;
+use App\Support\KnownNetworks;
 use Firebase\JWT\BeforeValidException;
 use Firebase\JWT\ExpiredException;
 use Firebase\JWT\JWK;
@@ -20,6 +22,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -28,7 +31,7 @@ use Illuminate\Support\Facades\RateLimiter;
 
 class AuthController extends Controller
 {
-    /** Failed password logins allowed per account per window, from any IPs. */
+    /** Failed password logins allowed per budget per window (see login()). */
     private const LOGIN_FAILURES_PER_WINDOW = 10;
 
     private const LOGIN_FAILURE_WINDOW_SECONDS = 900;
@@ -40,7 +43,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'name' => 'required|string|min:1|max:100',
             'email' => 'required|email|ascii|max:255',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:6|max:128',
         ]);
 
         if (User::where('email', $data['email'])->exists()) {
@@ -53,7 +56,12 @@ class AuthController extends Controller
             'hashed_password' => Hash::make($data['password']),
         ]);
         $user->locale = User::requestLocale();
-        $user->save();
+        try {
+            $user->save();
+        } catch (UniqueConstraintViolationException) {
+            // Concurrent duplicate sign-up raced past the exists() check above.
+            abort(409, __('Email already registered'));
+        }
 
         return response()->json($this->issueTokens($user), 201);
     }
@@ -64,7 +72,7 @@ class AuthController extends Controller
 
         $data = $request->validate([
             'email' => 'required|email|ascii|max:255',
-            'password' => 'required|string',
+            'password' => 'required|string|max:128',
         ]);
 
         // Per-account failure budget, independent of source address: the
@@ -73,7 +81,15 @@ class AuthController extends Controller
         // Counted for unknown emails too, so a lockout reveals nothing.
         // The attempt is counted BEFORE the (slow) bcrypt check, so a parallel
         // burst can't all pass the check at once; a success clears it.
-        $failKey = self::loginFailKey($data['email']);
+        //
+        // That shared budget is one anyone who knows the email can spend, so
+        // a network the account signed in from recently (KnownNetworks) gets
+        // a budget of its own: someone failing elsewhere can't lock the owner
+        // out there. Guessing from new networks stays bounded by the shared one.
+        $user = User::where('email', $data['email'])->first();
+        $network = ClientNetwork::of($request);
+        $sharedKey = self::loginFailKey($data['email']);
+        $failKey = KnownNetworks::has($user, $network) ? $sharedKey.'|'.$network : $sharedKey;
         $locked = __('Too many failed sign-in attempts for this account. Try again in 15 minutes or reset your password.');
         if (RateLimiter::tooManyAttempts($failKey, self::LOGIN_FAILURES_PER_WINDOW)) {
             abort(429, $locked);
@@ -82,15 +98,22 @@ class AuthController extends Controller
             abort(429, $locked);
         }
 
-        $user = User::where('email', $data['email'])->first();
-
-        if (! $user || ! Hash::check($data['password'], $user->hashed_password)) {
+        // Equalize timing for unknown emails and passwordless social accounts
+        // (matching forgotPassword / resetPassword) so response latency can't
+        // distinguish registered accounts from unregistered ones.
+        if (! $user || ! $user->hashed_password) {
+            Hash::make('000000');
+            abort(401, __('Invalid email or password'));
+        }
+        if (! Hash::check($data['password'], $user->hashed_password)) {
             abort(401, __('Invalid email or password'));
         }
 
         RateLimiter::clear($failKey);
+        RateLimiter::clear($sharedKey);
 
         $reactivated = $this->reactivateOrRejectDisabled($user, 'password');
+        KnownNetworks::remember($user, $network);
 
         return response()->json(
             $this->issueTokens($user) + ($reactivated ? ['reactivated' => true] : [])
@@ -256,6 +279,7 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'email' => 'required|email|ascii|max:255',
+            'bind' => 'sometimes|boolean',
         ]);
 
         // Pending-deletion accounts may still reset: "log back in to cancel
@@ -264,15 +288,28 @@ class AuthController extends Controller
             ->where(fn ($q) => $q->where('is_active', true)->orWhereNotNull('deletion_requested_at'))
             ->first();
 
+        // The app asks for a code bound to this request: only the caller
+        // holding the returned request_id can check it, so a stranger can't
+        // cancel or burn it. Unknown emails get an ID too (no enumeration).
+        $bind = (bool) ($data['bind'] ?? false);
+        $requestId = $bind ? bin2hex(random_bytes(32)) : null;
+
         if ($user) {
-            // A new request invalidates every earlier code for this user.
-            PasswordResetCode::where('user_id', $user->id)->delete();
+            // A new request replaces only the earlier unbound codes (asked
+            // for by older apps, which can't tell their codes apart); bound
+            // codes stay until used or expired.
+            PasswordResetCode::where('user_id', $user->id)
+                ->where(fn ($q) => $q->whereNull('request_hash')
+                    ->orWhereNotNull('used_at')
+                    ->orWhere('expires_at', '<=', now()))
+                ->delete();
 
             $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
             PasswordResetCode::create([
                 'user_id' => $user->id,
                 'code_hash' => Hash::make($code),
+                'request_hash' => $requestId ? hash('sha256', $requestId) : null,
                 'expires_at' => now()->addMinutes(30),
             ]);
 
@@ -296,7 +333,7 @@ class AuthController extends Controller
             Hash::make('000000');
         }
 
-        return response()->json(['status' => 'ok']);
+        return response()->json($bind ? ['status' => 'ok', 'request_id' => $requestId] : ['status' => 'ok']);
     }
 
     /** Complete the reset: verify the emailed code, set the new password. */
@@ -305,7 +342,8 @@ class AuthController extends Controller
         $data = $request->validate([
             'email' => 'required|email|ascii|max:255',
             'code' => 'required|string|max:10',
-            'password' => 'required|string|min:8',
+            'password' => 'required|string|min:8|max:128',
+            'request_id' => 'sometimes|string|max:100',
         ]);
 
         // One generic message for every failure mode — wrong email, wrong
@@ -315,10 +353,17 @@ class AuthController extends Controller
             ->where(fn ($q) => $q->where('is_active', true)->orWhereNotNull('deletion_requested_at'))
             ->first();
 
+        // Each guess is checked against exactly one code: the one bound to
+        // the request_id sent, or else (older apps) the newest unbound code.
+        // A guess without the ID never reaches a bound code.
+        $requestId = $data['request_id'] ?? null;
         $record = $user
             ? PasswordResetCode::where('user_id', $user->id)
                 ->whereNull('used_at')
                 ->where('expires_at', '>', now())
+                ->when($requestId !== null,
+                    fn ($q) => $q->where('request_hash', hash('sha256', $requestId)),
+                    fn ($q) => $q->whereNull('request_hash'))
                 ->latest('created_at')
                 ->first()
             : null;
@@ -333,7 +378,13 @@ class AuthController extends Controller
                 ->increment('attempts')
             : 0;
 
-        if ($reserved !== 1 || ! Hash::check($data['code'], $record->code_hash)) {
+        if ($reserved !== 1) {
+            // Burn comparable time (as forgotPassword does), so a fast answer
+            // can't tell an unknown email or ID from one with a live code.
+            Hash::make('000000');
+            abort(400, __('Invalid or expired code'));
+        }
+        if (! Hash::check($data['code'], $record->code_hash)) {
             abort(400, __('Invalid or expired code'));
         }
 
@@ -341,10 +392,27 @@ class AuthController extends Controller
         if (PasswordResetCode::where('id', $record->id)->whereNull('used_at')->update(['used_at' => now()]) !== 1) {
             abort(400, __('Invalid or expired code'));
         }
-        $user->update(['hashed_password' => Hash::make($data['password'])]);
+        $newHash = Hash::make($data['password']);
 
-        // Completing a reset proves inbox ownership.
-        $user->forceFill(['email_verified_at' => $user->email_verified_at ?? now()])->save();
+        // Completing a reset proves inbox ownership. On an account that never
+        // had, the previous holder may not have been the inbox owner: like a
+        // Google/Apple link (loginSocialUser), withdraw the access it handed
+        // out. Every existing session dies too (stolen refresh tokens, live
+        // access tokens, push bindings), and every other live code (they were
+        // for the old password), in the same transaction as the new password,
+        // so the old holder can't hand out new access in between.
+        DB::transaction(function () use ($user, $record, $newHash) {
+            $user->update(['hashed_password' => $newHash]);
+            PasswordResetCode::where('user_id', $user->id)->where('id', '!=', $record->id)->delete();
+            $neverVerified = $user->email_verified_at === null;
+            if ($neverVerified) {
+                $user->forceFill(['email_verified_at' => now()])->save();
+            }
+            $user->revokeAllSessions();
+            if ($neverVerified) {
+                $user->revokeDelegatedAccess();
+            }
+        });
 
         // ...so also cancel a pending self-deletion: the user can simply log
         // in with the new password.
@@ -353,11 +421,12 @@ class AuthController extends Controller
             abort(400, __('Invalid or expired code')); // purged meanwhile
         }
 
-        // Kill every existing session: stolen refresh tokens, live access
-        // tokens and push bindings must all die with the old password.
-        $user->revokeAllSessions();
-        // The lockout message tells users to reset; a reset must lift it.
+        // The lockout message tells users to reset; a reset must lift it, and
+        // proves the inbox, so the network it came from counts as the owner's.
+        $network = ClientNetwork::of($request);
         RateLimiter::clear(self::loginFailKey($user->email));
+        RateLimiter::clear(self::loginFailKey($user->email).'|'.$network);
+        KnownNetworks::remember($user, $network);
 
         return response()->json(['status' => 'ok']);
     }
@@ -532,13 +601,22 @@ class AuthController extends Controller
                 // issued so far — refresh tokens, live access tokens and push
                 // devices — evicting a pre-registrant who still holds a password
                 // or session. A legitimate password owner simply resets.
-                $existing->forceFill([
-                    'provider' => $provider,
-                    'provider_id' => $providerId,
-                    'hashed_password' => null,
-                    'email_verified_at' => $existing->email_verified_at ?? now(),
-                ])->save();
-                $existing->revokeAllSessions();
+                // An account that never proved its email also loses the access
+                // it handed out (co-owners, invites, share links): the
+                // pre-registrant may have planted it.
+                $neverVerified = $existing->email_verified_at === null;
+                DB::transaction(function () use ($existing, $provider, $providerId, $neverVerified) {
+                    $existing->forceFill([
+                        'provider' => $provider,
+                        'provider_id' => $providerId,
+                        'hashed_password' => null,
+                        'email_verified_at' => $existing->email_verified_at ?? now(),
+                    ])->save();
+                    $existing->revokeAllSessions();
+                    if ($neverVerified) {
+                        $existing->revokeDelegatedAccess();
+                    }
+                });
                 $user = $existing;
             }
         }

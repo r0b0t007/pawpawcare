@@ -18,7 +18,7 @@ class LostPetController extends Controller
     public function index(Request $request): JsonResponse
     {
         $skip = max(0, (int) $request->query('skip', 0));
-        $limit = max(1, (int) $request->query('limit', 50));
+        $limit = min(100, max(1, (int) $request->query('limit', 50)));
 
         $reports = LostPetReport::with(['pet', 'reporter'])
             ->where('status', 'active')
@@ -59,7 +59,7 @@ class LostPetController extends Controller
             'longitude' => 'sometimes|nullable|numeric',
             'description' => 'sometimes|nullable|string|max:5000',
             'contact_phone' => 'sometimes|nullable|string|max:40',
-            'photo_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:#^(https?://|/(?!/))#i'],
+            'photo_url' => ['sometimes', 'nullable', 'string', 'max:255', 'regex:#^(https?://|/(?!/))#i'],
         ]);
 
         $report = LostPetReport::where('pet_id', $pet->id)->where('status', 'active')->first();

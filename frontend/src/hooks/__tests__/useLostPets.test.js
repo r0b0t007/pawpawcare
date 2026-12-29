@@ -26,7 +26,7 @@ jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: mockUser, logout: mockLogout }),
 }));
 
-import { DataProvider, useData } from '../../context/DataContext';
+import { DataProvider, PET_RECORDS_URL, useData } from '../../context/DataContext';
 import { usePetRecords } from '../usePetRecords';
 import { useLostPetsBoardQuery, useMyLostReportsQuery } from '../useLostPets';
 import { useFeedQuery } from '../useFeed';
@@ -144,7 +144,7 @@ describe('reading lost-pet reports', () => {
   it('is not part of the full load', async () => {
     await mount(DataOnly);
 
-    expect(calls('/pets')).toBe(1);
+    expect(calls(PET_RECORDS_URL)).toBe(1);
     expect(calls('/lost-pets')).toBe(0);
     expect(calls('/lost-pets/mine')).toBe(0);
   });
@@ -152,7 +152,7 @@ describe('reading lost-pet reports', () => {
   it('a failed load of my reports leaves the pets loaded', async () => {
     get.mockImplementation((path) => {
       if (path === '/lost-pets/mine') return Promise.reject(new Error('Network error'));
-      if (path === '/pets') return Promise.resolve([{ id: 'p1', name: 'Luna', type: 'cat' }]);
+      if (path === PET_RECORDS_URL) return Promise.resolve([{ id: 'p1', name: 'Luna', type: 'cat' }]);
       return answer(path);
     });
     await mount();

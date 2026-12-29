@@ -42,12 +42,12 @@ afterEach(() => {
 });
 
 // Calls the handler like Pages does and waits for the background sends.
-async function post(fields, { waitUntil } = {}) {
+async function post(fields, { waitUntil, headers } = {}) {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
   const pending = [];
   const res = await onRequestPost({
-    request: new Request("https://pawpawcare.app/api/waitlist", { method: "POST", body: form }),
+    request: new Request("https://pawpawcare.app/api/waitlist", { method: "POST", body: form, headers }),
     env,
     waitUntil: waitUntil ?? ((p) => pending.push(p)),
   });
@@ -67,11 +67,11 @@ describe("onRequestPost", () => {
     assert.equal(calls.length, 2);
 
     const notification = notificationCall();
-    assert.equal(notification.body.reply_to, "Pet.Parent@Example.com");
+    assert.equal(notification.body.reply_to, "pet.parent@example.com");
     assert.equal(notification.headers["Idempotency-Key"], undefined);
 
     const welcome = welcomeCall();
-    assert.equal(welcome.body.to, "Pet.Parent@Example.com");
+    assert.equal(welcome.body.to, "pet.parent@example.com");
     assert.equal(welcome.body.from, env.WAITLIST_FROM);
     assert.equal(welcome.body.reply_to, CONTACT_EMAIL);
     assert.equal(welcome.body.html, WELCOME_HTML);
@@ -80,19 +80,55 @@ describe("onRequestPost", () => {
     assert.match(welcome.headers["Idempotency-Key"], /^waitlist-welcome\/[0-9a-f]{12}\/[0-9a-f]{64}$/);
   });
 
-  test("idempotency key: same for an identical resubmit, different when `to` differs in case", async () => {
-    await post({ email: "pet.parent@example.com" });
-    const first = welcomeCall().headers["Idempotency-Key"];
+  test("idempotency key: case variants share the same normalized `to` and idempotency key", async () => {
+    await post({ email: "User@Example.com" });
+    const first = welcomeCall();
+    assert.equal(first.body.to, "user@example.com");
 
     calls = [];
-    await post({ email: "pet.parent@example.com" });
-    assert.equal(welcomeCall().headers["Idempotency-Key"], first);
+    await post({ email: "user@example.com" });
+    const second = welcomeCall();
+    assert.equal(second.body.to, "user@example.com");
+    assert.equal(second.headers["Idempotency-Key"], first.headers["Idempotency-Key"]);
+  });
 
-    // Resend 409s a reused key with a different payload, so a different `to`
-    // must never share a key.
-    calls = [];
-    await post({ email: "Pet.Parent@example.com" });
-    assert.notEqual(welcomeCall().headers["Idempotency-Key"], first);
+  test("enforces RFC 5321 max email length (254 chars)", async () => {
+    const domain = "@example.com";
+    const tooLong = `${"a".repeat(255 - domain.length)}${domain}`;
+    assert.equal(tooLong.length, 255);
+    let res = await post({ email: tooLong });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get("location"), "https://pawpawcare.app/#waitlist");
+    assert.equal(calls.length, 0);
+
+    const exactMax = `${"a".repeat(254 - domain.length)}${domain}`;
+    assert.equal(exactMax.length, 254);
+    res = await post({ email: exactMax });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get("location"), "https://pawpawcare.app/thanks.html");
+    assert.equal(calls.length, 2);
+  });
+
+  test("rejects cross-origin POST requests with 403 and allows same-origin", async () => {
+    let res = await post({ email: "user@example.com" }, { headers: { Origin: "https://evil.example" } });
+    assert.equal(res.status, 403);
+    assert.equal(calls.length, 0);
+
+    res = await post({ email: "user@example.com" }, { headers: { Origin: "null" } });
+    assert.equal(res.status, 403);
+    assert.equal(calls.length, 0);
+
+    res = await post({ email: "user@example.com" }, { headers: { "Sec-Fetch-Site": "cross-site" } });
+    assert.equal(res.status, 403);
+    assert.equal(calls.length, 0);
+
+    res = await post(
+      { email: "user@example.com" },
+      { headers: { Origin: "https://pawpawcare.app", "Sec-Fetch-Site": "same-origin" } },
+    );
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get("location"), "https://pawpawcare.app/thanks.html");
+    assert.equal(calls.length, 2);
   });
 
   test("honeypot and invalid addresses send nothing", async () => {

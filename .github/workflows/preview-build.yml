@@ -37,6 +37,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
 # One run at a time per ref, so the preview channel's update comes from the
 # newest push (CHW-254). It does not stop a second build for the same
 # fingerprint: builds start with --no-wait, so a later run can still see the
@@ -46,10 +49,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ── 1. Does the native runtime actually differ from the last preview build? ──
+  # ── 1. Run tests & check whether native runtime differs from last build ─────
   decide:
-    name: Native change check
+    name: Test & native change check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: ./frontend
@@ -72,8 +76,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Gates both `build` and `update` so broken JS never ships untested.
+      - name: Unit tests (Jest)
+        run: npm test -- --ci
+
       - name: Setup EAS
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
@@ -113,6 +121,7 @@ jobs:
     needs: decide
     if: ${{ needs.decide.outputs.native_changed == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ./frontend
@@ -132,15 +141,18 @@ jobs:
         run: npm ci
 
       - name: Setup EAS
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Build preview
+        env:
+          PLATFORM: ${{ github.event.inputs.platform || 'android' }}
+          LAST_RUNTIME: ${{ needs.decide.outputs.last_runtime }}
+          FINGERPRINT: ${{ needs.decide.outputs.fingerprint }}
         run: |
-          PLATFORM="${{ github.event.inputs.platform || 'android' }}"
-          echo "Fingerprint moved: ${{ needs.decide.outputs.last_runtime }} -> ${{ needs.decide.outputs.fingerprint }}"
+          echo "Fingerprint moved: ${LAST_RUNTIME:-<none>} -> $FINGERPRINT"
           eas build \
             --profile preview \
             --platform "$PLATFORM" \
@@ -154,6 +166,7 @@ jobs:
     needs: decide
     if: ${{ needs.decide.outputs.native_changed == 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ./frontend
@@ -173,7 +186,7 @@ jobs:
         run: npm ci
 
       - name: Setup EAS
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}

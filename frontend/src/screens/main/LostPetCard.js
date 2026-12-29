@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, Image, Share, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, Image, Share, StyleSheet, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { resolveAsset } from '../../config';
 import { dayDiff, timeAgo } from '../../utils/dates';
@@ -47,17 +47,23 @@ export default function LostPetCard({
   style,
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const stackButtons = fontScale >= 1.3;
   const pair = petPair(report.petColor);
   const photo = report.photoUrl ? resolveAsset(report.photoUrl) : null;
+  const [imgError, setImgError] = useState(false);
+  useEffect(() => { setImgError(false); }, [photo]);
+  const showPhoto = !!photo && !imgError;
 
   return (
     <Card elevated={elevated} style={[{ padding: 8 }, style]}>
       <View style={[styles.media, { backgroundColor: pair.bg }]}>
-        {photo ? (
+        {showPhoto ? (
           <Image
             source={{ uri: photo }}
             style={styles.photo}
             resizeMode="cover"
+            onError={() => setImgError(true)}
             accessibilityLabel={t('lostPets.card.photoOf', { name: report.petName })}
           />
         ) : (
@@ -89,24 +95,24 @@ export default function LostPetCard({
           </View>
         ) : null}
 
-        <View style={styles.actions}>
+        <View style={[styles.actions, stackButtons && { flexDirection: 'column' }]}>
           {mine ? (
             <Button
               variant="soft"
               icon="home-heart"
               label={t('lostPets.card.markFound')}
               onPress={onFound}
-              style={{ flex: 1.4, backgroundColor: ui.successTint }}
+              style={[!stackButtons && { flex: 1.4 }, { backgroundColor: ui.successTint }]}
             />
           ) : onSeen ? (
-            <Button icon={seenIcon} label={seenLabel ?? t('lostPets.card.seenThem')} onPress={onSeen} style={{ flex: 1.4 }} />
+            <Button icon={seenIcon} label={seenLabel ?? t('lostPets.card.seenThem')} onPress={onSeen} style={!stackButtons && { flex: 1.4 }} />
           ) : null}
           <Button
             variant="ghost"
             icon="share-variant"
             label={t('common.share')}
             onPress={() => shareLostPet(report)}
-            style={{ flex: 1 }}
+            style={!stackButtons && { flex: 1 }}
           />
         </View>
       </View>

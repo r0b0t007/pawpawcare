@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Text, Pressable, Image, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, Image, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
@@ -31,12 +31,16 @@ export default function WelcomeScreen({ navigation }) {
   const isFocused = useIsFocused();
 
   const insets = useSafeAreaInsets();
+  const { height: winHeight } = useWindowDimensions();
+  // Cap hero height proportionally so compact screens (iPhone SE / 640pt Android)
+  // keep the headline and primary CTA comfortably above the fold.
+  const heroHeight = Math.min(460, Math.max(240, Math.round(winHeight * 0.48)));
 
   return (
     <View style={styles.root}>
       {isFocused && <StatusBar style="light" />}
       <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
+        <View style={[styles.hero, { height: heroHeight }]}>
           <Image
             source={photos.welcomeHero}
             style={styles.heroImg}
@@ -94,7 +98,7 @@ export default function WelcomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ui.background },
-  hero: { height: 460, backgroundColor: ui.accentTint },
+  hero: { backgroundColor: ui.accentTint },
   // Explicit 100% box, not absoluteFill: react-native-web leaves an
   // absoluteFill <Image> at its natural size instead of covering.
   heroImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },

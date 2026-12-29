@@ -1,5 +1,5 @@
 import React from 'react';
-import { ui, petPair } from '../theme';
+import { petPair } from '../theme';
 import { petPhoto } from '../utils/pets';
 import { speciesIcon } from './petStatus';
 import StatusRing from './StatusRing';
@@ -10,15 +10,16 @@ import StatusRing from './StatusRing';
 // icon instead of the initial when there's no photo.
 export default function PetFace({ pet, size = 34, ring = true, glyph = false, style }) {
   if (!pet) return null;
+  const pair = petPair(pet.color);
   return (
     <StatusRing
       size={size}
-      color={pet.color || ui.accentTint}
-      textColor={petPair(pet.color).fg}
+      color={pair.bg}
+      textColor={pair.fg}
       initial={(pet.name || '?')[0]}
       icon={glyph ? speciesIcon(pet.type) : undefined}
       photo={petPhoto(pet)}
-      ringColor={ring ? pet.color || ui.accentTint : undefined}
+      ringColor={ring ? pair.bg : undefined}
       style={style}
     />
   );

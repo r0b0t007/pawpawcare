@@ -20,6 +20,7 @@ return [
     'vaccinations' => 'Vaccinations',
     'given' => 'Given :date',
     'completed' => 'Completed',
+    'overdue' => 'Overdue · :date',
     'due' => 'Due :date',
     'no_vaccinations' => 'No vaccinations on record.',
 

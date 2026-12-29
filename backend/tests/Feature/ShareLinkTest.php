@@ -216,6 +216,11 @@ class ShareLinkTest extends TestCase
         $res->assertDontSee('Old Med');
         // Crawlers are told to stay away.
         $res->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->assertStringContainsString('private', (string) $res->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
+        $res->assertHeader('Referrer-Policy', 'no-referrer');
+        $res->assertHeader('X-Content-Type-Options', 'nosniff');
+        $res->assertHeader('X-Frame-Options', 'DENY');
     }
 
     public function test_share_page_does_not_leak_owner_identity(): void
@@ -287,6 +292,9 @@ class ShareLinkTest extends TestCase
 
         $page = $this->get($this->mintUrl($token, $pet, '1h'))->assertOk();
         $page->assertSee('Bloodwork panel');
+        // Opening a vault document from the share page must never leak the signed share URL in Referer.
+        $page->assertSee('rel="noopener noreferrer"', false);
+        $page->assertDontSee('rel="noopener">', false);
 
         // The embedded document link is a working signed URL...
         preg_match('/href="([^"]*\/documents\/[^"]*)"/', $page->getContent(), $m);
@@ -545,5 +553,34 @@ class ShareLinkTest extends TestCase
         $this->get($url.'&hl=de')->assertOk()->assertSee('<html lang="fr">', false);
         $this->get($url.'&hl=')->assertOk()->assertSee('<html lang="fr">', false);
         $this->get($url.'&hl=%3Cscript%3E')->assertOk()->assertSee('<html lang="fr">', false)->assertDontSee('<script>', false);
+    }
+
+    public function test_share_page_distinguishes_overdue_from_upcoming_vaccinations_and_has_landmarks(): void
+    {
+        [$owner, $token] = $this->user();
+        $pet = $this->pet($owner);
+
+        // Even a stale `upcoming` row with a past due_date must render as Overdue.
+        Vaccination::create([
+            'pet_id' => $pet->id, 'name' => 'Bordetella', 'status' => 'upcoming',
+            'due_date' => Carbon::today()->subDays(10)->format('Y-m-d'),
+        ]);
+        Vaccination::create([
+            'pet_id' => $pet->id, 'name' => 'DHPP', 'status' => 'upcoming',
+            'due_date' => Carbon::today()->addDays(20)->format('Y-m-d'),
+        ]);
+
+        $url = $this->mintUrl($token, $pet);
+        $res = $this->get($url)->assertOk();
+        $res->assertSee('badge overdue', false);
+        $res->assertSee('Overdue ·');
+        $res->assertSee('badge due', false);
+        $res->assertSee('<header class="hero">', false);
+        $res->assertSee('<main>', false);
+        $res->assertSee('<footer class="foot">', false);
+        $res->assertSee('@media print', false);
+
+        $this->get($url.'&hl=fr')->assertOk()->assertSee('En retard ·');
+        $this->get($url.'&hl=es')->assertOk()->assertSee('Atrasada ·');
     }
 }

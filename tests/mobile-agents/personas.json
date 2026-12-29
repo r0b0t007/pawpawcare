@@ -1,0 +1,75 @@
+[
+  {
+    "id": "se-en-a11y",
+    "platform": "ios",
+    "profile": "Retired librarian, 68, uses an iPhone SE with large accessibility text size and expects every date picker, modal sheet, and button to stay readable and reachable.",
+    "goal": "Check Milo's overdue Rabies Booster from the dashboard, reschedule it using the date picker, review Milo's profile and weight history, and inspect reminders without any clipped controls.",
+    "locale": "en-US",
+    "geo": [37.7749, -122.4194],
+    "device": {
+      "simulator": "iPhone SE (3rd generation)",
+      "ios": 18,
+      "text_size": "accessibility-extra-large",
+      "theme": "light",
+      "increase_contrast": true
+    }
+  },
+  {
+    "id": "ios-fr",
+    "platform": "ios",
+    "profile": "Pet owner in Lyon, 34, reads French, checks every screen carefully for untranslated English strings, truncated labels, and date formatting.",
+    "goal": "Browse Dashboard, Health Hub, Milo and Luna's profiles, Community groups, and Profile settings in French; edit a pet detail and confirm all labels and dates stay in French.",
+    "locale": "fr-FR",
+    "geo": [45.764, 4.8357],
+    "device": {
+      "simulator": "iPhone 16",
+      "ios": 18,
+      "text_size": "large",
+      "theme": "light"
+    }
+  },
+  {
+    "id": "pixel-es-a11y",
+    "platform": "android",
+    "profile": "Teacher in Madrid, 54, reads Spanish and uses Android 200% font scale with high contrast text.",
+    "goal": "Navigate every main tab in Spanish at 200% font scale, reschedule an upcoming vaccination, open Edit Pet, and check that nothing overlaps or clips past the screen edges.",
+    "locale": "es-ES",
+    "geo": [40.4168, -3.7038],
+    "device": {
+      "name": "Pixel 7, Android 14, 200% font",
+      "profile": "pixel_7",
+      "android_api": 34,
+      "font_scale": 2.0,
+      "theme": "light",
+      "increase_contrast": true
+    }
+  },
+  {
+    "id": "pixel-en-core",
+    "platform": "android",
+    "profile": "Busy dog and cat owner, 31, taps briskly through daily care tasks on a standard Android phone.",
+    "goal": "Complete core CRUD flows: inspect Dashboard alerts, open Milo's profile, edit Milo's notes or weight, add a reminder or log a vaccination update, switch to Luna, and check Community and Profile.",
+    "locale": "en-US",
+    "geo": [40.7128, -74.006],
+    "device": {
+      "name": "Pixel 7, Android 14",
+      "profile": "pixel_7",
+      "android_api": 34,
+      "font_scale": 1.0,
+      "theme": "light"
+    }
+  },
+  {
+    "id": "web-en",
+    "platform": "web",
+    "profile": "Prospective pet parent checking the PawPawCare marketing site on a small iPhone.",
+    "goal": "Explore the landing page, try the vaccine schedule calculator, open the mobile navigation drawer and language switcher, inspect Privacy/Terms and the waitlist form layout without submitting any real or fake email.",
+    "locale": "en-US",
+    "geo": [37.7749, -122.4194],
+    "device": {
+      "name": "iPhone SE, Safari (WebKit)",
+      "emulate": "iPhone SE",
+      "theme": "light"
+    }
+  }
+]

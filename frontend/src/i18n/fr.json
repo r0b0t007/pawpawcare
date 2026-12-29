@@ -542,6 +542,8 @@
     "okPets_one": "{{count}} de vos {{total}} animaux se porte bien.",
     "okPets_many": "{{count}} de vos {{total}} animaux se portent bien.",
     "okPets_other": "{{count}} de vos {{total}} animaux se portent bien.",
+    "bothNeedCare": "Vos deux animaux ont un suivi à prévoir.",
+    "allNeedCare": "Vos {{total}} animaux ont un suivi à prévoir.",
     "notificationsA11y": "Notifications",
     "notificationsUnreadA11y_one": "Notifications, {{count}} non lue",
     "notificationsUnreadA11y_many": "Notifications, {{count}} non lues",
@@ -559,6 +561,11 @@
       "body": "Un chat, un chien ou tout autre compagnon. Cela prend moins d'une minute.",
       "action": "Ajoutez votre premier animal",
       "benefitsTitle": "Ce que vous obtiendrez"
+    },
+    "loadFailed": {
+      "title": "Impossible de charger vos animaux",
+      "body": "Vérifiez votre connexion, puis réessayez. Vos dossiers restent en sécurité.",
+      "action": "Réessayer"
     },
     "celebration": {
       "birthday": "Joyeux anniversaire, {{name}} !",
@@ -722,7 +729,9 @@
       "done": "Marqué comme administré : {{name}}",
       "doneFailed": "Impossible de marquer comme administré : {{name}}. Veuillez réessayer.",
       "deleted": "Vaccin supprimé",
-      "deleteFailed": "Impossible de supprimer le vaccin. Veuillez réessayer."
+      "deleteFailed": "Impossible de supprimer le vaccin. Veuillez réessayer.",
+      "rescheduled": "Vaccin reporté",
+      "rescheduleFailed": "Impossible de reporter le vaccin. Réessayez."
     },
     "confirmDone": {
       "title": "Marquer comme administré",
@@ -758,12 +767,16 @@
       "dueDateA11y": "Date d'échéance, {{date}}",
       "notSet": "non définie",
       "selectDueDate": "Choisir la date d'échéance",
-      "schedule": "Programmer"
+      "schedule": "Programmer",
+      "rescheduleTitle": "Reporter le vaccin",
+      "rescheduleSave": "Enregistrer la date"
     },
     "picker": {
       "cancel": "Annuler",
       "done": "OK"
-    }
+    },
+    "reschedule": "Reporter",
+    "rescheduleA11y": "Reporter {{name}}"
   },
   "reminders": {
     "title": "Rappels",
@@ -781,7 +794,8 @@
       "addFailed": "Impossible d'ajouter le rappel. Veuillez réessayer.",
       "added": "Rappel ajouté",
       "deleted": "Rappel supprimé",
-      "deleteFailed": "Impossible de supprimer le rappel. Veuillez réessayer."
+      "deleteFailed": "Impossible de supprimer le rappel. Veuillez réessayer.",
+      "refreshFailed": "Impossible d'actualiser vos rappels. Réessayez."
     },
     "form": {
       "title": "Nouveau rappel",
@@ -1131,9 +1145,9 @@
       "male": "Mâle",
       "female": "Femelle"
     },
-    "ageShort_one": "{{age}} an",
-    "ageShort_many": "{{age}} ans",
-    "ageShort_other": "{{age}} ans",
+    "ageShort_one": "{{age}}\u00a0an",
+    "ageShort_many": "{{age}}\u00a0ans",
+    "ageShort_other": "{{age}}\u00a0ans",
     "colors": {
       "peach": "Pêche",
       "skyBlue": "Bleu ciel",
@@ -1277,7 +1291,8 @@
       "youPlus_other": "Vous + {{count}} copropriétaires",
       "justYou": "Vous seul : invitez votre famille à devenir copropriétaire",
       "sharedWithYou": "Partagé avec vous",
-      "sharedWithYouBy": "Partagé avec vous par {{owner}}"
+      "sharedWithYouBy": "Partagé avec vous par {{owner}}",
+      "loadFailed": "Impossible de charger — appuyez pour réessayer"
     },
     "trend": {
       "steady": "Stable",
@@ -1402,7 +1417,10 @@
       "title": "Enregistrer le poids de {{name}}",
       "placeholder": "ex. 22,5",
       "hint": "Enregistré en {{unit}} : modifiez l'unité dans « Modifier les informations ».",
-      "submit": "Enregistrer le poids"
+      "submit": "Enregistrer le poids",
+      "sparklineA11y_one": "Évolution du poids sur {{count}} mesure",
+      "sparklineA11y_other": "Évolution du poids sur {{count}} mesures",
+      "sparklineA11y_many": "Évolution du poids sur {{count}} mesures"
     },
     "expense": {
       "title": "Ajouter une dépense pour {{name}}",
@@ -1425,7 +1443,9 @@
       "sendInvite": "Envoyer l'invitation",
       "sharedHint": "Partagé avec vous. Vous pouvez consulter et mettre à jour les dossiers de {{name}}.",
       "sharedHintBy": "Partagé avec vous par {{owner}}. Vous pouvez consulter et mettre à jour les dossiers de {{name}}.",
-      "leave": "Quitter cet animal"
+      "leave": "Quitter cet animal",
+      "loadFailed": "Impossible de charger votre équipe de soins. Vérifiez votre connexion et réessayez.",
+      "tryAgain": "Réessayer"
     },
     "vetShare": {
       "title": "Partager avec le vétérinaire",
@@ -1585,7 +1605,10 @@
     "remove": "Supprimer {{name}}",
     "confirmTitle": "Supprimer {{name}} ?",
     "confirmMessage": "Tous les dossiers seront définitivement supprimés. Cette action est irréversible.",
-    "confirmLabel": "Supprimer"
+    "confirmLabel": "Supprimer",
+    "removePhoto": "Retirer la photo",
+    "clearDateA11y": "Effacer {{field}}",
+    "invalidWeight": "Entrez un poids valide ou laissez ce champ vide"
   },
   "community": {
     "title": "Communauté",
@@ -1773,6 +1796,7 @@
     "errors": {
       "network": "Erreur réseau : {{cause}}",
       "networkUnknown": "inconnue",
+      "timeout": "La requête a expiré",
       "refreshFailed": "Impossible de renouveler votre session ({{status}})",
       "requestFailed": "La requête a échoué ({{status}})",
       "validation": "Erreur de validation",

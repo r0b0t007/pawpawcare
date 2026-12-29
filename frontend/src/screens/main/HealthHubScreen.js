@@ -1,16 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, TextInput, Pressable, Platform, StyleSheet,
+  View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
 import { useReminders, useRefreshRemindersOnFocus } from '../../hooks/useReminders';
 import { getPref } from '../../services/prefs';
-import { fmtShort, fmtDay, fmtDate, fmtClock, fmtWeekday, dayDiff, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
+import { dayKey, fmtShort, fmtDay, fmtDate, fmtClock, fmtWeekday, dayDiff, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
 import i18n, { useLocale, useTranslation } from '../../i18n';
 import { petById } from '../../utils/pets';
 import { reminderKind } from '../../utils/reminders';
@@ -22,6 +21,7 @@ import { ui, type, radii, motion, elevation, photos, vaultColors } from '../../t
 import {
   Card, Chip, Button, Sheet, PetFace, StatusPill, EmptyState, showToast,
 } from '../../components';
+import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // The Health hub answers "what's due, and when?" — grouped by time the way
 // people plan (Today / This week / Later), not by record type. Overdue items
@@ -85,11 +85,22 @@ export default function HealthHubScreen({ navigation }) {
   // (and re-run the memos below that build date strings).
   const locale = useLocale();
   const { t } = useTranslation();
-  const { lastSyncedAt, addVaccination, markVaccinationComplete, takeFailureNote } = useData();
+  const { lastSyncedAt, addVaccination, markVaccinationComplete, takeFailureNote, reloadData } = useData();
   const pets = usePetRecords();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
   const reminders = useReminders();
   useRefreshRemindersOnFocus();
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      // reloadData already refreshes pets and reminders in one pass.
+      const ok = await reloadData?.();
+      if (ok === false) showToast(t('home.loadFailed.title'));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [reloadData, t]);
 
   const [filter, setFilter] = useState('all');
   // The Health tab stays mounted — "today" must roll over at midnight.
@@ -171,28 +182,26 @@ export default function HealthHubScreen({ navigation }) {
             onPress: () => navigation.navigate('VaccinationTracker', { petId: v.pet.id }),
           };
         }),
-      ...(filter === 'all'
-        ? listedReminders
-            .filter((r) => r.next_fire_at || r.fire_at)
-            .map((r) => {
-              const pet = petById(pets, r.pet_id) || null;
-              const kind = reminderKind(r);
-              return {
-                key: `rem-${r.id}`,
-                date: new Date(r.next_fire_at || r.fire_at),
-                title: r.title,
-                sub: pet ? `${pet.name} · ${kind}` : kind,
-                pet,
-                icon: 'bell-outline',
-                // Backend reminders are delivered as local notifications on
-                // this device — the row can honestly state when. Vaccination
-                // rows never get this flag (their reminders are backend-created).
-                isReminder: true,
-                recurring: r.schedule_type === 'recurring',
-                onPress: () => navigation.navigate('Reminders'),
-              };
-            })
-        : []),
+      ...listedReminders
+        .filter((r) => (filter === 'all' || (r.pet_id != null && String(r.pet_id) === String(filter))) && (r.next_fire_at || r.fire_at))
+        .map((r) => {
+          const pet = petById(pets, r.pet_id) || null;
+          const kind = reminderKind(r);
+          return {
+            key: `rem-${r.id}`,
+            date: new Date(r.next_fire_at || r.fire_at),
+            title: r.title,
+            sub: pet ? `${pet.name} · ${kind}` : kind,
+            pet,
+            icon: 'bell-outline',
+            // Backend reminders are delivered as local notifications on
+            // this device — the row can honestly state when. Vaccination
+            // rows never get this flag (their reminders are backend-created).
+            isReminder: true,
+            recurring: r.schedule_type === 'recurring',
+            onPress: () => navigation.navigate('Reminders'),
+          };
+        }),
     ]
       .filter((item) => !Number.isNaN(item.date.getTime()))
       // A one-off reminder is a moment: once it has fired (even earlier
@@ -240,13 +249,8 @@ export default function HealthHubScreen({ navigation }) {
     setRecPetId(filter !== 'all' ? filter : pets[0].id);
     setRecName('');
     setRecDate(defaultDueDate());
+    setShowDatePicker(false);
     setSheetOpen(true);
-  };
-
-  const onDateChange = (event, selectedDate) => {
-    if (Platform.OS === 'android') setShowDatePicker(false);
-    if (event.type === 'dismissed') return;
-    if (selectedDate) setRecDate(selectedDate);
   };
 
   // One record per tap: the in-flight guard is a ref, so two taps in one
@@ -257,7 +261,7 @@ export default function HealthHubScreen({ navigation }) {
     return run('record', async () => {
       const saved = await addVaccination(recPet.id, {
         name: recName.trim(),
-        dueDate: recDate.toISOString().split('T')[0],
+        dueDate: dayKey(recDate),
         status: 'upcoming',
         administeredDate: null,
       });
@@ -265,6 +269,7 @@ export default function HealthHubScreen({ navigation }) {
         showToast(takeFailureNote() || t('health.toast.saveFailed'));
         return;
       }
+      setShowDatePicker(false);
       setSheetOpen(false);
       showToast(t('health.toast.saved'));
       maybeAsk(); // a vaccine reminder was just set up (CHW-230)
@@ -277,7 +282,16 @@ export default function HealthHubScreen({ navigation }) {
     if (recType === 'vetVisit') {
       navigation.navigate('MedicalRecords', { petId: recPet.id, petName: recPet.name });
     } else {
-      navigation.navigate('Pets', { screen: 'PetProfile', params: { petId: recPet.id } });
+      navigation.navigate('Pets', {
+        screen: 'PetProfile',
+        initial: false,
+        params: {
+          petId: recPet.id,
+          initialSegment: recType === 'medication' ? 'health' : 'overview',
+          openSheet: recType,
+          openNonce: Date.now(),
+        },
+      });
     }
   };
 
@@ -358,9 +372,20 @@ export default function HealthHubScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
+      >
         <View style={styles.header}>
-          <Text style={[type.screenTitle, { color: ui.ink }]}>{t('health.title')}</Text>
+          <Text style={[type.screenTitle, { color: ui.ink }]} accessibilityRole="header">{t('health.title')}</Text>
           {lastSyncedAt != null && (
             <View style={styles.syncRow}>
               <MaterialCommunityIcons name="cloud-check" size={13} color={ui.ringOk} />
@@ -410,7 +435,7 @@ export default function HealthHubScreen({ navigation }) {
               body={t('health.noPets.body')}
               actionLabel={t('health.noPets.action')}
               actionIcon="plus"
-              onAction={() => navigation.navigate('Pets', { screen: 'AddPet' })}
+              onAction={() => navigation.navigate('Pets', { screen: 'AddPet', initial: false })}
               style={styles.empty}
             />
           )
@@ -464,10 +489,11 @@ export default function HealthHubScreen({ navigation }) {
                     onPress={() => openVault(p)}
                     accessibilityRole="button"
                     accessibilityLabel={t('health.vault.petTitle', { name: p.name })}
-                    hitSlop={6}
-                    style={({ pressed }) => pressed && { opacity: motion.pressOpacity }}
+                    style={({ pressed }) => [styles.vaultFaceBtn, pressed && { opacity: motion.pressOpacity }]}
                   >
-                    <PetFace pet={p} size={30} />
+                    <View style={styles.vaultFaceHalo}>
+                      <PetFace pet={p} size={32} ring={false} />
+                    </View>
                   </Pressable>
                 ))}
               </View>
@@ -507,7 +533,21 @@ export default function HealthHubScreen({ navigation }) {
         <Button pill icon="plus" label={t('health.addRecord')} onPress={openSheet} style={styles.fab} />
       )}
 
-      <Sheet visible={sheetOpen} onClose={() => setSheetOpen(false)} title={t('health.sheet.title')}>
+      <Sheet
+        visible={sheetOpen}
+        onClose={() => {
+          setShowDatePicker(false);
+          setSheetOpen(false);
+        }}
+        title={t('health.sheet.title')}
+        style={{ maxHeight: '88%' }}
+      >
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ gap: 14 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         <View>
           <Text style={[type.sectionLabel, styles.fieldLabel, { color: ui.subtle }]}>{t('health.sheet.type')}</Text>
           <View style={styles.chipWrap}>
@@ -557,31 +597,35 @@ export default function HealthHubScreen({ navigation }) {
               </Text>
               <MaterialCommunityIcons name="pencil-outline" size={16} color={ui.faint} />
             </Pressable>
-            {showDatePicker && (
-              <DateTimePicker
-                value={recDate}
-                mode="date"
-                minimumDate={new Date()}
-                onChange={onDateChange}
-              />
-            )}
-            <Button
-              label={t('health.sheet.saveOn', { date: fmtShort(recDate) })}
-              onPress={saveVaccine}
-              disabled={!recName.trim() || isBusy('record')}
+            <DateTimePickerModal
+              visible={showDatePicker}
+              value={recDate}
+              mode="date"
+              inline
+              minimumDate={new Date()}
+              onConfirm={setRecDate}
+              onClose={() => setShowDatePicker(false)}
             />
           </>
         ) : (
-          <>
-            <Text style={styles.redirectHint}>
-              {recType === 'vetVisit'
-                ? t('health.sheet.vetVisitHint', { name: recPet?.name ?? t('health.sheet.thePet') })
-                : recType === 'medication'
-                  ? t('health.sheet.medicationHint', { name: recPet?.name ?? t('health.sheet.thePet') })
-                  : t('health.sheet.weightHint', { name: recPet?.name ?? t('health.sheet.thePet') })}
-            </Text>
-            <Button label={t('health.sheet.continue')} onPress={continueElsewhere} />
-          </>
+          <Text style={styles.redirectHint}>
+            {recType === 'vetVisit'
+              ? t('health.sheet.vetVisitHint', { name: recPet?.name ?? t('health.sheet.thePet') })
+              : recType === 'medication'
+                ? t('health.sheet.medicationHint', { name: recPet?.name ?? t('health.sheet.thePet') })
+                : t('health.sheet.weightHint', { name: recPet?.name ?? t('health.sheet.thePet') })}
+          </Text>
+        )}
+        </ScrollView>
+
+        {recType === 'vaccine' ? (
+          <Button
+            label={t('health.sheet.saveOn', { date: fmtShort(recDate) })}
+            onPress={saveVaccine}
+            disabled={!recName.trim() || isBusy('record')}
+          />
+        ) : (
+          <Button label={t('health.sheet.continue')} onPress={continueElsewhere} />
         )}
       </Sheet>
       {notificationsPrompt}
@@ -685,7 +729,18 @@ const styles = StyleSheet.create({
   },
   vaultTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 15, color: ui.ink },
   vaultSub: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, color: VAULT.fg, marginTop: 1 },
-  vaultFaces: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  vaultFaces: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6, marginLeft: -4 },
+  vaultFaceBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vaultFaceHalo: {
+    backgroundColor: ui.surface,
+    padding: 2.5,
+    borderRadius: 999,
+  },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',

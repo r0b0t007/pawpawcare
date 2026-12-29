@@ -1,0 +1,363 @@
+// Guards CSP compliance, the vaccine due-date calculator, mobile nav scoping,
+// above-the-fold hero image loading, and script.js defensive/bfcache behavior.
+// Run: node --test "tests/website/*.test.mjs" (CI: "Website & tooling tests").
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
+import { describe, test } from "node:test";
+import vm from "node:vm";
+
+import { SITE, htmlFiles } from "../../tools/bump-asset-versions.mjs";
+
+const ALLOWED_INLINE_SCRIPT_TYPES = new Set(["application/ld+json", "application/json"]);
+
+function stripComments(html) {
+  return html.replace(/<!--[\s\S]*?-->/g, "");
+}
+
+function parseAttributes(attrText) {
+  const attrs = new Map();
+  const re = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (const m of attrText.matchAll(re)) {
+    const name = m[1].toLowerCase();
+    const value = m[2] ?? m[3] ?? m[4] ?? "";
+    attrs.set(name, value);
+  }
+  return attrs;
+}
+
+function findInlineScriptViolations(html) {
+  const clean = stripComments(html);
+  const violations = [];
+  for (const m of clean.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs = parseAttributes(m[1]);
+    const body = m[2];
+    const hasSrc = attrs.has("src") && attrs.get("src").trim().length > 0;
+    if (hasSrc) continue;
+
+    const type = (attrs.get("type") || "").trim().toLowerCase();
+    if (!ALLOWED_INLINE_SCRIPT_TYPES.has(type)) {
+      violations.push(`executable inline <script${m[1]}>`);
+      continue;
+    }
+    try {
+      JSON.parse(body);
+    } catch (err) {
+      violations.push(`invalid JSON in <script type="${type}">: ${err.message}`);
+    }
+  }
+  return violations;
+}
+
+function findInlineHandlerViolations(html) {
+  // Strip comments and raw-text elements so we inspect real HTML element tags only.
+  const clean = stripComments(html).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  const violations = [];
+  for (const m of clean.matchAll(/<([a-z][a-z0-9:-]*)\b([^>]*?)>/gi)) {
+    const tag = m[1];
+    const attrs = parseAttributes(m[2]);
+    for (const attr of attrs.keys()) {
+      if (/^on[a-z]+$/i.test(attr)) {
+        violations.push(`<${tag}> has inline event handler "${attr}"`);
+      }
+    }
+  }
+  return violations;
+}
+
+describe("CSP compliance across every HTML page", () => {
+  const pages = htmlFiles();
+
+  test("discovers all website HTML pages", () => {
+    assert.ok(pages.length >= 11, `expected at least 11 HTML pages, found ${pages.length}`);
+  });
+
+  test("zero executable inline <script> tags across website/", () => {
+    const problems = [];
+    for (const page of pages) {
+      const html = readFileSync(page, "utf8");
+      for (const v of findInlineScriptViolations(html)) {
+        problems.push(`${relative(SITE, page)}: ${v}`);
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  test("zero inline on*= event handlers across website/", () => {
+    const problems = [];
+    for (const page of pages) {
+      const html = readFileSync(page, "utf8");
+      for (const v of findInlineHandlerViolations(html)) {
+        problems.push(`${relative(SITE, page)}: ${v}`);
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  test("scanner catches executable inline scripts and inline event handlers", () => {
+    assert.equal(findInlineScriptViolations("<script>alert(1)</script>").length, 1);
+    assert.equal(findInlineScriptViolations('<script type="text/javascript">x()</script>').length, 1);
+    assert.equal(findInlineScriptViolations('<script type="application/json">{"ok":true}</script>').length, 0);
+    assert.equal(findInlineScriptViolations('<script type="application/ld+json">{bad</script>').length, 1);
+    assert.equal(findInlineHandlerViolations('<button onclick="go()">Go</button>').length, 1);
+    assert.equal(findInlineHandlerViolations("<img src=/a.png onerror=x()>").length, 1);
+    assert.equal(findInlineHandlerViolations('<a href="/" data-cookie-settings>Cookie settings</a>').length, 0);
+  });
+});
+
+// Minimal DOM mock for testing browser scripts under Node without dependencies.
+function makeElement(tag) {
+  const listeners = new Map();
+  const children = [];
+  const classes = new Set();
+  const attrs = new Map();
+  const el = {
+    tagName: tag.toUpperCase(),
+    className: "",
+    style: {},
+    dataset: {},
+    disabled: false,
+    value: "",
+    _text: "",
+    children,
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+      toggle: (c, force) => {
+        const next = force === undefined ? !classes.has(c) : Boolean(force);
+        if (next) classes.add(c);
+        else classes.delete(c);
+        return next;
+      },
+    },
+    get textContent() {
+      if (children.length === 0) return this._text;
+      return children.map((c) => c.textContent).join("");
+    },
+    set textContent(v) {
+      this._text = String(v);
+      children.length = 0;
+    },
+    appendChild(child) {
+      children.push(child);
+      return child;
+    },
+    cloneNode() {
+      const copy = makeElement(tag);
+      copy.className = el.className;
+      copy._text = el._text;
+      for (const [k, v] of attrs) copy.setAttribute(k, v);
+      return copy;
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of listeners.get(type) || []) fn(event);
+    },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  };
+  return el;
+}
+
+describe("vaccine-calculator.js across EN, FR, ES", () => {
+  const calcSource = readFileSync(`${SITE}vaccine-calculator.js`, "utf8");
+  const pages = [
+    { file: "vaccine-schedule/index.html", dogFirst: "DHPP #1", catFirst: "FVRCP #1", pastMarker: "likely done" },
+    { file: "fr/vaccine-schedule/index.html", dogFirst: "CHPPi n°\u00a01", catFirst: "Typhus-coryza (RCP) n°\u00a01", pastMarker: "probablement déjà fait" },
+    { file: "es/vaccine-schedule/index.html", dogFirst: "Polivalente (DHPPi), 1.ª dosis", catFirst: "Trivalente felina, 1.ª dosis", pastMarker: "seguramente ya puesta" },
+  ];
+
+  for (const { file, dogFirst, catFirst, pastMarker } of pages) {
+    test(`${file}: loads external calculator and renders dog/cat schedules from #vx-config`, () => {
+      const html = readFileSync(`${SITE}${file}`, "utf8");
+      assert.match(html, /<script src="\/vaccine-calculator\.js\?v=[0-9a-f]{10}" defer><\/script>/);
+
+      const configMatch = html.match(/<script type="application\/json" id="vx-config">([\s\S]*?)<\/script>/);
+      assert.ok(configMatch, `${file} missing #vx-config`);
+      const config = JSON.parse(configMatch[1]);
+      assert.equal(config.schedules.dog.length, 5);
+      assert.equal(config.schedules.cat.length, 5);
+
+      const species = makeElement("select");
+      species.value = "dog";
+      const dob = makeElement("input");
+      const out = makeElement("div");
+      const configEl = makeElement("script");
+      configEl.textContent = configMatch[1];
+
+      const byId = { "vx-species": species, "vx-dob": dob, "vx-results": out, "vx-config": configEl };
+      const document = {
+        getElementById: (id) => byId[id] || null,
+        createElement: (tag) => makeElement(tag),
+      };
+
+      vm.runInNewContext(calcSource, { document, Intl, Date, Array, isNaN });
+
+      // Past birth date -> all 5 doses marked past + note paragraph
+      dob.value = "2020-01-01";
+      dob.dispatch("input");
+      assert.equal(out.children.length, 6);
+      assert.ok(out.children[0].textContent.includes(dogFirst));
+      assert.ok(out.children[0].children[1].className.includes("past"));
+      assert.ok(out.children[0].children[1].textContent.includes(pastMarker));
+      assert.equal(out.children[5].textContent, config.note);
+
+      // Switch to cat + future birth date -> none marked past
+      species.value = "cat";
+      dob.value = "2099-06-01";
+      species.dispatch("change");
+      assert.equal(out.children.length, 6);
+      assert.ok(out.children[0].textContent.includes(catFirst));
+      assert.equal(out.children[0].children[1].className, "vx-date");
+      assert.ok(!out.children[0].children[1].textContent.includes(pastMarker));
+    });
+  }
+});
+
+describe("mobile nav CSS scoping and hero image loading", () => {
+  test("style.css scopes mobile nav rules to #primary-nav and compacts 320px header + footer targets", () => {
+    const css = readFileSync(`${SITE}style.css`, "utf8");
+    assert.match(css, /\.site-header\s+#primary-nav\s*\{/);
+    assert.match(css, /\.site-header\.nav-open\s+#primary-nav\s*\{/);
+    assert.doesNotMatch(css, /\.site-header(?:\.nav-open)?\s+nav\b/);
+    assert.match(css, /@media\s*\(max-width:\s*390px\)/);
+    assert.match(css, /\.site-header\.nav-open\s+\.lang-switch-drawer\s*\{/);
+    assert.match(css, /\.site-footer\s+\.nav-links\s+a,\s*\n\.lang-switch-footer\s+a\s*\{[^}]*min-height:\s*36px/);
+    assert.match(css, /\.hero-copy[^{]*\{[^}]*min-width:\s*0/);
+    assert.match(css, /\.site-header\s*\{[^}]*background:\s*var\(--paper\)/);
+    assert.match(css, /\.site-header\.nav-open\s+#primary-nav\s*\{[^}]*overflow-y:\s*auto/);
+  });
+
+  test("hero H1 contains no &nbsp; and vaccine tables adapt cleanly at <=480px across EN, FR, ES", () => {
+    for (const file of ["index.html", "fr/index.html", "es/index.html"]) {
+      const html = readFileSync(`${SITE}${file}`, "utf8");
+      const h1 = html.match(/<h1 id="hero-title">([\s\S]*?)<\/h1>/);
+      assert.ok(h1, `${file} missing #hero-title`);
+      assert.doesNotMatch(h1[1], /&nbsp;|&#160;|&#xa0;|\u00a0/i, `${file} hero H1 must not chain words with non-breaking spaces (overflows 320px)`);
+    }
+    for (const file of ["vaccine-schedule/index.html", "fr/vaccine-schedule/index.html", "es/vaccine-schedule/index.html"]) {
+      const html = readFileSync(`${SITE}${file}`, "utf8");
+      assert.match(html, /@media\s*\(max-width:\s*700px\)\s*\{\s*\.vx-row\s*\{[^}]*flex-direction:\s*column[^}]*\}\s*\.vx-date\s*\{[^}]*white-space:\s*normal/);
+      assert.match(html, /@media\s*\(max-width:\s*480px\)\s*\{\s*table\.vx-table\s*\{[^}]*table-layout:\s*fixed/);
+    }
+  });
+
+  test("_headers CSP keeps script-src free of unsafe-inline and unconsented third-party analytics", () => {
+    const headers = readFileSync(`${SITE}_headers`, "utf8");
+    const cspLine = headers.split(/\r?\n/).find((l) => l.includes("Content-Security-Policy:"));
+    assert.ok(cspLine, "missing Content-Security-Policy header");
+    const scriptSrc = cspLine.match(/script-src\s+([^;]+)/)?.[1] || "";
+    assert.ok(!scriptSrc.includes("unsafe-inline"));
+    assert.ok(!cspLine.includes("cloudflareinsights.com"), "privacy policy promises opt-in GA only");
+  });
+
+  test("above-the-fold hero phone mockup is not lazy-loaded on EN, FR, ES", () => {
+    for (const file of ["index.html", "fr/index.html", "es/index.html"]) {
+      const html = readFileSync(`${SITE}${file}`, "utf8");
+      const phoneHero = html.match(/<div class="phone phone-hero">[\s\S]*?<\/div>\s*<\/div>/);
+      assert.ok(phoneHero, `${file} missing .phone-hero`);
+      assert.doesNotMatch(phoneHero[0], /loading\s*=\s*["']?lazy/i, `${file} hero phone image should not be lazy-loaded`);
+    }
+  });
+});
+
+describe("script.js defensive guards and bfcache restore", () => {
+  const scriptSource = readFileSync(`${SITE}script.js`, "utf8");
+
+  test("does not throw when #site-header is absent and restores disabled waitlist button on pageshow", () => {
+    const form = makeElement("form");
+    const submitBtn = makeElement("button");
+    submitBtn.textContent = "Get the free preview";
+    form.querySelector = (sel) => (sel === 'button[type="submit"]' ? submitBtn : null);
+
+    const winListeners = new Map();
+    const window = {
+      scrollY: 0,
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      dispatch(type, event = {}) {
+        for (const fn of winListeners.get(type) || []) fn(event);
+      },
+    };
+    const document = {
+      documentElement: Object.assign(makeElement("html"), { lang: "en" }),
+      getElementById: () => null, // intentionally no #site-header
+      querySelector: () => null,
+      querySelectorAll(sel) {
+        if (sel === 'form[name="waitlist"]') return [form];
+        if (sel === 'form[name="waitlist"] button[type="submit"]') return [submitBtn];
+        return [];
+      },
+      addEventListener() {},
+    };
+
+    vm.runInNewContext(scriptSource, { window, document, setTimeout });
+
+    // Submit disables button and changes text
+    form.dispatch("submit");
+    assert.equal(submitBtn.disabled, true);
+    assert.equal(submitBtn.textContent, "Joining…");
+
+    // Back navigation from bfcache fires pageshow and restores button
+    window.dispatch("pageshow", { persisted: true });
+    assert.equal(submitBtn.disabled, false);
+    assert.equal(submitBtn.textContent, "Get the free preview");
+  });
+
+  test("clones header language links into mobile drawer and swaps menu icon on toggle", () => {
+    const header = makeElement("header");
+    const primaryNav = makeElement("nav");
+    const headerLang = makeElement("nav");
+    headerLang.setAttribute("aria-label", "Language");
+    const enLink = makeElement("a");
+    enLink.textContent = "English";
+    const frLink = makeElement("a");
+    frLink.textContent = "Français";
+    headerLang.querySelectorAll = (sel) => (sel === "a" ? [enLink, frLink] : []);
+
+    const navToggle = makeElement("button");
+    const togglePath = makeElement("path");
+    navToggle.querySelector = (sel) => (sel === "svg path" ? togglePath : null);
+
+    header.querySelector = (sel) => (sel === ".header-actions .lang-switch" ? headerLang : null);
+    header.querySelectorAll = () => [];
+    header.contains = () => true;
+
+    const document = {
+      documentElement: Object.assign(makeElement("html"), { lang: "en" }),
+      getElementById: (id) => (id === "site-header" ? header : id === "primary-nav" ? primaryNav : null),
+      createElement: (tag) => makeElement(tag),
+      querySelector: (sel) => (sel === ".nav-toggle" ? navToggle : null),
+      querySelectorAll: () => [],
+      addEventListener() {},
+    };
+    const window = { scrollY: 0, addEventListener() {} };
+
+    vm.runInNewContext(scriptSource, { window, document, setTimeout });
+
+    assert.equal(primaryNav.children.length, 1);
+    assert.equal(primaryNav.children[0].className, "lang-switch lang-switch-drawer");
+    assert.equal(primaryNav.children[0].getAttribute("role"), "group");
+    assert.equal(primaryNav.children[0].children.length, 2);
+
+    navToggle.dispatch("click");
+    assert.equal(header.classList.contains("nav-open"), true);
+    assert.equal(navToggle.getAttribute("aria-expanded"), "true");
+    assert.equal(navToggle.getAttribute("aria-label"), "Close menu");
+    assert.equal(togglePath.getAttribute("d"), "M6 6l12 12M18 6l-12 12");
+
+    navToggle.dispatch("click");
+    assert.equal(header.classList.contains("nav-open"), false);
+    assert.equal(navToggle.getAttribute("aria-expanded"), "false");
+    assert.equal(togglePath.getAttribute("d"), "M3 6h18M3 12h18M3 18h18");
+  });
+});

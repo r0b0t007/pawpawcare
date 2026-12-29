@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Image, Pressable } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -32,6 +32,9 @@ export default function PetCard({
   const pair = petPair(color);
   const s = status ? PET_STATUS[status] : null;
   const [pressed, setPressed] = useState(false);
+  const [imgError, setImgError] = useState(false);
+  useEffect(() => { setImgError(false); }, [photo]);
+  const showPhoto = !!photo && !imgError;
 
   return (
     <AnimatedPressable
@@ -70,9 +73,9 @@ export default function PetCard({
           justifyContent: 'center',
         }}
       >
-        {photo ? (
+        {showPhoto ? (
           <>
-            <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} />
+            <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} onError={() => setImgError(true)} />
             <View
               style={{
                 position: 'absolute',
@@ -107,8 +110,8 @@ export default function PetCard({
         </Text>
         {meta ? (
           <Text
-            numberOfLines={1}
-            style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, lineHeight: 17, color: pair.fg }}
+            numberOfLines={2}
+            style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, lineHeight: 16, color: pair.fg, marginTop: 1 }}
           >
             {meta}
           </Text>

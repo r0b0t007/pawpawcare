@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, StyleSheet, BackHandler,
-  ScrollView, KeyboardAvoidingView, Platform, Modal, Image, ActivityIndicator,
+  ScrollView, KeyboardAvoidingView, Platform, Image, ActivityIndicator,
 } from 'react-native';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
@@ -14,12 +13,13 @@ import { useData } from '../../context/DataContext';
 import { pickAndUploadImage } from '../../services/imagePicker';
 import { track } from '../../services/analytics';
 import { useInFlight } from '../../hooks/useInFlight';
-import { fmtFull, parseDay } from '../../utils/dates';
+import { dayKey, fmtFull, parseDay } from '../../utils/dates';
 import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue } from '../../utils/pets';
 import { resolveAsset } from '../../config';
 import { ui, radii, type, motion, petPair, photos, scrim, PET_COLOR_PAIRS } from '../../theme';
 import { Button, Card, Chip, StepProgress, Toggle, showToast, speciesIcon } from '../../components';
+import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Add pet = three small questions, one per screen (species → name + photo →
 // optional details), then a calm success moment that suggests the next step
@@ -143,14 +143,11 @@ export default function AddPetScreen({ navigation }) {
 
   const formatDate = (iso) => (iso ? fmtFull(parseDay(iso)) : null);
 
-  const onDateChange = (event, selectedDate) => {
+  const onDateConfirm = (selectedDate) => {
     const field = datePickerField;
-    if (Platform.OS === 'android') setDatePickerField(null);
-    if (event.type === 'dismissed' || !field) return;
-    if (selectedDate) {
-      const iso = selectedDate.toISOString().split('T')[0];
-      set(field, iso);
-    }
+    if (!field || !selectedDate) return;
+    const iso = dayKey(selectedDate);
+    if (iso) set(field, iso);
   };
 
   const buildData = (skipDetails = false) => ({
@@ -517,10 +514,15 @@ export default function AddPetScreen({ navigation }) {
 
   if (created) {
     const name = created.name;
+    // Prefer the saved pet photo over the decorative stock hug; never show an
+    // unsaved localPreview whose upload failed.
+    const heroSource = created.avatarUrl
+      ? { uri: resolveAsset(created.avatarUrl) }
+      : photos.successHug;
     return (
       <View style={styles.safe}>
         <Image
-          source={photos.successHug}
+          source={heroSource}
           style={styles.successPhoto}
           resizeMode="cover"
           accessibilityIgnoresInvertColors
@@ -581,7 +583,7 @@ export default function AddPetScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.header}>
           <View style={styles.topRow}>
             <Pressable
@@ -642,44 +644,17 @@ export default function AddPetScreen({ navigation }) {
         </View>
       </KeyboardAvoidingView>
 
-      {/* Android date picker */}
-      {!!datePickerField && Platform.OS === 'android' && (
-        <DateTimePicker
-          value={pickerValue}
-          mode="date"
-          display="default"
-          maximumDate={new Date()}
-          onChange={onDateChange}
-        />
-      )}
-
-      {/* iOS date picker modal */}
-      {Platform.OS === 'ios' && (
-        <Modal visible={!!datePickerField} transparent animationType="slide">
-          <View style={styles.iosPickerOverlay}>
-            <View style={styles.iosPickerSheet}>
-              <View style={styles.sheetHandle} />
-              <View style={styles.iosPickerHeader}>
-                <Pressable accessibilityRole="button" onPress={() => setDatePickerField(null)} hitSlop={HIT}>
-                  <Text style={styles.iosPickerCancel}>{t('addPet.cancel')}</Text>
-                </Pressable>
-                <Text style={styles.iosPickerTitle}>{datePickerField === 'adoptedOn' ? t('addPet.gotchaDay') : t('addPet.birthday')}</Text>
-                <Pressable accessibilityRole="button" onPress={() => setDatePickerField(null)} hitSlop={HIT}>
-                  <Text style={styles.iosPickerDone}>{t('addPet.done')}</Text>
-                </Pressable>
-              </View>
-              <DateTimePicker
-                value={pickerValue}
-                mode="date"
-                display="spinner"
-                maximumDate={new Date()}
-                onChange={onDateChange}
-                style={{ width: '100%' }}
-              />
-            </View>
-          </View>
-        </Modal>
-      )}
+      <DateTimePickerModal
+        visible={!!datePickerField}
+        value={pickerValue}
+        mode="date"
+        title={datePickerField === 'adoptedOn' ? t('addPet.gotchaDay') : t('addPet.birthday')}
+        cancelLabel={t('addPet.cancel')}
+        doneLabel={t('addPet.done')}
+        maximumDate={new Date()}
+        onConfirm={onDateConfirm}
+        onClose={() => setDatePickerField(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -914,34 +889,4 @@ const styles = StyleSheet.create({
   winDivider: { borderBottomWidth: 1, borderBottomColor: ui.hairline },
   winTitle: { ...type.rowTitle, fontSize: 15, color: ui.ink },
   winSub: { ...type.secondary, color: ui.sub, marginTop: 1 },
-
-  // iOS date picker
-  iosPickerOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: ui.overlay },
-  iosPickerSheet: {
-    backgroundColor: ui.surface,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
-    paddingBottom: 40,
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: ui.faint,
-    alignSelf: 'center',
-    marginTop: 12,
-    marginBottom: 4,
-  },
-  iosPickerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: ui.hairline,
-  },
-  iosPickerTitle: { ...type.cardTitleSm, color: ui.ink },
-  iosPickerCancel: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 14, color: ui.sub },
-  iosPickerDone: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: ui.accent },
 });

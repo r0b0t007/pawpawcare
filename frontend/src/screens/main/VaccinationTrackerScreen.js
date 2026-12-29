@@ -1,19 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet, Modal, Platform,
+  View, Text, ScrollView, Pressable, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
 import { ui, type, radii, petPair, photos } from '../../theme';
 import { emptyPhotoFor } from '../../utils/pets';
 import { Card, Button, Sheet, ConfirmDialog, EmptyState, PetFace, StatusPill, showToast, ScreenHeader, DeleteButton, TextField } from '../../components';
+import DateTimePickerModal from '../../components/DateTimePickerModal';
 import { useInFlight } from '../../hooks/useInFlight';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useToday } from '../../hooks/useToday';
-import { fmtFull, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
+import { dayKey, fmtFull, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
 import { useLocale, useTranslation } from '../../i18n';
 
 // "Lively & Light" vaccine tracker: the pet's face on its identity tint, one
@@ -21,9 +21,6 @@ import { useLocale, useTranslation } from '../../i18n';
 // the Health hub groups them — Needs attention / Upcoming / Done. Each open
 // record shows its status exactly once (a pill, or a quiet relative date for
 // records that aren't due yet). One primary action: "Add vaccine".
-
-const hit = { top: 8, bottom: 8, left: 8, right: 8 };
-// 44pt target around a small icon.
 
 // 'Oct 12, 2026' (null for a missing date, so callers can fall back).
 const formatDisplay = (iso) => (iso ? fmtFull(parseDay(iso)) : null);
@@ -47,20 +44,24 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
-  const { petId } = route.params;
-  const { addVaccination, markVaccinationComplete, deleteVaccination, takeFailureNote } = useData();
+  const { petId, rescheduleVaccinationId } = route.params;
+  const { addVaccination, rescheduleVaccination, markVaccinationComplete, deleteVaccination, takeFailureNote } = useData();
   const pets = usePetRecords();
   const pet = pets.find((p) => p.id === petId);
 
   const [modal, setModal] = useState(false);
+  const [editingVax, setEditingVax] = useState(null);
   const [form, setForm] = useState({ name: '', dueDate: '' });
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [savedDueDate, setSavedDueDate] = useState('');
   const [confirm, setConfirm] = useState(null);
+  const handledRescheduleRef = useRef(null);
 
-  // Hooks above the early return (hook order): one add per tap, and "today"
-  // that rolls over at midnight for the relative dates and overdue labels.
+  // Hooks above the early return (hook order): one add/save per tap, "today"
+  // rolling over at midnight, and the post-schedule notification prompt.
   const { run, isBusy } = useInFlight();
   const today = useToday();
+  const { maybeAsk, prompt: notificationsPrompt } = useNotificationsPrompt();
 
   const groups = useMemo(() => {
     const vaccinations = pet?.vaccinations || [];
@@ -75,30 +76,86 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
     };
   }, [pet?.vaccinations]);
 
+  // Dashboard's "Reschedule" CTA passes rescheduleVaccinationId so the user
+  // lands straight inside the date-edit sheet for that exact vaccine. Clear
+  // the param right away so cancelling and tapping Reschedule again works.
+  useEffect(() => {
+    if (!rescheduleVaccinationId || !pet) return;
+    if (handledRescheduleRef.current === rescheduleVaccinationId) return;
+    const target = (pet.vaccinations || []).find(
+      (v) => String(v.id) === String(rescheduleVaccinationId) && v.status !== 'completed',
+    );
+    if (!target) return;
+    handledRescheduleRef.current = rescheduleVaccinationId;
+    navigation.setParams?.({ rescheduleVaccinationId: undefined });
+    setEditingVax(target);
+    setForm({ name: target.name || '', dueDate: target.dueDate ? String(target.dueDate).split('T')[0] : '' });
+    setShowDatePicker(false);
+    setModal(true);
+  }, [rescheduleVaccinationId, pet, navigation]);
+
   if (!pet) return null;
 
   const { needs, upcoming, done } = groups;
   const hasAny = needs.length + upcoming.length + done.length > 0;
   const pair = petPair(pet.color);
 
-  const dueDateObj = form.dueDate ? parseDay(form.dueDate) : new Date();
+  const dueDateObj = form.dueDate ? parseDay(form.dueDate) : null;
 
-  const onDateChange = (event, selectedDate) => {
-    if (Platform.OS === 'android') setShowDatePicker(false);
-    if (event.type === 'dismissed') return;
-    if (selectedDate) {
-      setForm((f) => ({ ...f, dueDate: selectedDate.toISOString().split('T')[0] }));
-    }
+  const openAddSheet = () => {
+    setEditingVax(null);
+    setForm({ name: '', dueDate: '' });
+    setShowDatePicker(false);
+    setModal(true);
   };
 
-  const closeSheet = () => { setModal(false); setForm({ name: '', dueDate: '' }); };
-  // A vaccine reminder was just scheduled: the moment to offer notifications
-  // (CHW-230). maybeAsk waits for the sheet to finish closing.
-  const { maybeAsk, prompt: notificationsPrompt } = useNotificationsPrompt();
+  const openRescheduleSheet = (vax) => {
+    setEditingVax(vax);
+    setForm({ name: vax.name || '', dueDate: vax.dueDate ? String(vax.dueDate).split('T')[0] : '' });
+    setShowDatePicker(false);
+    setModal(true);
+  };
 
-  const handleAdd = () => {
+  const openDatePicker = () => {
+    setSavedDueDate(form.dueDate);
+    setShowDatePicker(true);
+  };
+
+  const onDateConfirm = (selectedDate) => {
+    const iso = dayKey(selectedDate);
+    if (iso) setForm((f) => ({ ...f, dueDate: iso }));
+  };
+
+  const onDateCancel = () => {
+    setForm((f) => ({ ...f, dueDate: savedDueDate }));
+  };
+
+  const closeSheet = () => {
+    setShowDatePicker(false);
+    setModal(false);
+    setEditingVax(null);
+    setForm({ name: '', dueDate: '' });
+    handledRescheduleRef.current = null;
+  };
+
+  const handleSave = () => {
     if (!form.name.trim() || !form.dueDate) return undefined;
-    return run('add', async () => {
+    if (editingVax) {
+      const targetId = editingVax.id;
+      return run('save', async () => {
+        const saved = await rescheduleVaccination(petId, targetId, {
+          name: form.name.trim(),
+          dueDate: form.dueDate,
+        });
+        if (!saved) {
+          showToast(takeFailureNote() || t('vaccines.toast.rescheduleFailed'));
+          return;
+        }
+        closeSheet();
+        showToast(t('vaccines.toast.rescheduled'));
+      });
+    }
+    return run('save', async () => {
       const saved = await addVaccination(petId, {
         name: form.name.trim(),
         dueDate: form.dueDate,
@@ -163,6 +220,14 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
         </View>
         {!pill && <Text style={styles.rowWhen}>{relativeDay(date, today)}</Text>}
         <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
+        <Pressable
+          onPress={() => openRescheduleSheet(vax)}
+          accessibilityRole="button"
+          accessibilityLabel={t('vaccines.rescheduleA11y', { name: vax.name })}
+          style={({ pressed }) => [styles.rescheduleBtn, pressed && { backgroundColor: ui.pressTint }]}
+        >
+          <MaterialCommunityIcons name="calendar-edit" size={18} color={ui.accent} />
+        </Pressable>
         <DeleteButton label={t('vaccines.deleteA11y', { name: vax.name })} onPress={() => confirmDelete(vax)} size={18} />
       </View>
     );
@@ -210,7 +275,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
             <Button
               icon="plus"
               label={t('vaccines.add')}
-              onPress={() => setModal(true)}
+              onPress={openAddSheet}
               style={styles.addBtn}
             />
           </>
@@ -221,14 +286,25 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
             body={t('vaccines.empty.body', { name: pet.name })}
             actionLabel={t('vaccines.add')}
             actionIcon="plus"
-            onAction={() => setModal(true)}
+            onAction={openAddSheet}
             style={styles.empty}
           />
         )}
       </ScrollView>
 
-      {/* Add vaccine sheet */}
-      <Sheet visible={modal} onClose={closeSheet} title={t('vaccines.sheet.title')}>
+      {/* Add or reschedule vaccine sheet */}
+      <Sheet
+        visible={modal}
+        onClose={closeSheet}
+        title={editingVax ? t('vaccines.sheet.rescheduleTitle') : t('vaccines.sheet.title')}
+        style={{ maxHeight: '88%' }}
+      >
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ gap: 14 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         <View>
           <Text style={[type.sectionLabel, styles.fieldLabel]}>{t('vaccines.sheet.name')}</Text>
           <TextField
@@ -244,7 +320,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           <Text style={[type.sectionLabel, styles.fieldLabel]}>{t('vaccines.sheet.dueDate')}</Text>
           <Pressable
             style={({ pressed }) => [styles.dateBtn, pressed && { backgroundColor: ui.pressTint }]}
-            onPress={() => setShowDatePicker(true)}
+            onPress={openDatePicker}
             accessibilityRole="button"
             accessibilityLabel={t('vaccines.sheet.dueDateA11y', { date: form.dueDate ? formatDisplay(form.dueDate) : t('vaccines.sheet.notSet') })}
           >
@@ -256,47 +332,27 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           </Pressable>
         </View>
 
-        <Button
-          label={t('vaccines.sheet.schedule')}
-          onPress={handleAdd}
-          disabled={!form.name.trim() || !form.dueDate || isBusy('add')}
-        />
-      </Sheet>
-
-      {showDatePicker && Platform.OS === 'android' && (
-        <DateTimePicker
+        {/* Inline inside the Sheet so iOS never opens a dropped sibling Modal. */}
+        <DateTimePickerModal
+          visible={showDatePicker}
           value={dueDateObj}
           mode="date"
-          display="default"
-          onChange={onDateChange}
+          inline
+          title={t('vaccines.sheet.dueDate')}
+          cancelLabel={t('vaccines.picker.cancel')}
+          doneLabel={t('vaccines.picker.done')}
+          onConfirm={onDateConfirm}
+          onCancel={onDateCancel}
+          onClose={() => setShowDatePicker(false)}
         />
-      )}
+        </ScrollView>
 
-      {Platform.OS === 'ios' && (
-        <Modal visible={showDatePicker} transparent animationType="slide">
-          <View style={styles.iosOverlay}>
-            <View style={styles.iosSheet}>
-              <View style={styles.iosHandle} />
-              <View style={styles.iosHeader}>
-                <Pressable accessibilityRole="button" onPress={() => setShowDatePicker(false)} hitSlop={hit}>
-                  <Text style={styles.iosCancel}>{t('vaccines.picker.cancel')}</Text>
-                </Pressable>
-                <Text style={styles.iosTitle}>{t('vaccines.sheet.dueDate')}</Text>
-                <Pressable accessibilityRole="button" onPress={() => setShowDatePicker(false)} hitSlop={hit}>
-                  <Text style={styles.iosDone}>{t('vaccines.picker.done')}</Text>
-                </Pressable>
-              </View>
-              <DateTimePicker
-                value={dueDateObj}
-                mode="date"
-                display="spinner"
-                onChange={onDateChange}
-                style={{ width: '100%' }}
-              />
-            </View>
-          </View>
-        </Modal>
-      )}
+        <Button
+          label={editingVax ? t('vaccines.sheet.rescheduleSave') : t('vaccines.sheet.schedule')}
+          onPress={handleSave}
+          disabled={!form.name.trim() || !form.dueDate || isBusy('save')}
+        />
+      </Sheet>
 
       <ConfirmDialog
         visible={!!confirm}
@@ -333,22 +389,29 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 14,
+    gap: 6,
+    paddingVertical: 12,
     paddingLeft: 18,
-    paddingRight: 16,
+    paddingRight: 8,
   },
   rowTitle: { ...type.rowTitle, color: ui.ink },
   rowSub: { ...type.secondary, color: ui.sub, marginTop: 1 },
   rowPill: { marginTop: 6 },
   rowWhen: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, color: ui.sub },
+  rescheduleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   doneRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
+    gap: 10,
+    paddingVertical: 10,
     paddingLeft: 18,
-    paddingRight: 16,
+    paddingRight: 8,
   },
   doneTitle: {
     flex: 1,
@@ -378,36 +441,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: ui.ink,
   },
-  iosOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: ui.overlay,
-  },
-  iosSheet: {
-    backgroundColor: ui.surface,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
-    borderCurve: 'continuous',
-    paddingTop: 14,
-    paddingBottom: 30,
-  },
-  iosHandle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: ui.controlBorder,
-  },
-  iosHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.hairline,
-  },
-  iosTitle: { ...type.cardTitleSm, color: ui.ink },
-  iosCancel: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 13.5, color: ui.sub },
-  iosDone: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: ui.accent },
 });

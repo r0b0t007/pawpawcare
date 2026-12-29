@@ -89,7 +89,15 @@ class Post extends Model
     /** Serialize to the public `PostOut` shape, relative to the current user. */
     public function toApi(string $currentUserId): array
     {
-        $pawedIds = $this->pawedBy->pluck('id');
+        $pawCount = $this->pawed_by_count !== null
+            ? (int) $this->pawed_by_count
+            : ($this->relationLoaded('pawedBy') ? $this->pawedBy->count() : $this->pawedBy()->count());
+
+        $pawedByMe = $this->pawed_by_me !== null
+            ? (bool) $this->pawed_by_me
+            : ($this->relationLoaded('pawedBy')
+                ? $this->pawedBy->contains('id', $currentUserId)
+                : $this->pawedBy()->where('users.id', $currentUserId)->exists());
 
         return [
             'id' => $this->id,
@@ -97,9 +105,9 @@ class Post extends Model
             'content' => $this->content,
             'image_url' => $this->image_url,
             'group_id' => $this->group_id,
-            'paw_count' => $pawedIds->count(),
-            'pawed_by_me' => $pawedIds->contains($currentUserId),
-            'comment_count' => $this->comments_count ?? $this->comments()->count(),
+            'paw_count' => $pawCount,
+            'pawed_by_me' => $pawedByMe,
+            'comment_count' => (int) ($this->comments_count ?? $this->comments()->count()),
             // `reported_by_me` drives the client's collapsed "hidden" state.
             // Report *counts* are intentionally never exposed.
             'reported_by_me' => (bool) ($this->reported_by_me

@@ -190,4 +190,29 @@ class ExportRecordsTest extends TestCase
 
         $this->withToken($token)->get('/users/me/export?format=csv')->assertStatus(429);
     }
+
+    public function test_export_responses_include_privacy_headers(): void
+    {
+        [$user, $token] = $this->user();
+        $this->petWithHistory($user);
+
+        foreach (['csv', 'pdf'] as $format) {
+            $res = $this->withToken($token)->get("/users/me/export?format={$format}")->assertOk();
+            $this->assertStringContainsString('private', (string) $res->headers->get('Cache-Control'), $format);
+            $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'), $format);
+            $res->assertHeader('Referrer-Policy', 'no-referrer');
+            $res->assertHeader('X-Content-Type-Options', 'nosniff');
+            $res->assertHeader('X-Frame-Options', 'DENY');
+        }
+    }
+
+    public function test_export_template_applies_page_break_rules_to_headers_and_rows_not_whole_pet(): void
+    {
+        $template = file_get_contents(resource_path('views/export.blade.php'));
+
+        $this->assertDoesNotMatchRegularExpression('/\.pet\s*\{[^}]*page-break-inside:\s*avoid/', $template);
+        $this->assertMatchesRegularExpression('/\.pet-header\s*\{[^}]*page-break-inside:\s*avoid/', $template);
+        $this->assertMatchesRegularExpression('/tr\s*\{[^}]*page-break-inside:\s*avoid/', $template);
+        $this->assertMatchesRegularExpression('/h3\s*\{[^}]*page-break-after:\s*avoid/', $template);
+    }
 }

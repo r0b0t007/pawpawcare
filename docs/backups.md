@@ -44,17 +44,21 @@ Uploads live on R2 since 2026-10-11 ([uploads-r2.md](uploads-r2.md)). Each night
     - a file downloads short;
     - the uploads are over the size limit, or don't fit on disk (see below).
 
-    - Each bucket goes in whole or not at all.
-    - Documents go first, so a problem with the photos never costs the medical records.
-    - A left-out bucket is retried the next night.
+    - A bucket that can't be read, or has a file that downloads short, is left out whole.
+    - Uploads over the size limit or the free disk go in **partly**: the files that fit. **Documents go first**, across every account, then photos with the room left: medical records matter most, and the per-account document cap (50 MB) bounds how much room one account's documents can take. Within each bucket the room is shared fairly: the smallest accounts go in whole, and the largest share what's left equally. The error says, per bucket, how many files and MB were left out. So one account's flood never pushes everyone else's files out of the backup.
+      - Within an account, the newest files go first. Older files left out are still in the earlier archives (up to 88 days old), so raise the limit before those expire.
+      - Photos uploaded before the uploads table existed have no owner row: each one still in use counts as its own small account. Files nothing references (left for `uploads:prune`, including photos uploaded but never attached) only get the room left at the end.
+      - Nothing left out gets in on a later night until the limit is raised (or the disk freed); the error repeats every night until then.
+    - Documents are copied first, so a problem with the photos never costs the medical records.
     - A file a user deletes while the run is copying is just skipped; it doesn't belong in the backup.
   - Only file names the app itself writes are copied: 40 random characters plus a short extension. That includes older uploads that kept theirs, such as `.bmp`. Anything else is skipped with a warning.
   - The privacy promise holds as before: a deleted file is gone from every new archive, and old archives expire within 88 days.
 - **Space and size:** every archive holds a full copy of the uploads.
   - **Size limit:** `BACKUP_UPLOADS_MAX_MB`, 200 MB by default. About 38 archives fit under the 8 GB bucket limit, so above about 200 MB each copy would push old backups out early.
     - This also stops one user uploading gigabytes from wiping out the backup history.
+    - Each account's documents are capped too: `DOCUMENTS_MAX_MB_PER_ACCOUNT` (50 MB) and `DOCUMENTS_MAX_PER_ACCOUNT` (300 files) across every pet it owns. A co-owner's uploads count against the pet's owner. Document photos are stored at most 2000 px on their longest side (a few hundred KB each), so 50 MB holds well over 100 photos; PDFs are stored as sent. The cap stops one account growing the bucket without limit; it does not keep the uploads under this limit (a few full accounts still pass it). Past it, each account keeps a fair share (above), and the alert asks for a bigger limit.
     - When the alert comes, raise the limit together with `MaximumStorageInMegabytes` and `delete_oldest_backups_when_using_more_megabytes_than` in `config/backup.php` (R2 storage costs about $0.015 per GB-month), or switch the uploads to an incremental copy.
-  - **Free disk:** a run needs about twice the upload total, for the copies plus a zip of everything (uploads and SQL dump). Each bucket is checked against that before it's copied.
+  - **Free disk:** a run needs about twice the upload total, for the copies plus a zip of everything (uploads and SQL dump). Each bucket is checked against that before it's copied, and only what fits goes in.
     - That check sees the filesystem, not the cPanel account's disk quota. The size limit is what keeps a run inside the quota.
     - If the quota fills while copying, that bucket is left out.
     - If it fills while zipping, the whole night's backup fails, database included. The failure alerts like any other.
@@ -162,5 +166,5 @@ A backup nobody has restored is a hope, not a backup. Once a month:
    docker exec -i drill mariadb -uroot -proot drill < db-dumps/mysql-<database>.sql
    docker exec drill mariadb -uroot -proot drill -e "select count(*) from users; select count(*) from pets;"
    ```
-3. Check that the counts look right and that a few files from `r2-documents/` and `r2-media/` open. The number of files should match the bucket's object count (`cf r2 buckets list` or the dashboard).
+3. Check that the counts look right and that a few files from `r2-documents/` and `r2-media/` open. The number of files should match the bucket's object count (`cf r2 buckets list` or the dashboard), unless that night logged `Backup is missing uploads`: then the archive holds only part of the uploads. Restore it, then run the restore again from older archives to fill in the files it left out (restore never overwrites, so the order doesn't matter).
 4. Run `docker rm -f drill` and delete the downloaded files. They are real medical records. If you tested with `BACKUP_DISK=backups-local`, also empty `storage/app/backups-local` and set `BACKUP_DISK=backups` again.

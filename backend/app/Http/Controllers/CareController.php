@@ -121,9 +121,10 @@ class CareController extends Controller
             abort(410, __('This caretaker link has been revoked.'));
         }
 
-        // The page takes the link's signed `lang` (English when absent or
-        // unsupported); the 404/410 above keep the browser language.
-        PublicPageLocale::apply($request);
+        // The page takes the link's signed `lang`, or the viewer's unsigned
+        // `hl` display override (ignored by the route's signature check;
+        // language only). The 404/410 above keep the browser language.
+        PublicPageLocale::apply($request, allowDisplayOverride: true);
 
         return response()
             ->view('care', [
@@ -131,7 +132,13 @@ class CareController extends Controller
                 'profile' => $pet->careProfile,
                 'expiresAt' => Carbon::createFromTimestamp((int) $request->query('expires')),
             ])
-            ->header('X-Robots-Tag', 'noindex, nofollow');
+            ->withHeaders([
+                'X-Robots-Tag' => 'noindex, nofollow',
+                'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer',
+                'X-Content-Type-Options' => 'nosniff',
+                'X-Frame-Options' => 'DENY',
+            ]);
     }
 
     private function accessiblePetOr404(Request $request, string $petId): Pet

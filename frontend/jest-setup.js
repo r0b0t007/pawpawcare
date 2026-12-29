@@ -14,3 +14,22 @@ jest.mock('expo-localization', () => ({
   getLocales: () => [{ languageCode: 'en', languageTag: 'en-US', regionCode: 'US' }],
   getCalendars: () => [{ timeZone: 'UTC', uses24hourClock: false, firstWeekday: 1 }],
 }));
+
+// Silence expo-notifications' Expo Go SDK 53+ import-time push warning across
+// unrelated suites; notification-specific tests override this mock per file.
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
+  AndroidImportance: { HIGH: 4 },
+  SchedulableTriggerInputTypes: { DATE: 'date' },
+  setNotificationChannelAsync: jest.fn(() => Promise.resolve()),
+  getNotificationChannelAsync: jest.fn(() => Promise.resolve(null)),
+  getPermissionsAsync: jest.fn(() => Promise.resolve({ status: 'undetermined', canAskAgain: true })),
+  requestPermissionsAsync: jest.fn(() => Promise.resolve({ status: 'undetermined', canAskAgain: true })),
+  getExpoPushTokenAsync: jest.fn(() => Promise.resolve({ data: 'ExponentPushToken[test]' })),
+  scheduleNotificationAsync: jest.fn(() => Promise.resolve('id')),
+  cancelAllScheduledNotificationsAsync: jest.fn(() => Promise.resolve()),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getLastNotificationResponseAsync: jest.fn(() => Promise.resolve(null)),
+  clearLastNotificationResponseAsync: jest.fn(() => Promise.resolve()),
+}));

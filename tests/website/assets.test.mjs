@@ -1,5 +1,5 @@
-// Guards the cache-busting versions on /style.css, /script.js and
-// /analytics.js across every page. Run: node --test "tests/website/*.test.mjs"
+// Guards the cache-busting versions on /style.css, /script.js, /analytics.js
+// and /vaccine-calculator.js across every page. Run: node --test "tests/website/*.test.mjs"
 // (CI: "Website tests"). To fix a failure: node tools/bump-asset-versions.mjs --fix
 //
 // Pages are revalidated on every load while these assets keep the same URL, so
@@ -28,6 +28,7 @@ test("malformed or stale references are detected, not skipped", () => {
     '<link rel="stylesheet" href="/style.css?v=0000000000">',
     "<script src=/script.js defer></script>",
     '<script src="/analytics.js" defer></script>',
+    '<script src="/vaccine-calculator.js" defer></script>',
   ];
   for (const html of bad) {
     const refs = assetRefs(html);
@@ -41,7 +42,8 @@ test("malformed or stale references are detected, not skipped", () => {
 test("--fix rewrites every form to the canonical versioned URL", () => {
   const html =
     "<link href='style.css?v=1'><script src=/script.js defer></script>" +
-    '<script src="https://pawpawcare.app/analytics.js"></script>';
+    '<script src="https://pawpawcare.app/analytics.js"></script>' +
+    '<script src="/vaccine-calculator.js?v=0000000000" defer></script>';
   const fixed = rewrite(html);
   for (const asset of ASSETS) assert.ok(fixed.includes(`"${expectedRef(asset)}"`), `${asset} not rewritten: ${fixed}`);
   assert.ok(assetRefs(fixed).every((r) => r.ok));

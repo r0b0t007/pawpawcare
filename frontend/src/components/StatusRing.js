@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Image } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { motion } from '../theme';
+import { motion, PET_COLOR_PAIRS } from '../theme';
 import { EASE_OUT_CSS } from './motion';
 import { PET_STATUS } from './petStatus';
 
@@ -12,10 +12,18 @@ import { PET_STATUS } from './petStatus';
 // `ringColor` draws a quiet identity ring (the pet's own tint) instead.
 // `icon` (a MaterialCommunityIcons name) replaces the initial when there's no
 // photo — e.g. the species glyph.
+// Reanimated 4's CSS borderColor processor throws on invalid color strings
+// (e.g. legacy color names like 'Golden'). Guard every color prop here as
+// defense in depth alongside petPair() normalization at call sites.
+const HEX_OR_TRANSPARENT_RE = /^(#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent)$/i;
+const DEFAULT_PAIR = PET_COLOR_PAIRS[0];
+const safeColor = (value, fallback) =>
+  typeof value === 'string' && HEX_OR_TRANSPARENT_RE.test(value.trim()) ? value.trim() : fallback;
+
 export default function StatusRing({
   size = 56,
-  color = '#ffddb8',
-  textColor = '#8a5300',
+  color = DEFAULT_PAIR.bg,
+  textColor = DEFAULT_PAIR.fg,
   initial,
   icon,
   photo,
@@ -23,7 +31,13 @@ export default function StatusRing({
   ringColor, // identity ring when there is no status
   style,
 }) {
-  const ring = status ? PET_STATUS[status]?.ring : ringColor || null;
+  const safeBg = safeColor(color, DEFAULT_PAIR.bg);
+  const safeText = safeColor(textColor, DEFAULT_PAIR.fg);
+  const rawRing = status ? PET_STATUS[status]?.ring : ringColor || null;
+  const ring = rawRing ? safeColor(rawRing, DEFAULT_PAIR.bg) : null;
+  const [imgError, setImgError] = useState(false);
+  useEffect(() => { setImgError(false); }, [photo]);
+  const showPhoto = !!photo && !imgError;
 
   const avatar = (
     <View
@@ -31,22 +45,23 @@ export default function StatusRing({
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: color,
+        backgroundColor: safeBg,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
       }}
     >
-      {photo ? (
-        <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} />
+      {showPhoto ? (
+        <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} onError={() => setImgError(true)} />
       ) : icon ? (
-        <MaterialCommunityIcons name={icon} size={Math.round(size * 0.54)} color={textColor} />
+        <MaterialCommunityIcons name={icon} size={Math.round(size * 0.54)} color={safeText} />
       ) : (
         <Text
+          maxFontSizeMultiplier={1.2}
           style={{
             fontFamily: 'PlusJakartaSans_800ExtraBold',
             fontSize: Math.round(size * 0.39),
-            color: textColor,
+            color: safeText,
           }}
         >
           {initial}

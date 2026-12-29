@@ -33,7 +33,17 @@ class Group extends Model
     /** Serialize to the public `GroupOut` shape, relative to the current user. */
     public function toApi(string $currentUserId): array
     {
-        $memberIds = $this->members->pluck('id');
+        $memberCount = $this->members_count !== null
+            ? (int) $this->members_count
+            : ($this->relationLoaded('members') ? $this->members->count() : $this->members()->count());
+
+        $isMember = $this->joined_by_me !== null
+            ? (bool) $this->joined_by_me
+            : ($this->is_member !== null
+                ? (bool) $this->is_member
+                : ($this->relationLoaded('members')
+                    ? $this->members->contains('id', $currentUserId)
+                    : $this->members()->where('users.id', $currentUserId)->exists()));
 
         return [
             'id' => $this->id,
@@ -41,8 +51,8 @@ class Group extends Model
             'description' => $this->translated('description', $this->description),
             'location' => $this->location,
             'icon' => $this->icon,
-            'member_count' => $memberIds->count(),
-            'is_member' => $memberIds->contains($currentUserId),
+            'member_count' => $memberCount,
+            'is_member' => $isMember,
             'created_at' => $this->created_at?->toISOString(),
         ];
     }

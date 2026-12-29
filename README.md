@@ -8,9 +8,9 @@ A mobile app for managing pet health — vaccinations, activities, favorite food
 
 ```
 pawpawcare/
-├── frontend/               # React Native app (Expo SDK 54)
+├── frontend/               # React Native app (Expo SDK 57 / RN 0.86)
 │   ├── src/
-│   │   ├── config.js       # API base URL — edit this for your environment
+│   │   ├── config.js       # Reads EXPO_PUBLIC_API_URL (from .env.local or eas.json)
 │   │   ├── context/        # AuthContext + DataContext (state management)
 │   │   ├── navigation/     # Stack + bottom tab navigators
 │   │   ├── screens/        # All app screens
@@ -20,14 +20,16 @@ pawpawcare/
 │   ├── app.json            # Expo + EAS config
 │   ├── eas.json            # Build profiles (dev / preview / production)
 │   └── scripts/
-│       └── bump-version.js # Version bump helper
-├── backend/                # Laravel 13 REST API
+│       ├── audit-deps.js   # Production npm audit gate + expiring allowlist
+│       ├── bump-version.js # Version bump helper
+│       └── eas-env.js      # Exports EXPO_PUBLIC_* from eas.json for OTA
+├── backend/                # Laravel 13 REST API (PHP 8.4+)
 │   ├── app/
 │   │   ├── Http/
-│   │   │   ├── Controllers/ # Auth / User / Pet / Community / Dashboard
+│   │   │   ├── Controllers/ # Auth / User / Pet / Community / Vault / Share / Care
 │   │   │   └── Middleware/   # JwtAuth (Bearer token guard)
 │   │   ├── Models/          # Eloquent models (User, Pet, Vaccination, …)
-│   │   └── Services/        # JwtService (access + refresh tokens)
+│   │   └── Services/        # JwtService, ReminderScheduler, DocumentExtractor, …
 │   ├── routes/api.php       # All API routes (mounted at root, no /api prefix)
 │   ├── database/
 │   │   ├── migrations/      # Schema
@@ -36,9 +38,15 @@ pawpawcare/
 │   ├── composer.json
 │   ├── Dockerfile
 │   └── docker-compose.yml   # MySQL + API
+├── website/                # Marketing site (Cloudflare Pages + Functions)
 ├── design/                 # Original HTML mockups and design specs
+├── loadtest/               # Local k6 + Docker capacity harness
+├── tools/                  # Local Claude review harness (.\review) & asset scripts
 └── .github/workflows/      # CI/CD pipelines
-    ├── ota-update.yml      # Push to main → OTA update (no store review)
+    ├── ci.yml              # PR & main checks (Pint, SQLite + MySQL 8.4, Jest, Expo, Website, Audit)
+    ├── deploy-backend.yml  # Push to main (backend/) → SSH deploy to api.pawpawcare.app
+    ├── deploy-website-cloudflare.yml # Push to main (website/) → Cloudflare Pages
+    ├── ota-update.yml      # Push to main (frontend/) → OTA update (no store review)
     ├── preview-build.yml   # Push to preview → APK + IPA for testers
     └── production-release.yml  # Tag v* → build + submit to stores
 ```
@@ -49,10 +57,10 @@ pawpawcare/
 
 | Tool | Version | Install |
 |---|---|---|
-| Node.js | 20+ | [nodejs.org](https://nodejs.org) |
-| PHP | 8.2+ | [php.net](https://php.net) (or [XAMPP](https://www.apachefriends.org)) |
+| Node.js | 22+ | [nodejs.org](https://nodejs.org) |
+| PHP | 8.4+ | [php.net](https://php.net) (or [XAMPP](https://www.apachefriends.org)) |
 | Composer | 2+ | [getcomposer.org](https://getcomposer.org) |
-| MySQL / MariaDB | 8+ / 10.4+ | bundled with XAMPP, or [mysql.com](https://mysql.com) |
+| MySQL / MariaDB | 8.4+ / 10.6+ | bundled with XAMPP, or [mysql.com](https://mysql.com) |
 | Expo Go | latest | App Store / Google Play |
 | EAS CLI | latest | `npm install -g eas-cli` |
 
@@ -137,22 +145,21 @@ npx localtunnel --port 8000
 # → your url is: https://some-name.loca.lt
 ```
 
-**Step 2 — update `frontend/src/config.js`** with the tunnel URL:
+**Step 2 — set `EXPO_PUBLIC_API_URL` in `frontend/.env.local`** with the tunnel URL (`frontend/.env.local` is gitignored; `frontend/src/config.js` reads it automatically):
 
-```js
-export const API_URL = 'https://some-name.loca.lt';
+```ini
+EXPO_PUBLIC_API_URL=https://some-name.loca.lt
 ```
 
 **Step 3 — unblock the tunnel on your phone:** open `https://some-name.loca.lt` in your phone's browser once. If a "tunnel reminder" page appears, click **"Click to Continue"**. This whitelists your device IP for the session.
 
-**Step 4 — reload the app** — press `r` in the Expo terminal.
+**Step 4 — reload the app** — restart Expo (`npx expo start -c`) or press `r` so the updated env var is picked up.
 
-> **Note:** The tunnel URL changes every time you restart `localtunnel`. Update `config.js` each session.
-> `config.js` is gitignored — no risk of accidentally committing a stale URL.
+> **Note:** The tunnel URL changes every time you restart `localtunnel`. Update `frontend/.env.local` each session — it is gitignored, so there is no risk of committing a local URL.
 
 #### Other environments
 
-| Target | `API_URL` value |
+| Target | `EXPO_PUBLIC_API_URL` value |
 |---|---|
 | Android emulator | `http://10.0.2.2:8000` |
 | iOS simulator | `http://localhost:8000` |
@@ -178,11 +185,11 @@ export const API_URL = 'https://some-name.loca.lt';
 To use SQLite instead of MySQL (no DB server needed), set `DB_CONNECTION=sqlite`
 and run `touch database/database.sqlite` before migrating.
 
-### Frontend — `frontend/src/config.js`
+### Frontend — `frontend/.env.local` (dev) & `frontend/eas.json` (builds / OTA)
 
 | Variable | Description |
 |---|---|
-| `API_URL` | Base URL of the running backend (see table above) |
+| `EXPO_PUBLIC_API_URL` | Base URL of the running backend (read by `frontend/src/config.js`; EAS & OTA builds export it from `frontend/eas.json` via `frontend/scripts/eas-env.js`) |
 
 ---
 
@@ -219,17 +226,24 @@ rotation at `POST /auth/refresh`.
 | POST | `/auth/refresh` | Rotate access token |
 | POST | `/auth/logout` | Revoke refresh token |
 | GET/PATCH | `/users/me` | Get / update profile |
-| GET/POST | `/pets` | List / create pets |
+| GET/POST | `/pets` | List pets (supports `?include=vaccinations,activities,foods,medications,weights,expenses` for single-request hydration) / create pet |
 | GET/PATCH/DELETE | `/pets/{id}` | Get / update / delete pet |
 | GET/POST | `/pets/{id}/vaccinations` | List / add vaccinations |
+| PATCH | `/pets/{id}/vaccinations/{id}` | Reschedule / edit a vaccination |
 | PATCH | `/pets/{id}/vaccinations/{id}/complete` | Mark administered |
+| GET/POST/PATCH/DELETE | `/pets/{id}/medications` | Medications & dose logs |
+| GET/POST/DELETE | `/pets/{id}/weights` | Weight logs |
+| GET/POST/DELETE | `/pets/{id}/expenses` | Care expenses |
 | GET/POST/DELETE | `/pets/{id}/activities` | Activities |
 | GET/POST/DELETE | `/pets/{id}/foods` | Favorite foods |
+| GET/POST/PATCH/DELETE | `/reminders` | Custom & vaccination reminders |
+| GET/POST | `/pets/{id}/documents` | Medical vault documents & AI extraction |
 | GET/POST | `/community/posts` | Feed |
 | POST | `/community/posts/{id}/paw` | Toggle paw reaction |
 | GET | `/community/groups` | List groups |
 | POST | `/community/groups/{id}/join` | Join / leave group |
-| GET | `/dashboard` | Aggregated home screen data |
+| GET/POST | `/lost-pets` | Lost-pet alerts |
+| GET | `/dashboard` | Aggregated home summary (retained for compatibility; app hydrates via `GET /pets?include=...`) |
 
 ---
 

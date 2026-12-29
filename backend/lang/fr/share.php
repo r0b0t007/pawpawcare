@@ -21,6 +21,7 @@ return [
     'vaccinations' => 'Vaccinations',
     'given' => 'Administré le :date',
     'completed' => 'Effectué',
+    'overdue' => 'En retard · :date',
     'due' => 'Prévu le :date',
     'no_vaccinations' => 'Aucune vaccination enregistrée.',
 

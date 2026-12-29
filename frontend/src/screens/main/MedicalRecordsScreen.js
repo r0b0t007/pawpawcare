@@ -5,7 +5,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
 import { pickRecordImage } from '../../services/imagePicker';
@@ -22,6 +21,7 @@ import { ui, type, radii, motion, photos, vaultColors } from '../../theme';
 import {
   Card, Chip, Button, Sheet, ConfirmDialog, DeleteButton, EmptyState, PetFace, Skeleton, showToast, ScreenHeader, TextField,
 } from '../../components';
+import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // The medical vault ("Lively & Light"): the pet's face and a one-line summary
 // up top, then one sky hero card with the single primary action (upload a
@@ -59,7 +59,7 @@ const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // 'Scheduled' / 'Completed' / 'Cancelled' (a newer server value reads as-is).
 const apptStatusLabel = (s) => (s ? i18n.t(`records.apptStatus.${s}`, { defaultValue: cap(s) }) : s);
 
-// "Fri 10 Oct · 9:30 AM" — plain-language day plus time, never an ISO date.
+// "Fri, Oct 10 · 9:30 AM" — plain-language day plus time, never an ISO date.
 const fmtWhen = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -273,7 +273,7 @@ export default function MedicalRecordsScreen({ navigation, route }) {
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.rowTitle} numberOfLines={1}>{a.title}</Text>
-          <Text style={styles.rowSub} numberOfLines={1}>
+          <Text style={styles.rowSub} numberOfLines={2}>
             {fmtWhen(a.scheduledAt)}{a.clinicName ? ` · ${a.clinicName}` : ''}
           </Text>
         </View>
@@ -600,13 +600,20 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
   const [clinicId, setClinicId] = useState(null);
   const [status, setStatus] = useState('scheduled');
   const [notes, setNotes] = useState('');
-  const [showDate, setShowDate] = useState(false);
-  const [showTime, setShowTime] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState(null);
   const { run, isBusy } = useInFlight();
   const busy = isBusy('save');
 
-  const reset = () => { setTitle(''); setWhen(new Date()); setClinicId(null); setStatus('scheduled'); setNotes(''); setError(null); };
+  const reset = () => {
+    setTitle('');
+    setWhen(new Date());
+    setClinicId(null);
+    setStatus('scheduled');
+    setNotes('');
+    setShowPicker(false);
+    setError(null);
+  };
   const close = () => { reset(); onClose(); };
 
   const save = () => {
@@ -639,7 +646,7 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
       />
       <Pressable
         style={({ pressed }) => [styles.pickerBtn, pressed && { backgroundColor: ui.pressTint }]}
-        onPress={() => setShowDate(true)}
+        onPress={() => setShowPicker(true)}
         accessibilityRole="button"
         accessibilityLabel={t('records.visit.whenA11y', { when: fmtWhen(when.toISOString()) })}
       >
@@ -647,6 +654,15 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
         <Text style={styles.pickerText}>{fmtWhen(when.toISOString())}</Text>
         <MaterialCommunityIcons name="pencil-outline" size={14} color={ui.faint} />
       </Pressable>
+
+      <DateTimePickerModal
+        visible={showPicker}
+        value={when}
+        mode="datetime"
+        inline
+        onConfirm={setWhen}
+        onClose={() => setShowPicker(false)}
+      />
 
       {clinics.length > 0 && (
         <>
@@ -665,36 +681,6 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
           <Chip accessibilityRole="radio" key={s} label={apptStatusLabel(s)} active={status === s} onPress={() => setStatus(s)} />
         ))}
       </View>
-
-      {showDate && (
-        <DateTimePicker
-          value={when}
-          mode="date"
-          onChange={(e, d) => {
-            setShowDate(false);
-            if (e.type === 'set' && d) {
-              const nd = new Date(when);
-              nd.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-              setWhen(nd);
-              setShowTime(true);
-            }
-          }}
-        />
-      )}
-      {showTime && (
-        <DateTimePicker
-          value={when}
-          mode="time"
-          onChange={(e, d) => {
-            setShowTime(false);
-            if (e.type === 'set' && d) {
-              const nd = new Date(when);
-              nd.setHours(d.getHours(), d.getMinutes(), 0, 0);
-              setWhen(nd);
-            }
-          }}
-        />
-      )}
     </FormSheet>
   );
 }
@@ -1051,10 +1037,10 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingVertical: 14,
     paddingLeft: 16,
-    paddingRight: 10,
+    paddingRight: 4,
     minHeight: 64,
   },
   rowIcon: {

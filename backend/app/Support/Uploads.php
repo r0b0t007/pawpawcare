@@ -27,6 +27,28 @@ class Uploads
     private const MANAGED_PATH = 'uploads/[A-Za-z0-9]{40}\.[A-Za-z0-9]{2,5}';
 
     /**
+     * Longest side, in pixels, a document photo is stored at. A full-size
+     * phone photo is 2-4 MB; at this size it's a few hundred KB and the text
+     * on a vet record stays readable, for people and for the AI reader.
+     */
+    public const DOCUMENT_MAX_SIDE = 2000;
+
+    /**
+     * Longest side, in pixels, a public photo (avatar, community post, lost-pet
+     * photo) is stored at. Scaling before EXIF rotation also caps GD peak RAM.
+     */
+    public const PUBLIC_IMAGE_MAX_SIDE = 2048;
+
+    /** Maximum width or height accepted before decoding an image into GD memory. */
+    public const IMAGE_MAX_DIMENSION = 10_000;
+
+    /**
+     * Maximum pixel count (width * height, ~48 MB RGBA decoded ceiling — stays
+     * under 128-256 MB cPanel PHP memory_limit even while scaling/rotating).
+     */
+    public const IMAGE_MAX_PIXELS = 12_000_000;
+
+    /**
      * Every column that can hold a public upload url. The models cast it with
      * App\Casts\UploadUrl; deletes, `uploads:prune` and `uploads:migrate`
      * all read references from here, so a new image column goes here only.
@@ -70,7 +92,7 @@ class Uploads
      */
     public static function storeImage(UploadedFile $file, string $ownerId): string
     {
-        [$binary, $ext] = self::encodeImage($file);
+        [$binary, $ext] = self::encodeImage($file, self::PUBLIC_IMAGE_MAX_SIDE);
         $path = self::randomPath('uploads', $ext);
         $url = self::publicUrl($path); // before the write: a missing MEDIA_URL stores nothing
         self::publicDisk()->put($path, $binary);
@@ -152,25 +174,29 @@ class Uploads
     // ── Private files (medical documents) ────────────────────────────────────
 
     /**
-     * Re-encode an image and store it on the private disk.
+     * Re-encode an image, scaled down to DOCUMENT_MAX_SIDE, and store it on
+     * the private disk.
      *
-     * @return array{0: string, 1: int} [disk path, stored size in bytes]
+     * @return array{0: string, 1: int, 2: string} [disk path, stored size in bytes, actual encoded mime]
      */
     public static function storePrivateImage(UploadedFile $file, string $dir = 'documents'): array
     {
-        [$binary, $ext] = self::encodeImage($file);
+        [$binary, $ext, $mime] = self::encodeImage($file, self::DOCUMENT_MAX_SIDE);
+        [$path, $size] = self::putPrivate($binary, $dir, $ext);
 
-        return self::putPrivate($binary, $dir, $ext);
+        return [$path, $size, $mime];
     }
 
     /**
      * Store a verified PDF on the private disk.
      *
-     * @return array{0: string, 1: int} [disk path, stored size in bytes]
+     * @return array{0: string, 1: int, 2: string} [disk path, stored size in bytes, mime]
      */
     public static function storePrivatePdf(UploadedFile $file, string $dir = 'documents'): array
     {
-        return self::putPrivate(self::pdfBytes($file), $dir, 'pdf');
+        [$path, $size] = self::putPrivate(self::pdfBytes($file), $dir, 'pdf');
+
+        return [$path, $size, 'application/pdf'];
     }
 
     /**
@@ -315,14 +341,61 @@ class Uploads
 
     // ── Internals ────────────────────────────────────────────────────────────
 
-    /** @return array{0: string, 1: string} re-encoded [binary, extension]. Aborts (422) if not an image. */
-    private static function encodeImage(UploadedFile $file): array
+    /**
+     * Re-encoded [binary, extension, mime], scaled down (never up) so neither
+     * side passes $maxSide when given. Checks image dimensions before decoding
+     * to block GD decompression bombs and normalizes JPEG EXIF orientation
+     * before EXIF metadata is stripped. Aborts (422) if not a valid image or
+     * if dimensions exceed the ceiling.
+     *
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private static function encodeImage(UploadedFile $file, ?int $maxSide = null): array
     {
-        $image = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
+        $path = $file->getRealPath();
+        $info = is_string($path) ? @getimagesize($path) : false;
+        if ($info === false || $info[0] <= 0 || $info[1] <= 0) {
+            abort(422, __('The file could not be read as an image.'));
+        }
+        [$width, $height] = $info;
+        if ($width > self::IMAGE_MAX_DIMENSION
+            || $height > self::IMAGE_MAX_DIMENSION
+            || $width * $height > self::IMAGE_MAX_PIXELS) {
+            abort(422, __('Image dimensions are too large.'));
+        }
+
+        $orientation = 1;
+        if (($info[2] ?? null) === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($path);
+            if (is_array($exif) && isset($exif['Orientation'])) {
+                $orientation = (int) $exif['Orientation'];
+            }
+        }
+
+        $image = @imagecreatefromstring((string) file_get_contents($path));
         if ($image === false) {
             abort(422, __('The file could not be read as an image.'));
         }
         imagepalettetotruecolor($image);
+
+        $longest = max(imagesx($image), imagesy($image));
+        if ($maxSide !== null && $longest > $maxSide) {
+            $scale = $maxSide / $longest;
+            $scaled = imagescale(
+                $image,
+                max(1, (int) round(imagesx($image) * $scale)),
+                max(1, (int) round(imagesy($image) * $scale)),
+                IMG_BICUBIC,
+            );
+            if ($scaled !== false) {
+                imagedestroy($image);
+                $image = $scaled;
+            }
+        }
+
+        if ($orientation >= 2 && $orientation <= 8) {
+            $image = self::applyExifOrientation($image, $orientation);
+        }
 
         ob_start();
         switch ($file->getMimeType()) {
@@ -352,7 +425,42 @@ class Uploads
         $binary = (string) ob_get_clean();
         imagedestroy($image);
 
-        return [$binary, $ext];
+        return [$binary, $ext, self::mimeForExtension($ext)];
+    }
+
+    /** Rotate/flip a decoded JPEG so portrait phone photos stay upright after EXIF is stripped. */
+    private static function applyExifOrientation(\GdImage $image, int $orientation): \GdImage
+    {
+        $angle = match ($orientation) {
+            3 => 180,
+            5, 6 => -90,
+            7, 8 => 90,
+            default => 0,
+        };
+        if ($angle !== 0) {
+            $rotated = @imagerotate($image, $angle, 0);
+            if ($rotated !== false) {
+                imagedestroy($image);
+                $image = $rotated;
+            }
+        }
+        if (in_array($orientation, [2, 5, 7], true)) {
+            imageflip($image, IMG_FLIP_HORIZONTAL);
+        } elseif ($orientation === 4) {
+            imageflip($image, IMG_FLIP_VERTICAL);
+        }
+
+        return $image;
+    }
+
+    private static function mimeForExtension(string $ext): string
+    {
+        return match ($ext) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            default => 'image/jpeg',
+        };
     }
 
     /** Read a PDF's bytes after confirming the magic header. Aborts (422) otherwise. */

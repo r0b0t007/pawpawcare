@@ -22,12 +22,14 @@ const HIT = { top: 8, bottom: 8, left: 8, right: 8 };
 
 export default function LoginScreen({ navigation }) {
   const { t } = useTranslation();
-  const { login, error, isLoading, clearError } = useAuth();
+  const { login, error, authBusy, clearError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   // An i18n key, so the message follows a language change while shown.
   const [localError, setLocalError] = useState(null);
   const passwordRef = useRef(null);
+  // Kept above the keyboard by FormScrollView (CHW-154).
+  const submitRef = useRef(null);
   // One request per tap: a double tap (or Return + tap) never logs in twice.
   const { run, isBusy } = useInFlight();
 
@@ -39,9 +41,11 @@ export default function LoginScreen({ navigation }) {
   };
 
   // The Return key bypasses the disabled button, so check here too: no
-  // email login while one (or a Google sign-in) is already running.
+  // email login while a sign-in is already running. (AuthContext also runs
+  // one at a time: a Google/Apple sign-in still in its native step when this
+  // starts is turned away when it reaches socialLogin.)
   const handleLogin = () =>
-    !isLoading && run('login', async () => {
+    !authBusy && run('login', async () => {
       if (!email.trim() || !password) {
         setLocalError('auth.login.missingFields');
         return;
@@ -52,11 +56,13 @@ export default function LoginScreen({ navigation }) {
     });
 
   const displayError = (localError && t(localError)) || error;
-  const busy = isLoading || isBusy('login');
+  // The label says what this screen started; any sign-in running disables it.
+  const submitting = isBusy('login');
+  const busy = authBusy || submitting;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <FormScrollView contentContainerStyle={styles.scroll}>
+      <FormScrollView contentContainerStyle={styles.scroll} keepVisible={submitRef}>
         <ScreenHeader onBack={() => navigation.goBack()} flush />
 
         <PhotoBand source={photos.welcomeHero} height={120} />
@@ -112,12 +118,14 @@ export default function LoginScreen({ navigation }) {
 
         <FormError message={displayError} style={styles.formError} />
 
-        <Button
-          label={busy ? t('auth.login.submitting') : t('auth.login.submit')}
-          onPress={handleLogin}
-          disabled={busy}
-          style={styles.submitBtn}
-        />
+        <View ref={submitRef} collapsable={false}>
+          <Button
+            label={submitting ? t('auth.login.submitting') : t('auth.login.submit')}
+            onPress={handleLogin}
+            disabled={busy}
+            style={styles.submitBtn}
+          />
+        </View>
 
         <SocialAuthButtons />
 

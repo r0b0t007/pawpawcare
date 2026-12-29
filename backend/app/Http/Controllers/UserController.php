@@ -23,7 +23,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => 'sometimes|string|min:1|max:100',
             'bio' => 'sometimes|nullable|string|max:1000',
-            'avatar_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:#^(https?://|/(?!/))#i'],
+            'avatar_url' => ['sometimes', 'nullable', 'string', 'max:255', 'regex:#^(https?://|/(?!/))#i'],
             'timezone' => 'sometimes|nullable|string|max:64',
             // `required`: an empty value is rejected, never stored.
             'locale' => ['sometimes', 'required', 'string', Rule::in(User::LOCALES)],

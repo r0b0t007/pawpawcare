@@ -1,6 +1,6 @@
 import i18n from '../../i18n';
 import {
-  fmtShort, fmtDay, fmtTime, fmtFull, fmtMonth, fmtClock, fmtDayTime, fmtDate, fmtWeekday, dayDiff, relativeDay, timeAgo, daysOverdue,
+  dayKey, monthKey, fmtShort, fmtDay, fmtTime, fmtFull, fmtMonth, fmtClock, fmtDayTime, fmtDate, fmtWeekday, dayDiff, relativeDay, timeAgo, daysOverdue,
   overdueLabel, parseDay,
 } from '../dates';
 
@@ -53,14 +53,14 @@ describe('dayDiff / relativeDay', () => {
     expect(relativeDay(plus(1), TODAY)).toBe('tomorrow');
     expect(relativeDay(plus(8), TODAY)).toBe('in 8 days');
     expect(relativeDay(plus(21), TODAY)).toBe('in 3 weeks');
-    expect(relativeDay(new Date('2026-12-25T12:00:00'), TODAY)).toBe('on 25 Dec');
+    expect(relativeDay(new Date('2026-12-25T12:00:00'), TODAY)).toBe('on Dec 25');
     expect(relativeDay(new Date('nope'), TODAY)).toBe('—');
   });
 });
 
 describe('fmtDay', () => {
   it('reads as a plain-language day', () => {
-    expect(fmtDay(new Date('2026-10-10T12:00:00'))).toBe('Sat 10 Oct');
+    expect(fmtDay(new Date('2026-10-10T12:00:00'))).toBe('Sat, Oct 10');
     expect(fmtDay(new Date('nope'))).toBe('—');
   });
 });
@@ -89,7 +89,7 @@ describe('daysOverdue / overdueLabel', () => {
   });
 });
 
-describe('parseDay / fmtFull / fmtMonth', () => {
+describe('parseDay / fmtFull / fmtMonth / dayKey / monthKey', () => {
   it('parses calendar dates (or the date part of a timestamp) at local noon', () => {
     expect(parseDay('2026-10-05').getDate()).toBe(5);
     expect(parseDay('2026-10-05T23:30:00Z').getDate()).toBe(5);
@@ -97,6 +97,15 @@ describe('parseDay / fmtFull / fmtMonth', () => {
     expect(fmtFull(parseDay('2026-10-05'))).toBe('Oct 5, 2026');
     expect(fmtMonth(parseDay('2026-10-05'))).toBe('OCT');
     expect(fmtMonth(parseDay(''))).toBe('');
+  });
+
+  it('serializes local dayKey and monthKey without UTC shift', () => {
+    const localDate = new Date(2026, 0, 1, 0, 5, 0);
+    jest.spyOn(localDate, 'toISOString').mockReturnValue('2025-12-31T23:05:00.000Z');
+    expect(dayKey(localDate)).toBe('2026-01-01');
+    expect(monthKey(localDate)).toBe('2026-01');
+    expect(monthKey(new Date('nope'))).toBeNull();
+    jest.restoreAllMocks();
   });
 });
 
@@ -108,7 +117,7 @@ describe('fmtClock / fmtDayTime', () => {
     expect(fmtDayTime(new Date('2026-10-13T00:30:00'), today)).toBe('tomorrow 12:30 AM');
     expect(fmtDayTime(new Date('2026-10-11T18:00:00'), today)).toBe('yesterday 6:00 PM');
     expect(fmtDayTime(new Date('2026-10-15T09:00:00'), today)).toBe('Thu 9:00 AM');
-    expect(fmtDayTime(new Date('2026-11-02T09:00:00'), today)).toBe('Mon 2 Nov 9:00 AM');
+    expect(fmtDayTime(new Date('2026-11-02T09:00:00'), today)).toBe('Mon, Nov 2 9:00 AM');
     expect(fmtDayTime(new Date('nope'), today)).toBe('');
   });
 });

@@ -31,9 +31,10 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/style.css?v=76659a278a">
-  <script src="/script.js?v=9acbec862d" defer></script>
+  <link rel="stylesheet" href="/style.css?v=386d271652">
+  <script src="/script.js?v=f5455b3e87" defer></script>
   <script src="/analytics.js?v=7250edbaf3" defer></script>
+  <script src="/vaccine-calculator.js?v=e24704c464" defer></script>
 
   <!-- Note: general pet-health info written by the founder, not a veterinarian.
        A DVM review would further strengthen E-E-A-T — if one happens, add a
@@ -84,6 +85,18 @@
     table.vx-table th, table.vx-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--surface-high); font-size: 0.96rem; }
     table.vx-table th { color: var(--ink-soft); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
     .vx-tables-wrap { overflow-x: auto; }
+    @media (max-width: 700px) {
+      .vx-row { flex-direction: column; gap: 4px; }
+      .vx-date { white-space: normal; text-align: left; }
+    }
+    @media (max-width: 480px) {
+      table.vx-table { table-layout: fixed; }
+      table.vx-table th, table.vx-table td { padding: 8px 6px; font-size: 0.84rem; line-height: 1.4; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; vertical-align: top; }
+      table.vx-table th { font-size: 0.72rem; letter-spacing: 0.02em; }
+      table.vx-table th:nth-child(1), table.vx-table td:nth-child(1) { width: 31%; }
+      table.vx-table th:nth-child(2), table.vx-table td:nth-child(2) { width: 41%; }
+      table.vx-table th:nth-child(3), table.vx-table td:nth-child(3) { width: 28%; }
+    }
     .vx-cta { background: var(--surface-low); border: 1.5px solid var(--peach); border-radius: var(--r-2xl); padding: clamp(24px, 4vw, 40px); text-align: center; margin-top: 32px; }
   </style>
 </head>
@@ -200,64 +213,33 @@
         </ul>
       </nav>
       <nav class="lang-switch lang-switch-footer" aria-label="Language"><a href="/vaccine-schedule/" lang="en" hreflang="en" aria-current="true">English</a><a href="/fr/vaccine-schedule/" lang="fr" hreflang="fr">Français</a><a href="/es/vaccine-schedule/" lang="es" hreflang="es">Español</a></nav>
-      <p class="footer-legal">© 2026 PawPawCare · Built by <a href="https://ahmedchioua.com" rel="author">Ahmed Chioua</a></p>
+      <p class="footer-legal">© 2026 PawPawCare · Built by <a href="https://ahmedchioua.com" rel="author">Ahmed Chioua</a> · <a href="https://ahmedchioua.com/services/saas-mvp-development">SaaS &amp; MVP development</a></p>
     </div>
   </footer>
 
-  <script>
-    (function () {
-      var SCHEDULES = {
-        dog: [
-          { v: 'DHPP #1', age: '6–8 weeks', lo: 6, hi: 8 },
-          { v: 'DHPP #2', age: '10–12 weeks', lo: 10, hi: 12 },
-          { v: 'DHPP #3', age: '14–16 weeks', lo: 14, hi: 16 },
-          { v: 'Rabies', age: '12–16 weeks', lo: 12, hi: 16 },
-          { v: 'DHPP booster', age: '~12 months', lo: 52, hi: 52 }
-        ],
-        cat: [
-          { v: 'FVRCP #1', age: '6–8 weeks', lo: 6, hi: 8 },
-          { v: 'FVRCP #2', age: '10–12 weeks', lo: 10, hi: 12 },
-          { v: 'FVRCP #3', age: '14–16 weeks', lo: 14, hi: 16 },
-          { v: 'Rabies', age: '12–16 weeks', lo: 12, hi: 16 },
-          { v: 'FVRCP booster', age: '~12 months', lo: 52, hi: 52 }
-        ]
-      };
-      var species = document.getElementById('vx-species');
-      var dob = document.getElementById('vx-dob');
-      var out = document.getElementById('vx-results');
-      if (!species || !dob || !out) return;
-
-      var fmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-      function addWeeks(date, w) { var d = new Date(date.getTime()); d.setDate(d.getDate() + w * 7); return d; }
-
-      function render() {
-        out.innerHTML = '';
-        var val = dob.value;
-        if (!val) return;
-        var birth = new Date(val + 'T00:00:00');
-        if (isNaN(birth.getTime())) return;
-        var today = new Date(); today.setHours(0, 0, 0, 0);
-        SCHEDULES[species.value].forEach(function (item) {
-          var start = addWeeks(birth, item.lo);
-          var end = addWeeks(birth, item.hi);
-          var when = item.lo === item.hi ? fmt.format(start) : fmt.format(start) + ' – ' + fmt.format(end);
-          var past = end < today;
-          var row = document.createElement('div');
-          row.className = 'vx-row';
-          row.innerHTML = '<span><span class="vx-vac">' + item.v + '</span><br><span class="vx-age">Usual age: ' + item.age + '</span></span>' +
-            '<span class="vx-date' + (past ? ' past' : '') + '">' + when + (past ? ' · likely done' : '') + '</span>';
-          out.appendChild(row);
-        });
-        var note = document.createElement('p');
-        note.className = 'vx-age';
-        note.style.marginTop = '14px';
-        note.textContent = 'Estimated from the usual age windows above — confirm exact dates with your veterinarian.';
-        out.appendChild(note);
-      }
-      species.addEventListener('change', render);
-      dob.addEventListener('change', render);
-      dob.addEventListener('input', render);
-    })();
+  <script type="application/json" id="vx-config">
+  {
+    "locale": null,
+    "usualAgePrefix": "Usual age: ",
+    "pastSuffix": " · likely done",
+    "note": "Estimated from the usual age windows above — confirm exact dates with your veterinarian.",
+    "schedules": {
+      "dog": [
+        { "v": "DHPP #1", "age": "6–8 weeks", "lo": 6, "hi": 8 },
+        { "v": "DHPP #2", "age": "10–12 weeks", "lo": 10, "hi": 12 },
+        { "v": "DHPP #3", "age": "14–16 weeks", "lo": 14, "hi": 16 },
+        { "v": "Rabies", "age": "12–16 weeks", "lo": 12, "hi": 16 },
+        { "v": "DHPP booster", "age": "~12 months", "lo": 52, "hi": 52 }
+      ],
+      "cat": [
+        { "v": "FVRCP #1", "age": "6–8 weeks", "lo": 6, "hi": 8 },
+        { "v": "FVRCP #2", "age": "10–12 weeks", "lo": 10, "hi": 12 },
+        { "v": "FVRCP #3", "age": "14–16 weeks", "lo": 14, "hi": 16 },
+        { "v": "Rabies", "age": "12–16 weeks", "lo": 12, "hi": 16 },
+        { "v": "FVRCP booster", "age": "~12 months", "lo": 52, "hi": 52 }
+      ]
+    }
+  }
   </script>
 </body>
 </html>

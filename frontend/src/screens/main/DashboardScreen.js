@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet,
+  View, Text, ScrollView, Pressable, RefreshControl, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
@@ -9,7 +9,7 @@ import { useObserve } from '../../services/observe';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { usePetsQuery } from '../../hooks/usePets';
-import { usePetRecords } from '../../hooks/usePetRecords';
+import { usePetRecords, usePetRecordsLoadError } from '../../hooks/usePetRecords';
 import { useReminders, useRefreshRemindersOnFocus } from '../../hooks/useReminders';
 import { useFeedCount } from '../../hooks/useFeed';
 import { useUnreadCount } from '../../hooks/useNotifications';
@@ -79,9 +79,10 @@ export default function DashboardScreen({ navigation }) {
   const { user } = useAuth();
   const {
     dataLoaded, medDoseDays, medDoseCounts,
-    markVaccinationComplete, logMedicationDose,
+    markVaccinationComplete, logMedicationDose, reloadData,
   } = useData();
   const pets = usePetRecords();
+  const petsLoadError = usePetRecordsLoadError();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
   const reminders = useReminders();
   useRefreshRemindersOnFocus();
@@ -275,7 +276,10 @@ export default function DashboardScreen({ navigation }) {
           dueSoon: v.status === 'due_soon',
         })),
       ...reminders
-        .filter((r) => r.next_fire_at || r.fire_at)
+        // Match HealthHubScreen: hide paused reminders and vaccination advance-
+        // notification reminders (vaccinations already appear above with their
+        // real due date, so showing the 7-day-early fire time reads like the wrong due date).
+        .filter((r) => r.enabled !== false && r.type !== 'vaccination' && (r.next_fire_at || r.fire_at))
         .map((r) => ({ r, date: new Date(r.next_fire_at || r.fire_at) }))
         .filter(({ r, date }) => (
           !Number.isNaN(date.getTime()) && (r.schedule_type === 'recurring' || date >= now) && inWeek(date)
@@ -348,6 +352,7 @@ export default function DashboardScreen({ navigation }) {
     (p) => !unknownPets.includes(p) && petHealthStatus(p.vaccinations).status === 'ok'
   ).length;
 
+  const upNextPair = upNext ? petPair(upNext.pet.color) : null;
   const upNextItem = upNext
     ? {
         title: upNext.name,
@@ -362,8 +367,8 @@ export default function DashboardScreen({ navigation }) {
           upNext.status === 'overdue'
             ? t('home.upNext.note', { pet: upNext.pet.name, vaccine: upNext.name })
             : null,
-        avatarColor: upNext.pet.color || ui.accentTint,
-        avatarTextColor: petPair(upNext.pet.color).fg,
+        avatarColor: upNextPair.bg,
+        avatarTextColor: upNextPair.fg,
         initial: upNext.pet.name[0],
         photo: petPhoto(upNext.pet),
       }
@@ -400,9 +405,32 @@ export default function DashboardScreen({ navigation }) {
   ].filter(Boolean).join(t('home.more.separator'));
 
   const goPet = (pet) =>
-    navigation.navigate('Pets', { screen: 'PetProfile', params: { petId: pet.id } });
-  const addPet = () => navigation.navigate('Pets', { screen: 'AddPet' });
-  const noPets = dataLoaded && pets.length === 0;
+    navigation.navigate('Pets', { screen: 'PetProfile', initial: false, params: { petId: pet.id } });
+  const addPet = () => navigation.navigate('Pets', { screen: 'AddPet', initial: false });
+  const loadFailed = dataLoaded && petsLoadError && pets.length === 0;
+  const noPets = dataLoaded && !loadFailed && pets.length === 0;
+
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshAll = async ({ notifyOnFail = false } = {}) => {
+    const [reloadRes] = await Promise.allSettled([
+      reloadData?.(),
+      refetchFeed?.(),
+      refetchUnread?.(),
+      refetchGamification?.(),
+    ]);
+    if (notifyOnFail && (reloadRes.status === 'rejected' || reloadRes.value === false)) {
+      showToast(t('home.loadFailed.title'));
+    }
+  };
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshAll({ notifyOnFail: !loadFailed });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const handleRetry = () => run('retry', () => refreshAll({ notifyOnFail: false }));
 
   // `interactive` is false mid-load: the cards show, but opening a pet (or
   // adding one) waits until DataContext has the whole record, so nothing
@@ -411,7 +439,12 @@ export default function DashboardScreen({ navigation }) {
     <>
       <View style={styles.sectionHead}>
         <Text style={styles.sectionLabel}>{t('home.pets.title')}</Text>
-        <Pressable onPress={() => navigation.navigate('Pets')} hitSlop={8} accessibilityRole="link">
+        <Pressable
+          onPress={() => navigation.navigate('Pets')}
+          hitSlop={8}
+          accessibilityRole="link"
+          style={styles.sectionLinkBtn}
+        >
           <Text style={styles.sectionLink}>{t('home.pets.seeAll')}</Text>
         </Pressable>
       </View>
@@ -451,7 +484,18 @@ export default function DashboardScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
+      >
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.greeting}>
@@ -471,7 +515,9 @@ export default function DashboardScreen({ navigation }) {
             ) : (
               okPets < pets.length && pets.length > 1 && (
                 <Text style={styles.subline}>
-                  {t('home.okPets', { count: okPets, total: pets.length })}
+                  {okPets === 0
+                    ? (pets.length === 2 ? t('home.bothNeedCare') : t('home.allNeedCare', { total: pets.length }))
+                    : t('home.okPets', { count: okPets, total: pets.length })}
                 </Text>
               )
             )}
@@ -514,6 +560,25 @@ export default function DashboardScreen({ navigation }) {
               </View>
             </View>
           )
+        ) : loadFailed ? (
+          <Card padded style={styles.errorCard} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <View style={styles.errorIcon}>
+              <MaterialCommunityIcons name="cloud-off-outline" size={24} color={ui.sub} />
+            </View>
+            <Text style={[type.cardTitleSm, styles.errorTitle]}>
+              {t('home.loadFailed.title')}
+            </Text>
+            <Text style={styles.errorBody}>
+              {t('home.loadFailed.body')}
+            </Text>
+            <Button
+              icon="refresh"
+              label={t('home.loadFailed.action')}
+              onPress={handleRetry}
+              disabled={isBusy('retry')}
+              style={styles.errorAction}
+            />
+          </Card>
         ) : noPets ? (
           <View style={styles.empty}>
             <EmptyState
@@ -556,7 +621,13 @@ export default function DashboardScreen({ navigation }) {
                       </Text>
                     )}
                   </View>
-                  <Pressable onPress={dismissCelebration} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('home.celebration.dismiss')}>
+                  <Pressable
+                    onPress={dismissCelebration}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('home.celebration.dismiss')}
+                    style={styles.dismissBtn}
+                  >
                     <MaterialCommunityIcons name="close" size={16} color={ui.subtle} />
                   </Pressable>
                 </Card>
@@ -573,7 +644,8 @@ export default function DashboardScreen({ navigation }) {
                 onReschedule={() =>
                   navigation.navigate('Pets', {
                     screen: 'VaccinationTracker',
-                    params: { petId: upNext.pet.id },
+                    initial: false,
+                    params: { petId: upNext.pet.id, rescheduleVaccinationId: upNext.id },
                   })
                 }
               />
@@ -660,7 +732,12 @@ export default function DashboardScreen({ navigation }) {
 
             <View style={styles.sectionHead}>
               <Text style={styles.sectionLabel}>{t('home.comingUp.title')}</Text>
-              <Pressable onPress={() => navigation.navigate('Health')} hitSlop={8} accessibilityRole="link">
+              <Pressable
+                onPress={() => navigation.navigate('Health')}
+                hitSlop={8}
+                accessibilityRole="link"
+                style={styles.sectionLinkBtn}
+              >
                 <Text style={styles.sectionLink}>{t('home.comingUp.healthLink')}</Text>
               </Pressable>
             </View>
@@ -672,9 +749,19 @@ export default function DashboardScreen({ navigation }) {
                 </View>
               ) : (
                 weekItems.map((item, i) => (
-                  <View
+                  <Pressable
                     key={item.key}
-                    style={[styles.weekRow, i < weekItems.length - 1 && styles.rowDivider]}
+                    accessibilityRole="button"
+                    onPress={() => (
+                      item.vaxId && item.pet
+                        ? navigation.navigate('Pets', { screen: 'VaccinationTracker', initial: false, params: { petId: item.pet.id } })
+                        : navigation.navigate('Reminders')
+                    )}
+                    style={({ pressed }) => [
+                      styles.weekRow,
+                      i < weekItems.length - 1 && styles.rowDivider,
+                      pressed && { backgroundColor: ui.pressTint },
+                    ]}
                   >
                     {item.pet ? (
                       <PetFace pet={item.pet} size={36} />
@@ -692,7 +779,7 @@ export default function DashboardScreen({ navigation }) {
                     ) : (
                       <Text style={styles.relDay}>{relativeDay(item.date, today)}</Text>
                     )}
-                  </View>
+                  </Pressable>
                 ))
               )}
             </Card>
@@ -784,16 +871,30 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionLabel: { ...type.sectionLabel, color: ui.subtle },
+  sectionLinkBtn: {
+    minHeight: 44,
+    paddingHorizontal: 4,
+    marginVertical: -12,
+    justifyContent: 'center',
+  },
   sectionLink: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
-  showMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 4 },
+  dismissBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    margin: -12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  showMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44 },
   moreLink: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 2,
+    minHeight: 44,
     marginHorizontal: 24,
-    marginTop: -12,
-    marginBottom: 14,
+    marginTop: -18,
+    marginBottom: 8,
   },
   petsRow: { gap: 12, paddingHorizontal: 16, paddingBottom: 24 },
   addCard: {
@@ -836,6 +937,24 @@ const styles = StyleSheet.create({
     color: ui.sub,
   },
   empty: { paddingHorizontal: 24, paddingTop: 8 },
+  errorCard: {
+    marginHorizontal: 16,
+    padding: 24,
+    alignItems: 'center',
+    gap: 10,
+  },
+  errorIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: ui.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  errorTitle: { color: ui.ink, textAlign: 'center' },
+  errorBody: { ...type.body, color: ui.sub, textAlign: 'center' },
+  errorAction: { alignSelf: 'stretch', marginTop: 6 },
   loading: { paddingHorizontal: 16 },
   loadingHero: { marginBottom: 22 },
   loadingRow: { flexDirection: 'row', gap: 12, marginTop: 14 },

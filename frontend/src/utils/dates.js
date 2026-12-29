@@ -2,6 +2,13 @@
 // profile word dates and times the same way. Pure functions of their inputs
 // and the app language, unit-tested in en, fr and es.
 import i18n, { intlLocale } from '../i18n';
+import { dayKey } from './streaks';
+
+export { dayKey };
+
+// Local-calendar month key ('YYYY-MM') — same device-local rule as dayKey, so
+// monthly totals never shift into the previous/next month around UTC midnight.
+export const monthKey = (date = new Date()) => dayKey(date)?.slice(0, 7) ?? null;
 
 const t = (key, options) => i18n.t(key, options);
 
@@ -50,7 +57,7 @@ export const fmtFull = (date) =>
 // 'OCT' — chart axis labels.
 export const fmtMonth = (date) => monthName(date).toLocaleUpperCase(intlLocale());
 
-// 'Fri 10 Oct' — plain-language day, never an ISO date.
+// 'Fri, Oct 10' — plain-language day, never an ISO date.
 export const fmtDay = (date) =>
   isValid(date) ? t('dates.dayMonth', { weekday: weekday(date), day: date.getDate(), month: monthName(date) }) : '—';
 
@@ -92,7 +99,7 @@ export const daysOverdue = (dueDate, today = new Date()) => Math.max(1, -dayDiff
 export const overdueLabel = (dueDate, today = new Date()) =>
   t('dates.overdue', { count: daysOverdue(dueDate, today) });
 
-// "yesterday" / "today" / "tomorrow" / "in 8 days" / "in 3 weeks" / "on 3 Dec":
+// "yesterday" / "today" / "tomorrow" / "in 8 days" / "in 3 weeks" / "on Dec 3":
 // relative first; the exact date lives in the row's secondary line. Past
 // dates say so — never "today" for something that already happened.
 export const relativeDay = (date, today = new Date()) => {
@@ -119,7 +126,7 @@ export const timeAgo = (iso, now = Date.now()) => {
 };
 
 // 'today 9:00 AM' / 'tomorrow 12:30 AM' / 'yesterday 6:00 PM' / 'Mon 9:00 AM'
-// (this week) / 'Fri 10 Oct 9:00 AM' — a moment in plain words, so a time is
+// (this week) / 'Fri, Oct 10 9:00 AM' — a moment in plain words, so a time is
 // never ambiguous about which day it means.
 export const fmtDayTime = (date, today = new Date()) => {
   if (!isValid(date)) return '';

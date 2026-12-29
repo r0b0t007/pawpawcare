@@ -20,17 +20,17 @@ use Illuminate\Support\Str;
  *  - English links carry no `lang` at all, exactly like every link minted
  *    before this existed — those are live in production and keep rendering
  *    English.
- *  - The share page also honours `hl`, a viewer-chosen display language that
- *    the route's `signed` middleware explicitly ignores (a vet may not read
- *    the owner's language). It is validated against User::LOCALES and only
- *    ever feeds App::setLocale: it cannot change which pet or records show.
+ *  - Both public pages also honour `hl`, a viewer-chosen display language that
+ *    the route's `signed` middleware explicitly ignores (a vet or sitter may
+ *    not read the owner's language). It is validated against User::LOCALES and
+ *    only ever feeds App::setLocale: it cannot change which pet or records show.
  */
 final class PublicPageLocale
 {
     /** Signed: the link creator's language. */
     public const PARAM = 'lang';
 
-    /** Unsigned: a viewer's display-language override (share page only). */
+    /** Unsigned: a viewer's display-language override (vet share and caretaker pages). */
     public const DISPLAY_PARAM = 'hl';
 
     /** Each language in its own name — the switch shows these, untranslated. */

@@ -20,6 +20,9 @@ on:
         required: false
         default: "Manual OTA update"
 
+permissions:
+  contents: read
+
 # One publish at a time (CHW-254). Two merges seconds apart used to publish
 # in parallel, and the older commit's update could finish last and become the
 # one phones download. The queue alone doesn't stop an older commit from
@@ -33,6 +36,7 @@ jobs:
   guard:
     name: Still main's head?
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # Publishing always goes to the production channel: only from main.
     if: github.ref == 'refs/heads/main'
     outputs:
@@ -80,8 +84,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Unit tests (Jest)
+        run: npm test -- --ci
+
       - name: Setup EAS
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}

@@ -10,19 +10,40 @@ if (!TEXT) TEXT = { openMenu: 'Open menu', closeMenu: 'Close menu', joining: 'Jo
 
 // Sticky header shadow once the page scrolls
 var header = document.getElementById('site-header');
-var onScroll = function () {
-  header.classList.toggle('scrolled', window.scrollY > 8);
-};
-onScroll();
-window.addEventListener('scroll', onScroll, { passive: true });
+if (header) {
+  var onScroll = function () {
+    header.classList.toggle('scrolled', window.scrollY > 8);
+  };
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+}
 
 // Mobile nav toggle
 var navToggle = document.querySelector('.nav-toggle');
 if (navToggle && header) {
+  var primaryNav = document.getElementById('primary-nav');
+  var headerLang = header.querySelector('.header-actions .lang-switch');
+  if (primaryNav && headerLang && !primaryNav.querySelector('.lang-switch-drawer')) {
+    // Copy language links into a group inside the mobile drawer so narrow-screen
+    // visitors can switch languages without scrolling to the footer (no nested <nav>).
+    var drawerLang = document.createElement('div');
+    drawerLang.className = 'lang-switch lang-switch-drawer';
+    drawerLang.setAttribute('role', 'group');
+    var langLabel = headerLang.getAttribute('aria-label');
+    if (langLabel) drawerLang.setAttribute('aria-label', langLabel);
+    headerLang.querySelectorAll('a').forEach(function (link) {
+      drawerLang.appendChild(link.cloneNode(true));
+    });
+    primaryNav.appendChild(drawerLang);
+  }
+  var togglePath = navToggle.querySelector('svg path');
+  var ICON_OPEN = 'M6 6l12 12M18 6l-12 12';
+  var ICON_CLOSED = 'M3 6h18M3 12h18M3 18h18';
   var setNav = function (open) {
     header.classList.toggle('nav-open', open);
     navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     navToggle.setAttribute('aria-label', open ? TEXT.closeMenu : TEXT.openMenu);
+    if (togglePath) togglePath.setAttribute('d', open ? ICON_OPEN : ICON_CLOSED);
   };
   navToggle.addEventListener('click', function () {
     setNav(!header.classList.contains('nav-open'));
@@ -61,11 +82,30 @@ if ('IntersectionObserver' in window) {
 
 // Prevent double submits; button shows progress while the POST is in flight
 document.querySelectorAll('form[name="waitlist"]').forEach(function (form) {
+  var btn = form.querySelector('button[type="submit"]');
+  if (btn && !btn.dataset.originalText) {
+    btn.dataset.originalText = btn.textContent;
+  }
   form.addEventListener('submit', function () {
-    var btn = form.querySelector('button[type="submit"]');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = TEXT.joining;
+    var submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      if (!submitBtn.dataset.originalText) {
+        submitBtn.dataset.originalText = submitBtn.textContent;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = TEXT.joining;
+    }
+  });
+});
+
+// Restore waitlist submit buttons if the page is restored from bfcache (Back navigation)
+window.addEventListener('pageshow', function () {
+  document.querySelectorAll('form[name="waitlist"] button[type="submit"]').forEach(function (btn) {
+    if (btn.disabled) {
+      btn.disabled = false;
+      if (btn.dataset.originalText) {
+        btn.textContent = btn.dataset.originalText;
+      }
     }
   });
 });

@@ -68,6 +68,22 @@ class WeightLogTest extends TestCase
         $this->assertNotNull($jan);
     }
 
+    public function test_deleting_the_last_weight_log_clears_pet_weight(): void
+    {
+        [, $token, $pet] = $this->userWithPet();
+        $id = $this->withToken($token)->postJson("/pets/{$pet->id}/weights", [
+            'weight' => 14.2,
+            'logged_at' => '2026-05-01',
+        ])->assertCreated()->json('id');
+
+        $this->assertEqualsWithDelta(14.2, $pet->fresh()->weight, 0.001);
+
+        $this->withToken($token)->deleteJson("/pets/{$pet->id}/weights/{$id}")->assertNoContent();
+
+        $this->assertNull($pet->fresh()->weight);
+        $this->assertSame('kg', $pet->fresh()->weight_unit);
+    }
+
     public function test_weights_are_owner_scoped(): void
     {
         [, , $pet] = $this->userWithPet();

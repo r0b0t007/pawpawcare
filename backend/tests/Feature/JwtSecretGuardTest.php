@@ -7,6 +7,7 @@ use App\Support\JwtSecretGuard;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -35,6 +36,12 @@ class JwtSecretGuardTest extends TestCase
 
     protected function tearDown(): void
     {
+        // These tests call refreshApplication() + migrate directly (no
+        // RefreshDatabase transaction), so clean up any committed rows on
+        // persistent engines like MySQL before restoring env vars.
+        if (Schema::hasTable('users')) {
+            User::whereIn('email', ['u@example.com', 'new@example.com'])->delete();
+        }
         parent::tearDown();
         foreach ($this->saved as $k => [$env, $server, $put]) {
             $this->setVar($k, $env ?? ($put === false ? null : $put));

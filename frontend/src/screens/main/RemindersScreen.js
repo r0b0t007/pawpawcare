@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, TextInput,
+  RefreshControl, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
 import { useReminders, useRefreshRemindersOnFocus } from '../../hooks/useReminders';
 import { ui, radii, type, motion, photos } from '../../theme';
 import { Card, Button, ConfirmDialog, EmptyState, PetFace, showToast, ScreenHeader, reminderIcon, Toggle, DeleteButton, NotificationsBanner } from '../../components';
+import DateTimePickerModal from '../../components/DateTimePickerModal';
 import { useInFlight } from '../../hooks/useInFlight';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { petById } from '../../utils/pets';
@@ -50,18 +51,27 @@ export default function RemindersScreen({ navigation }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
-  const { addReminder, updateReminder, deleteReminder } = useData();
+  const { addReminder, updateReminder, deleteReminder, refreshReminders } = useData();
   const pets = usePetRecords();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
   const reminders = useReminders();
   useRefreshRemindersOnFocus();
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const ok = await refreshReminders?.();
+      if (ok === false) showToast(t('reminders.toast.refreshFailed'));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshReminders, t]);
   // A reminder tied to a pet shows that pet's face — recognised before read.
   const petOf = (r) => petById(pets, r.pet_id) || null;
 
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState(defaultWhen());
-  const [showDate, setShowDate] = useState(false);
-  const [showTime, setShowTime] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
 
   const canSave = title.trim().length > 0 && when.getTime() > Date.now();
@@ -104,7 +114,20 @@ export default function RemindersScreen({ navigation }) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title={t('reminders.title')} onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ui.accent}
+            colors={[ui.accent]}
+          />
+        }
+      >
         <NotificationsBanner style={styles.banner} />
 
         {/* Add custom reminder */}
@@ -114,6 +137,7 @@ export default function RemindersScreen({ navigation }) {
             style={styles.input}
             placeholder={t('reminders.form.placeholder')}
             placeholderTextColor={ui.placeholder}
+            accessibilityLabel={t('reminders.form.title')}
             value={title}
             onChangeText={(v) => setTitle(v.replace(/\n/g, ' '))}
             multiline
@@ -122,7 +146,7 @@ export default function RemindersScreen({ navigation }) {
           />
           <Pressable accessibilityRole="button"
             style={({ pressed }) => [styles.whenRow, pressed && { backgroundColor: ui.surface }]}
-            onPress={() => setShowDate(true)}
+            onPress={() => setShowPicker(true)}
           >
             <MaterialCommunityIcons name="calendar-clock" size={17} color={ui.accent} />
             <Text style={styles.whenText}>{formatWhen(when.toISOString())}</Text>
@@ -136,36 +160,14 @@ export default function RemindersScreen({ navigation }) {
           />
         </Card>
 
-        {showDate && (
-          <DateTimePicker
-            value={when}
-            mode="date"
-            minimumDate={new Date()}
-            onChange={(e, d) => {
-              setShowDate(false);
-              if (e.type === 'set' && d) {
-                const nd = new Date(when);
-                nd.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-                setWhen(nd);
-                setShowTime(true);
-              }
-            }}
-          />
-        )}
-        {showTime && (
-          <DateTimePicker
-            value={when}
-            mode="time"
-            onChange={(e, d) => {
-              setShowTime(false);
-              if (e.type === 'set' && d) {
-                const nd = new Date(when);
-                nd.setHours(d.getHours(), d.getMinutes(), 0, 0);
-                setWhen(nd);
-              }
-            }}
-          />
-        )}
+        <DateTimePickerModal
+          visible={showPicker}
+          value={when}
+          mode="datetime"
+          minimumDate={new Date()}
+          onConfirm={setWhen}
+          onClose={() => setShowPicker(false)}
+        />
 
         {/* Existing reminders */}
         <Text style={styles.sectionLabel}>{t('reminders.listTitle')}</Text>
@@ -219,6 +221,7 @@ export default function RemindersScreen({ navigation }) {
           </Card>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <ConfirmDialog
         visible={!!pendingDelete}

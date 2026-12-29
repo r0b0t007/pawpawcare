@@ -1,6 +1,9 @@
 // expo-font (via @expo/vector-icons) requires expo-asset, which isn't a
 // dependency of this app — icons don't render in Jest anyway.
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: () => null }));
+jest.mock('expo-splash-screen', () => ({
+  hideAsync: jest.fn(() => Promise.resolve()),
+}));
 
 import React from 'react';
 import { Text } from 'react-native';
@@ -30,6 +33,8 @@ test('shows the crash screen on a render error and recovers on "Try again"', () 
   expect(texts(tree)).toContain('Something went wrong');
   expect(texts(tree).join(' ')).toContain('hello@pawpawcare.app');
   expect(texts(tree)).not.toContain('Dashboard');
+  // Cold-start crash must dismiss any held native splash so the fallback is visible.
+  expect(jest.requireMock('expo-splash-screen').hideAsync).toHaveBeenCalled();
 
   shouldThrow = false;
   const tryAgain = tree.root.findAll((n) => n.props.label === 'Try again' && n.props.onPress)[0];
@@ -37,6 +42,7 @@ test('shows the crash screen on a render error and recovers on "Try again"', () 
 
   expect(texts(tree)).toContain('Dashboard');
   expect(onReset).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
   spy.mockRestore();
 });
 
