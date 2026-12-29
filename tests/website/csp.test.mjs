@@ -229,10 +229,10 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     assert.doesNotMatch(css, /\.site-header(?:\.nav-open)?\s+nav\b/);
     assert.match(css, /@media\s*\(max-width:\s*390px\)/);
     assert.match(css, /\.site-header\.nav-open\s+\.lang-switch-drawer\s*\{/);
-    assert.match(css, /\.site-footer\s+\.nav-links\s+a,\s*\n\.lang-switch-footer\s+a\s*\{[\s\S]*?min-height:\s*36px/);
-    assert.match(css, /\.hero-copy[\s\S]*?min-width:\s*0/);
-    assert.match(css, /\.site-header\s*\{[\s\S]*?background:\s*rgba\(255,\s*248,\s*244,\s*0\.96\)/);
-    assert.match(css, /\.site-header\.nav-open\s+#primary-nav\s*\{[\s\S]*?overflow-y:\s*auto/);
+    assert.match(css, /\.site-footer\s+\.nav-links\s+a,\s*\n\.lang-switch-footer\s+a\s*\{[^}]*min-height:\s*36px/);
+    assert.match(css, /\.hero-copy[^{]*\{[^}]*min-width:\s*0/);
+    assert.match(css, /\.site-header\s*\{[^}]*background:\s*rgba\(255,\s*248,\s*244,\s*0\.96\)/);
+    assert.match(css, /\.site-header\.nav-open\s+#primary-nav\s*\{[^}]*overflow-y:\s*auto/);
   });
 
   test("hero H1 contains no &nbsp; and vaccine tables adapt cleanly at <=480px across EN, FR, ES", () => {

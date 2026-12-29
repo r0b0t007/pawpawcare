@@ -225,8 +225,10 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
     top: var(--header-h);
     left: 0;
     right: 0;
+    max-height: calc(100vh - var(--header-h));
     max-height: calc(100dvh - var(--header-h));
     overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--paper);
     border-bottom: 1px solid var(--surface-high);
     box-shadow: var(--shadow-card);

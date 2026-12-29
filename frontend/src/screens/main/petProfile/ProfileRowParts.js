@@ -44,9 +44,9 @@ export function MedicationRow({ med, pair, streakLabel, onLog, onDelete }) {
     <View style={[styles.itemRow, !med.active && { opacity: 0.55 }]}>
       <IconChip icon="pill" pair={pair} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[type.rowTitle, { color: ui.ink }]} numberOfLines={2}>{med.name}</Text>
+        <Text style={[type.rowTitle, { color: ui.ink }]}>{med.name}</Text>
         {med.dosage ? (
-          <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]} numberOfLines={2}>
+          <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>
             {med.dosage}
           </Text>
         ) : null}

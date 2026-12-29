@@ -159,6 +159,12 @@ export default function PetProfileScreen({ navigation, route }) {
   const [vetSheet, setVetSheet] = useState(false);
   const [menuSheet, setMenuSheet] = useState(false);
 
+  // Clear unsaved drafts when switching pets in place (e.g. Health Hub -> another pet).
+  useEffect(() => {
+    setNewWeight({ value: '' });
+    setNewMed({ name: '', dosage: '', frequency: 'daily', times: ['08:00'], notes: '' });
+  }, [petId]);
+
   // Honor deep-link intents from Health Hub ("Add record -> Medication / Weight").
   // HealthHub's Sheet native <Modal> stays mounted for 350ms while dismissing
   // (Sheet.js: motion.duration.sheet + 50); presenting a second iOS <Modal>
