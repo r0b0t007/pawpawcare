@@ -1,7 +1,9 @@
 # Pre-release exploratory mobile QA powered by pierridotite/mobile-agent-testers.
 #
-# Manual dispatch only (never runs on PRs or pushes). Builds fresh unsigned
-# Android APK and iOS Simulator .app binaries with ENVIRONMENT=e2e and
+# Manual dispatch only (never runs on PRs or pushes). Builds a fresh unsigned
+# Android APK and an ad-hoc signed iOS Simulator .app (ad-hoc signing keeps
+# Simulator Keychain entitlements working for expo-secure-store without any
+# Apple certificate or provisioning profile) with ENVIRONMENT=e2e and
 # EXPO_PUBLIC_SENTRY_DSN=off via Expo CNG (zero EAS build credits, zero
 # production fingerprint impact), boots an ephemeral Laravel + SQLite API
 # seeded by E2eSeeder inside each test runner, blocks production API, Sentry
@@ -276,7 +278,7 @@ jobs:
           key: mat-npm-pods-ios-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: mat-npm-pods-ios-
 
-      - name: Build unsigned arm64 Simulator .app
+      - name: Build ad-hoc signed arm64 Simulator .app
         env:
           ENVIRONMENT: e2e
           EXPO_PUBLIC_API_URL: http://127.0.0.1:8080
@@ -287,6 +289,20 @@ jobs:
           set -euo pipefail
           cd frontend
           npm ci
+          # Xcode 26.3 (Swift 6.3) rejects expo-observe@57.0.25's non-Sendable emit()
+          # under Swift 6 language mode. Compile ExpoObserve in Swift 5 mode strictly
+          # inside this ephemeral Simulator build without bumping package.json / EAS fingerprint.
+          # Remove this workaround once expo-observe ships a Swift 6.3-safe release.
+          PODSPEC="node_modules/expo-observe/ios/ExpoObserve.podspec"
+          if [ -f "$PODSPEC" ]; then
+            sed -i '' -E "s/s\.swift_version[[:space:]]*=[[:space:]]*['\"]6\.[0-9]+['\"]/s.swift_version = '5.0'/" "$PODSPEC"
+            if ! grep -q "s.swift_version = '5.0'" "$PODSPEC"; then
+              echo "::warning::ExpoObserve.podspec did not match Swift 6.x pattern; review workaround"
+            fi
+            grep -n "swift_version" "$PODSPEC"
+          else
+            echo "::warning::$PODSPEC not found; review ExpoObserve Swift 5 workaround"
+          fi
           CI=1 npx expo prebuild --platform ios --no-install
           cd ios
           pod install
@@ -295,7 +311,8 @@ jobs:
           echo "Building iOS Simulator scheme: $SCHEME"
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
-            EXCLUDED_ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+            EXCLUDED_ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES build
           APP_BUNDLE="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -path '*iphonesimulator/*.app' -not -name '*Tests*' | head -1)"
           if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
             echo "::error::No Simulator .app found after xcodebuild"

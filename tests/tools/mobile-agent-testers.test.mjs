@@ -156,6 +156,9 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     );
     assert.match(workflow, /GRADLE_OPTS:\s*"-Xmx4g -XX:MaxMetaspaceSize=1g"/);
     assert.match(workflow, /--no-daemon/);
+    assert.match(workflow, /ExpoObserve\.podspec/);
+    assert.match(workflow, /s\.swift_version = '5\.0'/);
+    assert.match(workflow, /CODE_SIGN_IDENTITY=-\s+CODE_SIGNING_REQUIRED=NO\s+CODE_SIGNING_ALLOWED=YES/);
     assert.match(workflow, /timeout 30 adb logcat -d ReactNativeJS:V AndroidRuntime:E '\*:S' 2>&1 \| tail -n 400/);
     assert.match(workflow, /cp -R results\/\. summary-input\/run\/results\//);
     assert.match(workflow, /python3 scripts\/summarize\.py summary-input > SUMMARY\.md/);
