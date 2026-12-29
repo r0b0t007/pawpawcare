@@ -222,7 +222,6 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
         <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
         <Pressable
           onPress={() => openRescheduleSheet(vax)}
-          hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={t('vaccines.rescheduleA11y', { name: vax.name })}
           style={({ pressed }) => [styles.rescheduleBtn, pressed && { backgroundColor: ui.pressTint }]}
