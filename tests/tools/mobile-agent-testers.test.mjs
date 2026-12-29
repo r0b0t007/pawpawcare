@@ -156,13 +156,28 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     );
     assert.match(workflow, /GRADLE_OPTS:\s*"-Xmx4g -XX:MaxMetaspaceSize=1g"/);
     assert.match(workflow, /--no-daemon/);
+    assert.doesNotMatch(workflow, /^\s*build-ios:/m, 'iOS build and persona runs should share one macOS runner');
+    assert.match(workflow, /ios_runner:\s*\n[\s\S]*?type:\s*choice\s*\n\s+default:\s*"macos-26"/);
+    assert.match(workflow, /runs-on:\s*\$\{\{\s*inputs\.ios_runner\s*\}\}/);
+    assert.match(workflow, /ExpoObserve\.podspec/);
+    assert.match(workflow, /sed -i '' -E .*s\.swift_version = '5\.0'.*"\$PODSPEC"/);
+    assert.match(workflow, /CODE_SIGN_IDENTITY=-\s+CODE_SIGNING_REQUIRED=NO\s+CODE_SIGNING_ALLOWED=YES/);
+    assert.match(workflow, /codesign --verify "\$APP_BUNDLE"/);
+    assert.match(workflow, /migrate:fresh/);
+    assert.match(workflow, /db_env\.pop\("ANTHROPIC_API_KEY", None\)/);
+    assert.match(workflow, /def to_env_str\(val, default=""\):/);
+    assert.match(workflow, /start_new_session=True/);
+    assert.match(workflow, /os\.killpg\(proc\.pid, signal\.SIGTERM\)/);
+    assert.match(workflow, /"simctl",\s*action,\s*udid/);
+    assert.match(workflow, /"shutdown",\s*"delete"/);
+    assert.match(workflow, /LEAK=1/);
     assert.match(workflow, /timeout 30 adb logcat -d ReactNativeJS:V AndroidRuntime:E '\*:S' 2>&1 \| tail -n 400/);
     assert.match(workflow, /cp -R results\/\. summary-input\/run\/results\//);
     assert.match(workflow, /python3 scripts\/summarize\.py summary-input > SUMMARY\.md/);
     assert.equal(
       (workflow.match(/EXPO_PUBLIC_SENTRY_DSN:\s*"off"/g) || []).length,
       2,
-      'Both build-android and build-ios must set EXPO_PUBLIC_SENTRY_DSN: "off"',
+      'Both Android and iOS E2E builds must set EXPO_PUBLIC_SENTRY_DSN: "off"',
     );
     assert.match(workflow, /SENTRY_DISABLE_AUTO_UPLOAD:\s*"true"/);
     assert.match(workflow, /ENVIRONMENT:\s*e2e/);

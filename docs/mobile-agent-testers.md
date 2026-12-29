@@ -2,8 +2,9 @@
 
 PawPawCare integrates [`pierridotite/mobile-agent-testers`](https://github.com/pierridotite/mobile-agent-testers)
 as an on-demand (`workflow_dispatch`) GitHub Actions workflow that runs
-parallel headless Claude QA agents across real **Android emulators** and
-**iOS Simulators** before preview or store releases.
+headless Claude QA agents across real **Android emulators** (in parallel),
+**iOS Simulators** (sharing one macOS runner sequentially), and **mobile Web**
+before preview or store releases.
 
 ## What It Catches
 
@@ -65,9 +66,12 @@ gh workflow run mobile-agent-testers.yml \
 
 1. Open the finished workflow run in GitHub Actions — the consolidated
    **`SUMMARY.md`** renders directly in the run summary (`Consolidate SUMMARY.md`).
-2. Download `agent-test-summary` or individual `results-<persona>` artifacts to
-   inspect numbered PNG screenshots, `report.md`, `findings.json`, and
-   (when `replay_path=true`) compiled Maestro traces.
+2. Download `agent-test-summary`, `results-ios` (all iOS personas, which share a
+   single Apple Silicon macOS runner — `macos-26` by default, with `macos-15`
+   selectable via `ios_runner` — to avoid repeated macOS arm64 queue delays), or
+   individual `results-<persona>` artifacts to inspect numbered PNG screenshots,
+   `report.md`, `findings.json`, and (when `replay_path=true`) compiled Maestro
+   traces.
 
 ## Safety & Isolation Guarantees
 
@@ -89,10 +93,12 @@ gh workflow run mobile-agent-testers.yml \
   unchanged whenever `ENVIRONMENT !== 'e2e'`.
 - **Prompt-injection & secret guards:** `bug_report` accepts maintainer-typed
   repro steps only (public GitHub issue URLs / `#N` references are rejected by
-  `plan`), `ANTHROPIC_API_KEY` is scoped only to persona jobs, and a
-  best-effort pre-upload scan blocks artifacts containing plain-text
-  `sk-ant-...` key strings. Use a dedicated, low-spend-limit API key as the
-  primary mitigation.
+  `plan`), `ANTHROPIC_API_KEY` is scoped only to persona execution steps (the
+  iOS job builds and runs personas on the same macOS runner to avoid
+  double-queuing macOS arm64 capacity, with lockfile pinning and step-scoped
+  `env`), and a best-effort pre-upload scan blocks artifacts containing
+  plain-text `sk-ant-...` key strings. Use a dedicated, low-spend-limit API key
+  as the primary mitigation.
 - **Budget & concurrency caps:** `max_budget_usd` defaults to `$2.00` per
   persona (hard `$8` ceiling for the 4-persona sweep; typical Sonnet runs spend
   `$0.40–$0.80` per persona), and a `concurrency:` group prevents accidental

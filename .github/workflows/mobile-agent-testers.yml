@@ -1,7 +1,9 @@
 # Pre-release exploratory mobile QA powered by pierridotite/mobile-agent-testers.
 #
-# Manual dispatch only (never runs on PRs or pushes). Builds fresh unsigned
-# Android APK and iOS Simulator .app binaries with ENVIRONMENT=e2e and
+# Manual dispatch only (never runs on PRs or pushes). Builds a fresh unsigned
+# Android APK and an ad-hoc signed iOS Simulator .app (ad-hoc signing keeps
+# Simulator Keychain entitlements working for expo-secure-store without any
+# Apple certificate or provisioning profile) with ENVIRONMENT=e2e and
 # EXPO_PUBLIC_SENTRY_DSN=off via Expo CNG (zero EAS build credits, zero
 # production fingerprint impact), boots an ephemeral Laravel + SQLite API
 # seeded by E2eSeeder inside each test runner, blocks production API, Sentry
@@ -23,6 +25,13 @@ on:
       ios_personas:
         description: iOS personas from tests/mobile-agents/personas.json (comma-separated, all, or none)
         default: "se-en-a11y,ios-fr"
+      ios_runner:
+        description: GitHub-hosted Apple Silicon macOS runner label for iOS build and QA personas
+        type: choice
+        default: "macos-26"
+        options:
+          - macos-26
+          - macos-15
       web_personas:
         description: Web personas for pawpawcare.app (comma-separated, all, or none; read-only)
         default: "none"
@@ -247,67 +256,6 @@ jobs:
         with:
           name: app-android
           path: app.apk
-          retention-days: 3
-
-  build-ios:
-    name: Build iOS Simulator E2E .app
-    needs: plan
-    if: needs.plan.outputs.ios != '[]'
-    runs-on: macos-15
-    timeout-minutes: 90
-    steps:
-      - name: Checkout PawPawCare repo
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
-      - name: Select latest Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.npm
-            ~/Library/Caches/CocoaPods
-          key: mat-npm-pods-ios-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: mat-npm-pods-ios-
-
-      - name: Build unsigned arm64 Simulator .app
-        env:
-          ENVIRONMENT: e2e
-          EXPO_PUBLIC_API_URL: http://127.0.0.1:8080
-          EXPO_PUBLIC_SENTRY_DSN: "off"
-          SENTRY_DISABLE_AUTO_UPLOAD: "true"
-          SENTRY_ALLOW_FAILURE: "true"
-        run: |
-          set -euo pipefail
-          cd frontend
-          npm ci
-          CI=1 npx expo prebuild --platform ios --no-install
-          cd ios
-          pod install
-          WS="$(find . -maxdepth 2 -name '*.xcworkspace' -not -path '*/Pods/*' -not -path '*.xcodeproj/*' | head -1)"
-          SCHEME="$(xcodebuild -workspace "$WS" -list -json | python3 -c 'import json,sys,os; d=json.load(sys.stdin)["workspace"]; sc=d["schemes"]; b=os.path.splitext(os.path.basename(sys.argv[1]))[0]; print(b if b in sc else sc[0])' "$WS")"
-          echo "Building iOS Simulator scheme: $SCHEME"
-          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
-            EXCLUDED_ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
-          APP_BUNDLE="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -path '*iphonesimulator/*.app' -not -name '*Tests*' | head -1)"
-          if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
-            echo "::error::No Simulator .app found after xcodebuild"
-            exit 1
-          fi
-          tar czf "$GITHUB_WORKSPACE/app-ios.tgz" -C "$(dirname "$APP_BUNDLE")" "$(basename "$APP_BUNDLE")"
-          ls -lh "$GITHUB_WORKSPACE/app-ios.tgz"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: app-ios
-          path: app-ios.tgz
           retention-days: 3
 
   android:
@@ -535,16 +483,11 @@ jobs:
           retention-days: 14
 
   ios:
-    name: iOS (${{ matrix.persona }})
-    needs: [plan, build-ios]
+    name: iOS (Build & QA personas)
+    needs: plan
     if: needs.plan.outputs.ios != '[]'
-    runs-on: macos-15
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.ios) }}
+    runs-on: ${{ inputs.ios_runner }}
+    timeout-minutes: 180
     steps:
       - name: Checkout mobile-agent-testers harness (pinned SHA)
         uses: actions/checkout@v7
@@ -568,12 +511,68 @@ jobs:
           mkdir -p fixtures
           cp -r repo/tests/mobile-agents/fixtures/. fixtures/
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/setup-node@v7
         with:
-          name: app-ios
+          node-version: 22
 
-      - name: Unpack Simulator .app
-        run: mkdir -p app && tar xzf app-ios.tgz -C app
+      - name: Select latest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.npm
+            ~/Library/Caches/CocoaPods
+          key: mat-npm-pods-${{ inputs.ios_runner }}-${{ hashFiles('repo/frontend/package-lock.json') }}
+          restore-keys: mat-npm-pods-${{ inputs.ios_runner }}-
+
+      - name: Build ad-hoc signed arm64 Simulator .app
+        timeout-minutes: 75
+        env:
+          ENVIRONMENT: e2e
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:8080
+          EXPO_PUBLIC_SENTRY_DSN: "off"
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+          SENTRY_ALLOW_FAILURE: "true"
+        run: |
+          set -euo pipefail
+          cd repo/frontend
+          npm ci
+          # Xcode 26.3 (Swift 6.3) rejects expo-observe@57.0.25's non-Sendable emit()
+          # under Swift 6 language mode. Compile ExpoObserve in Swift 5 mode strictly
+          # inside this ephemeral Simulator build without bumping package.json / EAS fingerprint.
+          # Remove this workaround once expo-observe ships a Swift 6.3-safe release.
+          PODSPEC="node_modules/expo-observe/ios/ExpoObserve.podspec"
+          if [ -f "$PODSPEC" ]; then
+            sed -i '' -E "s/s\.swift_version[[:space:]]*=[[:space:]]*['\"]6\.[0-9]+['\"]/s.swift_version = '5.0'/" "$PODSPEC"
+            if ! grep -q "s.swift_version = '5.0'" "$PODSPEC"; then
+              echo "::warning::ExpoObserve.podspec did not match Swift 6.x pattern; review workaround"
+            fi
+            grep -n "swift_version" "$PODSPEC" || true
+          else
+            echo "::warning::$PODSPEC not found; review ExpoObserve Swift 5 workaround"
+          fi
+          CI=1 npx expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+          WS="$(find . -maxdepth 2 -name '*.xcworkspace' -not -path '*/Pods/*' -not -path '*.xcodeproj/*' | head -1)"
+          SCHEME="$(xcodebuild -workspace "$WS" -list -json | python3 -c 'import json,sys,os; d=json.load(sys.stdin)["workspace"]; sc=d["schemes"]; b=os.path.splitext(os.path.basename(sys.argv[1]))[0]; print(b if b in sc else sc[0])' "$WS")"
+          echo "Building iOS Simulator scheme: $SCHEME"
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            EXCLUDED_ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES build
+          APP_BUNDLE="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -path '*iphonesimulator/*.app' -not -name '*Tests*' | head -1)"
+          if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
+            echo "::error::No Simulator .app found after xcodebuild"
+            exit 1
+          fi
+          codesign --verify "$APP_BUNDLE"
+          rm -rf "$GITHUB_WORKSPACE/app"
+          mkdir -p "$GITHUB_WORKSPACE/app"
+          cp -R "$APP_BUNDLE" "$GITHUB_WORKSPACE/app/"
+          du -sh "$GITHUB_WORKSPACE/app/"*.app
+          rm -rf "$RUNNER_TEMP/dd"
 
       - name: Setup PHP for ephemeral Laravel API
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
@@ -586,8 +585,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: repo/backend/vendor
-          key: mat-composer-nodev-mac-${{ hashFiles('repo/backend/composer.lock') }}
-          restore-keys: mat-composer-nodev-mac-
+          key: mat-composer-nodev-${{ inputs.ios_runner }}-${{ hashFiles('repo/backend/composer.lock') }}
+          restore-keys: mat-composer-nodev-${{ inputs.ios_runner }}-
 
       - name: Boot ephemeral Laravel + SQLite API on 127.0.0.1:8080
         working-directory: repo/backend
@@ -622,9 +621,6 @@ jobs:
           cat "$RUNNER_TEMP/api.log"
           exit 1
 
-      - name: Select latest Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-
       - name: Install pinned agent tools (AXe, Pillow, Claude Code)
         run: |
           bash scripts/ios/install_axe.sh
@@ -641,33 +637,11 @@ jobs:
             IPS="$IPS $(dig +short A "$h" @8.8.8.8 | grep -E '^[0-9.]+$' | tr '\n' ' ')"
             printf '0.0.0.0 %s\n:: %s\n' "$h" "$h" | sudo tee -a /etc/hosts >/dev/null
           done
-          [ -n "${IPS// /}" ] && echo "block drop out quick proto { tcp udp } to { $(echo $IPS | tr ' ' ',') }" | sudo pfctl -a com.apple/agentblock -f - 2>/dev/null
+          if [ -n "${IPS// /}" ]; then
+            echo "block drop out quick proto { tcp udp } to { $(echo $IPS | tr ' ' ',') }" | sudo pfctl -a com.apple/agentblock -f - 2>/dev/null
+          fi
           sudo pfctl -E 2>/dev/null || true
           sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
-
-      - name: Create and boot iOS Simulator
-        env:
-          MODEL_NAME: ${{ matrix.simulator }}
-          IOS_MAJOR: ${{ matrix.ios }}
-          LOCALE: ${{ matrix.locale }}
-        run: |
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          python3 scripts/ios/create_sim.py "$MODEL_NAME" "$IOS_MAJOR" | tee -a "$GITHUB_ENV" > "$RUNNER_TEMP/sim.env"
-          UDID=$(grep '^UDID=' "$RUNNER_TEMP/sim.env" | cut -d= -f2)
-          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
-          d() { xcrun simctl spawn "$UDID" defaults write "$@"; }
-          L="${LOCALE:-en-US}"
-          d -g AppleLanguages -array "$L"; d -g AppleLocale -string "${L/-/_}"
-          d -g AppleKeyboards -array "en_US@sw=QWERTY;hw=US"
-          d com.apple.Preferences KeyboardLastUsed -string "en_US@sw=QWERTY;hw=US"
-          for k in KeyboardAutocapitalization KeyboardAutocorrection KeyboardPrediction KeyboardCheckSpelling; do
-            d com.apple.Preferences "$k" -bool NO
-          done
-          for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial DidShowGestureKeyboardIntroduction; do
-            d com.apple.Preferences "$k" -bool YES
-            d com.apple.keyboard.preferences "$k" -bool YES
-          done
-          xcrun simctl shutdown "$UDID" && xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
 
       - name: Write maintainer-provided reproduction steps
         if: inputs.bug_report != ''
@@ -675,17 +649,10 @@ jobs:
           BUG_REPORT: ${{ inputs.bug_report }}
         run: printf '%s\n' "$BUG_REPORT" > bug_report.md
 
-      - name: Run iOS Simulator + Claude QA agent
+      - name: Run iOS Simulator personas sequentially
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          PERSONA: ${{ matrix.persona }}
-          TEXT_SIZE: ${{ matrix.text_size }}
-          THEME: ${{ matrix.theme }}
-          INCREASE_CONTRAST: ${{ matrix.increase_contrast }}
-          REDUCE_MOTION: ${{ matrix.reduce_motion }}
-          COLOR_FILTER: ${{ matrix.color_filter }}
-          LOCALE: ${{ matrix.locale }}
-          GEO: ${{ matrix.geo }}
+          IOS_PERSONAS_JSON: ${{ needs.plan.outputs.ios }}
           APP_ID: com.pawpawcare.app
           BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'briefs/pawpawcare.md' && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
@@ -697,29 +664,210 @@ jobs:
             Email: tester@pawpawcare.test
             Password: PawPawE2E!2026
           RECORD_VIDEO: ${{ inputs.record_video }}
-        run: bash scripts/ios/run_agent.sh
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import shutil
+          import signal
+          import subprocess
+          import sys
+
+          PERSONA_TIMEOUT_SEC = 35 * 60
+          personas = json.loads(os.environ["IOS_PERSONAS_JSON"])
+          runner_temp = os.environ["RUNNER_TEMP"]
+          subprocess.run(
+              ["defaults", "write", "com.apple.iphonesimulator", "ConnectHardwareKeyboard", "-bool", "false"],
+              check=False,
+          )
+
+          def to_env_str(val, default=""):
+              if val is None:
+                  return default
+              if isinstance(val, bool):
+                  return "true" if val else "false"
+              if isinstance(val, (list, tuple)):
+                  return ",".join(str(x) for x in val)
+              return str(val)
+
+          def run_checked(cmd, timeout=300, **kwargs):
+              subprocess.run(cmd, check=True, timeout=timeout, **kwargs)
+
+          def save_api_tail(persona):
+              api_log = os.path.join(runner_temp, "api.log")
+              if os.path.isfile(api_log):
+                  out_dir = os.path.join("results", persona)
+                  os.makedirs(out_dir, exist_ok=True)
+                  with open(api_log, "r", encoding="utf-8", errors="replace") as src:
+                      tail = src.readlines()[-200:]
+                  with open(os.path.join(out_dir, "api-tail.log"), "w", encoding="utf-8") as dst:
+                      dst.writelines(tail)
+
+          overall_rc = 0
+          for idx, p in enumerate(personas):
+              persona = p["persona"]
+              print(f"::group::iOS persona ({idx + 1}/{len(personas)}): {persona}", flush=True)
+              udid = ""
+              try:
+                  if idx > 0:
+                      db_env = os.environ.copy()
+                      db_env.pop("ANTHROPIC_API_KEY", None)
+                      db_env["E2E_SEEDING"] = "1"
+                      run_checked(["php", "artisan", "migrate:fresh", "--force"], cwd="repo/backend", env=db_env)
+                      run_checked(["php", "artisan", "db:seed", "--class=E2eSeeder", "--force"], cwd="repo/backend", env=db_env)
+                      run_checked(["php", "artisan", "cache:clear"], cwd="repo/backend", env=db_env)
+
+                  for stale in ("results/agent-output.json", "results/agent-errors.txt", "test_account.md"):
+                      if os.path.exists(stale):
+                          os.remove(stale)
+                  warmup_dir = os.path.join(runner_temp, "warmup")
+                  if os.path.isdir(warmup_dir):
+                      shutil.rmtree(warmup_dir, ignore_errors=True)
+
+                  sim = subprocess.run(
+                      ["python3", "scripts/ios/create_sim.py", p["simulator"], to_env_str(p["ios"], "18")],
+                      capture_output=True,
+                      text=True,
+                      timeout=120,
+                  )
+                  if sim.stderr:
+                      sys.stderr.write(sim.stderr)
+                  if sim.returncode != 0:
+                      if sim.stdout:
+                          sys.stdout.write(sim.stdout)
+                      raise RuntimeError(f"create_sim.py exited with code {sim.returncode}")
+
+                  sim_vars = {}
+                  for line in sim.stdout.splitlines():
+                      if "=" in line:
+                          k, v = line.split("=", 1)
+                          sim_vars[k.strip()] = v.strip()
+                  udid = sim_vars["UDID"]
+                  device = sim_vars.get("DEVICE", p["simulator"])
+                  print(f"Booting Simulator {device} ({udid})", flush=True)
+
+                  run_checked(["xcrun", "simctl", "boot", udid])
+                  run_checked(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=600, stdout=subprocess.DEVNULL)
+
+                  def sim_default(*args):
+                      run_checked(["xcrun", "simctl", "spawn", udid, "defaults", "write", *args])
+
+                  locale = to_env_str(p.get("locale"), "en-US") or "en-US"
+                  sim_default("-g", "AppleLanguages", "-array", locale)
+                  sim_default("-g", "AppleLocale", "-string", locale.replace("-", "_"))
+                  sim_default("-g", "AppleKeyboards", "-array", "en_US@sw=QWERTY;hw=US")
+                  sim_default("com.apple.Preferences", "KeyboardLastUsed", "-string", "en_US@sw=QWERTY;hw=US")
+                  for k in (
+                      "KeyboardAutocapitalization",
+                      "KeyboardAutocorrection",
+                      "KeyboardPrediction",
+                      "KeyboardCheckSpelling",
+                  ):
+                      sim_default("com.apple.Preferences", k, "-bool", "NO")
+                  for k in (
+                      "DidShowContinuousPathIntroduction",
+                      "KeyboardDidShowProductivityTutorial",
+                      "DidShowGestureKeyboardIntroduction",
+                  ):
+                      sim_default("com.apple.Preferences", k, "-bool", "YES")
+                      sim_default("com.apple.keyboard.preferences", k, "-bool", "YES")
+
+                  run_checked(["xcrun", "simctl", "shutdown", udid])
+                  run_checked(["xcrun", "simctl", "boot", udid])
+                  run_checked(["xcrun", "simctl", "bootstatus", udid, "-b"], timeout=600, stdout=subprocess.DEVNULL)
+
+                  run_env = os.environ.copy()
+                  run_env.update(sim_vars)
+                  run_env.update(
+                      {
+                          "UDID": udid,
+                          "DEVICE": device,
+                          "PERSONA": persona,
+                          "TEXT_SIZE": to_env_str(p.get("text_size"), "large"),
+                          "THEME": to_env_str(p.get("theme"), "light"),
+                          "INCREASE_CONTRAST": to_env_str(p.get("increase_contrast"), "false"),
+                          "REDUCE_MOTION": to_env_str(p.get("reduce_motion"), "false"),
+                          "COLOR_FILTER": to_env_str(p.get("color_filter"), ""),
+                          "LOCALE": locale,
+                          "GEO": to_env_str(p.get("geo"), ""),
+                      }
+                  )
+                  proc = subprocess.Popen(
+                      ["bash", "scripts/ios/run_agent.sh"],
+                      env=run_env,
+                      start_new_session=True,
+                  )
+                  try:
+                      rc = proc.wait(timeout=PERSONA_TIMEOUT_SEC)
+                  except subprocess.TimeoutExpired:
+                      print(f"::error::iOS persona {persona} timed out after {PERSONA_TIMEOUT_SEC}s", flush=True)
+                      try:
+                          os.killpg(proc.pid, signal.SIGTERM)
+                      except ProcessLookupError:
+                          pass
+                      try:
+                          proc.wait(timeout=10)
+                      except subprocess.TimeoutExpired:
+                          pass
+                      try:
+                          os.killpg(proc.pid, signal.SIGKILL)
+                      except ProcessLookupError:
+                          pass
+                      proc.wait()
+                      rc = 124
+
+                  if rc != 0:
+                      overall_rc = rc
+                      print(f"::error::iOS persona {persona} exited with code {rc}", flush=True)
+                      save_api_tail(persona)
+              except Exception as exc:
+                  overall_rc = 1
+                  print(f"::error::iOS persona {persona} failed: {exc}", flush=True)
+                  save_api_tail(persona)
+              finally:
+                  if udid:
+                      for action in ("shutdown", "delete"):
+                          try:
+                              subprocess.run(
+                                  ["xcrun", "simctl", action, udid],
+                                  check=False,
+                                  timeout=60,
+                                  stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL,
+                              )
+                          except subprocess.TimeoutExpired:
+                              print(f"::warning::simctl {action} timed out for {udid}", flush=True)
+                  print("::endgroup::", flush=True)
+
+          sys.exit(overall_rc)
+          PY
 
       - name: Guard artifacts against secret leakage and stage upload
         if: always()
-        env:
-          PERSONA: ${{ matrix.persona }}
         run: |
-          if [ -d "results/$PERSONA" ] && grep -rnE 'sk-ant-[A-Za-z0-9_-]{16,}' "results/$PERSONA" >/dev/null 2>&1; then
-            echo "::error::Detected potential Anthropic API key material in results/$PERSONA; refusing artifact upload."
-            rm -rf "results/$PERSONA"
-            exit 1
-          fi
           rm -rf upload
-          if [ -d "results/$PERSONA" ]; then
-            mkdir -p upload
-            cp -R "results/$PERSONA" "upload/$PERSONA"
+          LEAK=0
+          if [ -d results ]; then
+            for dir in results/*/; do
+              [ -d "$dir" ] || continue
+              PERSONA="$(basename "$dir")"
+              if grep -rnE 'sk-ant-[A-Za-z0-9_-]{16,}' "results/$PERSONA" >/dev/null 2>&1; then
+                echo "::error::Detected potential Anthropic API key material in results/$PERSONA; refusing artifact upload."
+                rm -rf "results/$PERSONA"
+                LEAK=1
+                continue
+              fi
+              mkdir -p upload
+              cp -R "results/$PERSONA" "upload/$PERSONA"
+            done
           fi
+          exit "$LEAK"
 
-      - name: Upload persona results
+      - name: Upload iOS persona results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: results-${{ matrix.persona }}
+          name: results-ios
           path: upload
           if-no-files-found: ignore
           retention-days: 14
