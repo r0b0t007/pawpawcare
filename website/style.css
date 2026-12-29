@@ -199,6 +199,22 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
 .cta-short { display: none; }
 
 @media (max-width: 640px) {
+  .header-inner { gap: 8px; }
+  .wordmark {
+    font-size: 1.12rem;
+    gap: 7px;
+    min-width: 0;
+    white-space: nowrap;
+    flex-shrink: 1;
+  }
+  .wordmark .paw { width: 22px; height: 22px; }
+  .header-actions { gap: 8px; flex: none; }
+  .site-header .btn-sm {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 0.88rem;
+    white-space: nowrap;
+  }
   .site-header #primary-nav { display: none; }
   .cta-long { display: none; }
   .cta-short { display: inline; }
@@ -212,7 +228,7 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
     background: var(--paper);
     border-bottom: 1px solid var(--surface-high);
     box-shadow: var(--shadow-card);
-    padding: 6px 0 10px;
+    padding: 6px 0 12px;
   }
   .site-header.nav-open .nav-links {
     flex-direction: column;
@@ -224,15 +240,45 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
     padding: 12px 0;
     font-size: 1.05rem;
   }
+  .site-header.nav-open .lang-switch-drawer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-top: 6px;
+    padding: 10px clamp(20px, 4vw, 40px) 2px;
+    border-top: 1px solid var(--surface-high);
+    font-size: 0.95rem;
+  }
+  .site-header.nav-open .lang-switch-drawer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 390px) {
+  .site-header .container { padding-inline: 14px; }
+  .header-inner { gap: 6px; }
+  .wordmark { font-size: 1.02rem; gap: 6px; }
+  .wordmark .paw { width: 20px; height: 20px; }
+  .header-actions { gap: 6px; }
+  .site-header .btn-sm {
+    min-height: 38px;
+    padding: 6px 11px;
+    font-size: 0.84rem;
+  }
+  .nav-toggle { width: 40px; height: 40px; }
 }
 
 /* ---------- Language switcher ---------- */
 /* Each language in its own name; the page's own language is marked, not a
-   link elsewhere. In the header from tablet width up; always in the footer. */
+   link elsewhere. In the header from tablet width up; cloned into the mobile
+   nav drawer by script.js on narrow screens; always in the footer. */
 .lang-switch { display: flex; gap: 12px; font-size: 0.85rem; font-weight: 600; }
 .lang-switch a { color: var(--ink-soft); text-decoration: none; transition: color 150ms ease-in-out; }
 .lang-switch a:hover { color: var(--bark); }
 .lang-switch a[aria-current] { color: var(--bark); text-decoration: underline; text-underline-offset: 3px; }
+.lang-switch-drawer { display: none; }
 .header-actions .lang-switch { margin-right: 6px; }
 .lang-switch-footer { justify-content: center; margin: 10px 0 0; }
 @media (max-width: 900px) {
@@ -859,9 +905,18 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
 
 .footer-tagline { color: var(--ink-soft); margin: 0; font-size: 0.95rem; }
 
-.site-footer .nav-links { justify-content: center; flex-wrap: wrap; }
+.site-footer .nav-links { justify-content: center; flex-wrap: wrap; gap: 4px 18px; }
+
+.site-footer .nav-links a,
+.lang-switch-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 4px;
+}
 
 .footer-legal { color: var(--ink-soft); font-size: 0.85rem; margin: 6px 0 0; }
+.footer-legal a { display: inline-block; padding: 6px 2px; }
 
 /* ---------- Cookie consent banner (analytics.js) ---------- */
 .cookie-banner {

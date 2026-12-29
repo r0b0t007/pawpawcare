@@ -111,6 +111,7 @@ function makeElement(tag) {
   const listeners = new Map();
   const children = [];
   const classes = new Set();
+  const attrs = new Map();
   const el = {
     tagName: tag.toUpperCase(),
     className: "",
@@ -143,6 +144,13 @@ function makeElement(tag) {
       children.push(child);
       return child;
     },
+    cloneNode() {
+      const copy = makeElement(tag);
+      copy.className = el.className;
+      copy._text = el._text;
+      for (const [k, v] of attrs) copy.setAttribute(k, v);
+      return copy;
+    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
@@ -150,7 +158,8 @@ function makeElement(tag) {
     dispatch(type, event = {}) {
       for (const fn of listeners.get(type) || []) fn(event);
     },
-    setAttribute() {},
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
   };
@@ -213,11 +222,25 @@ describe("vaccine-calculator.js across EN, FR, ES", () => {
 });
 
 describe("mobile nav CSS scoping and hero image loading", () => {
-  test("style.css scopes mobile nav rules to #primary-nav (never broad .site-header nav)", () => {
+  test("style.css scopes mobile nav rules to #primary-nav and compacts 320px header + footer targets", () => {
     const css = readFileSync(`${SITE}style.css`, "utf8");
     assert.match(css, /\.site-header\s+#primary-nav\s*\{/);
     assert.match(css, /\.site-header\.nav-open\s+#primary-nav\s*\{/);
     assert.doesNotMatch(css, /\.site-header(?:\.nav-open)?\s+nav\b/);
+    assert.match(css, /@media\s*\(max-width:\s*390px\)/);
+    assert.match(css, /\.site-header\.nav-open\s+\.lang-switch-drawer\s*\{/);
+    assert.match(css, /\.site-footer\s+\.nav-links\s+a,\s*\n\.lang-switch-footer\s+a\s*\{[\s\S]*?min-height:\s*36px/);
+  });
+
+  test("_headers CSP permits Cloudflare Web Analytics beacon without relaxing script-src", () => {
+    const headers = readFileSync(`${SITE}_headers`, "utf8");
+    const cspLine = headers.split(/\r?\n/).find((l) => l.includes("Content-Security-Policy:"));
+    assert.ok(cspLine, "missing Content-Security-Policy header");
+    const scriptSrc = cspLine.match(/script-src\s+([^;]+)/)?.[1] || "";
+    const connectSrc = cspLine.match(/connect-src\s+([^;]+)/)?.[1] || "";
+    assert.ok(scriptSrc.includes("https://static.cloudflareinsights.com"));
+    assert.ok(!scriptSrc.includes("unsafe-inline"));
+    assert.ok(connectSrc.includes("https://cloudflareinsights.com"));
   });
 
   test("above-the-fold hero phone mockup is not lazy-loaded on EN, FR, ES", () => {
@@ -273,5 +296,53 @@ describe("script.js defensive guards and bfcache restore", () => {
     window.dispatch("pageshow", { persisted: true });
     assert.equal(submitBtn.disabled, false);
     assert.equal(submitBtn.textContent, "Get the free preview");
+  });
+
+  test("clones header language links into mobile drawer and swaps menu icon on toggle", () => {
+    const header = makeElement("header");
+    const primaryNav = makeElement("nav");
+    const headerLang = makeElement("nav");
+    headerLang.setAttribute("aria-label", "Language");
+    const enLink = makeElement("a");
+    enLink.textContent = "English";
+    const frLink = makeElement("a");
+    frLink.textContent = "Français";
+    headerLang.querySelectorAll = (sel) => (sel === "a" ? [enLink, frLink] : []);
+
+    const navToggle = makeElement("button");
+    const togglePath = makeElement("path");
+    navToggle.querySelector = (sel) => (sel === "svg path" ? togglePath : null);
+
+    header.querySelector = (sel) => (sel === ".header-actions .lang-switch" ? headerLang : null);
+    header.querySelectorAll = () => [];
+    header.contains = () => true;
+
+    const document = {
+      documentElement: Object.assign(makeElement("html"), { lang: "en" }),
+      getElementById: (id) => (id === "site-header" ? header : id === "primary-nav" ? primaryNav : null),
+      createElement: (tag) => makeElement(tag),
+      querySelector: (sel) => (sel === ".nav-toggle" ? navToggle : null),
+      querySelectorAll: () => [],
+      addEventListener() {},
+    };
+    const window = { scrollY: 0, addEventListener() {} };
+
+    vm.runInNewContext(scriptSource, { window, document, setTimeout });
+
+    assert.equal(primaryNav.children.length, 1);
+    assert.equal(primaryNav.children[0].className, "lang-switch lang-switch-drawer");
+    assert.equal(primaryNav.children[0].getAttribute("role"), "group");
+    assert.equal(primaryNav.children[0].children.length, 2);
+
+    navToggle.dispatch("click");
+    assert.equal(header.classList.contains("nav-open"), true);
+    assert.equal(navToggle.getAttribute("aria-expanded"), "true");
+    assert.equal(navToggle.getAttribute("aria-label"), "Close menu");
+    assert.equal(togglePath.getAttribute("d"), "M6 6l12 12M18 6l-12 12");
+
+    navToggle.dispatch("click");
+    assert.equal(header.classList.contains("nav-open"), false);
+    assert.equal(navToggle.getAttribute("aria-expanded"), "false");
+    assert.equal(togglePath.getAttribute("d"), "M3 6h18M3 12h18M3 18h18");
   });
 });

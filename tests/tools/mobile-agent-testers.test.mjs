@@ -147,6 +147,15 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
       assert.ok(reqHosts.has(host), `REQUIRED_BLOCK_HOSTS must contain ${host}`);
     }
     assert.match(workflow, /BRIEF:\s*briefs\/pawpawcare_web\.md/);
+    assert.match(workflow, /if \[ -n "\$BUG_REPORT" \] \|\| \{ \[ "\$BRIEF" != "briefs\/pawpawcare\.md" \] && \[ "\$BRIEF" != "briefs\/pawpawcare_web\.md" \]; \}; then/);
+    assert.match(workflow, /merge-multiple:\s*true/);
+    assert.equal(
+      (workflow.match(/cp -R "results\/\$PERSONA" "upload\/\$PERSONA"/g) || []).length,
+      3,
+      'Android, iOS, and Web jobs must all stage results under upload/<persona>',
+    );
+    assert.match(workflow, /GRADLE_OPTS:\s*"-Xmx4g -XX:MaxMetaspaceSize=1g"/);
+    assert.match(workflow, /--no-daemon/);
     assert.equal(
       (workflow.match(/EXPO_PUBLIC_SENTRY_DSN:\s*"off"/g) || []).length,
       2,
