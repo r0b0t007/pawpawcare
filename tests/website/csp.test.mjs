@@ -238,7 +238,7 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     assert.ok(cspLine, "missing Content-Security-Policy header");
     const scriptSrc = cspLine.match(/script-src\s+([^;]+)/)?.[1] || "";
     assert.ok(!scriptSrc.includes("unsafe-inline"));
-    assert.ok(!scriptSrc.includes("cloudflareinsights.com"), "privacy policy promises opt-in GA only");
+    assert.ok(!cspLine.includes("cloudflareinsights.com"), "privacy policy promises opt-in GA only");
   });
 
   test("above-the-fold hero phone mockup is not lazy-loaded on EN, FR, ES", () => {

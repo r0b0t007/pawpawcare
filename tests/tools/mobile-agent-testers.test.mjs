@@ -156,6 +156,7 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
     );
     assert.match(workflow, /GRADLE_OPTS:\s*"-Xmx4g -XX:MaxMetaspaceSize=1g"/);
     assert.match(workflow, /--no-daemon/);
+    assert.match(workflow, /adb logcat -d ReactNativeJS:V AndroidRuntime:E '\*:S' 2>&1 \| tail -n 400/);
     assert.equal(
       (workflow.match(/EXPO_PUBLIC_SENTRY_DSN:\s*"off"/g) || []).length,
       2,

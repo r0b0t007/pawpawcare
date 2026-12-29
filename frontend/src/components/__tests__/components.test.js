@@ -118,3 +118,53 @@ describe('shared form + header pieces', () => {
     expect(reminderIcon(undefined)).toBe('bell-outline');
   });
 });
+
+// Regression: non-hex legacy pet colors (e.g. 'Golden') previously bypassed
+// petPair() and entered StatusRing's Reanimated 4 CSS borderColor transition,
+// crashing Android's Dashboard into AppErrorBoundary on mount.
+describe('pet color normalization in PetFace and StatusRing', () => {
+  const React = require('react');
+  const TestRenderer = require('react-test-renderer');
+  const { act } = TestRenderer;
+
+  it('PetFace normalizes invalid legacy pet colors through petPair()', () => {
+    const { PetFace, StatusRing } = components;
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(<PetFace pet={{ name: 'Milo', type: 'dog', color: 'Golden' }} />);
+    });
+    const ring = tree.root.findByType(StatusRing);
+    expect(ring.props.color).toBe(PET_COLOR_PAIRS[0].bg);
+    expect(ring.props.textColor).toBe(PET_COLOR_PAIRS[0].fg);
+    expect(ring.props.ringColor).toBe(PET_COLOR_PAIRS[0].bg);
+    act(() => tree.unmount());
+
+    act(() => {
+      tree = TestRenderer.create(<PetFace pet={{ name: 'Luna', type: 'cat', color: '#C5E7FF' }} ring={false} />);
+    });
+    const noRing = tree.root.findByType(StatusRing);
+    expect(noRing.props.color).toBe('#c5e7ff');
+    expect(noRing.props.textColor).toBe('#004c6a');
+    expect(noRing.props.ringColor).toBeUndefined();
+    act(() => tree.unmount());
+  });
+
+  it('StatusRing falls back to valid hex colors when passed non-CSS color strings', () => {
+    const { StatusRing } = components;
+    const { StyleSheet } = require('react-native');
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(
+        <StatusRing color="Golden" textColor="rgb(invalid)" ringColor="Tabby" initial="M" />,
+      );
+    });
+    const styles = tree.root
+      .findAll((n) => n.props && n.props.style)
+      .map((n) => StyleSheet.flatten(n.props.style));
+    const ringStyle = styles.find((s) => s && s.transitionProperty === 'borderColor');
+    expect(ringStyle.borderColor).toBe('#ffddb8');
+    const bgStyle = styles.find((s) => s && s.backgroundColor);
+    expect(bgStyle.backgroundColor).toBe('#ffddb8');
+    act(() => tree.unmount());
+  });
+});

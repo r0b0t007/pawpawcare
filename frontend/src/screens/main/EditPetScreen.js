@@ -14,7 +14,7 @@ import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue, isPetOwner } from '../../utils/pets';
 import { dayKey, fmtFull, parseDay } from '../../utils/dates';
 import { parseDecimal } from '../../utils/numbers';
-import { ui, radii, type, PET_COLOR_PAIRS } from '../../theme';
+import { ui, radii, type, PET_COLOR_PAIRS, petPair } from '../../theme';
 import { Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
@@ -45,7 +45,7 @@ const colorKey = (name) => name.replace(/ (\w)/g, (_, c) => c.toUpperCase()).rep
 // Stands in for the pet name in the preview sentence (see previewBefore).
 const NAME_MARK = '\u0000';
 
-const petFg = (bg) => PET_COLOR_PAIRS.find((p) => p.bg === bg)?.fg ?? ui.accent;
+const petFg = (bg) => petPair(bg).fg;
 
 export default function EditPetScreen({ navigation, route }) {
   useLocale();
@@ -71,7 +71,7 @@ export default function EditPetScreen({ navigation, route }) {
     weightUnit: pet?.weightUnit || 'kg',
     gender: pet?.gender || null,
     microchipped: !!pet?.microchipped,
-    color: pet?.color || PET_COLOR_PAIRS[0].bg,
+    color: petPair(pet?.color).bg,
     avatarUrl: pet?.avatarUrl || null,
   });
   const [datePickerField, setDatePickerField] = useState(null);

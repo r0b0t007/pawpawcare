@@ -36,7 +36,14 @@ class E2eSeederTest extends TestCase
         $pets->assertJsonCount(2);
 
         $milo = collect($pets->json())->firstWhere('name', 'Milo');
+        $luna = collect($pets->json())->firstWhere('name', 'Luna');
         $this->assertNotNull($milo);
+        $this->assertNotNull($luna);
+        $this->assertSame('#ffddb8', $milo['color']);
+        $this->assertSame('#c5e7ff', $luna['color']);
+        foreach ($pets->json() as $pet) {
+            $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/i', (string) $pet['color']);
+        }
         $this->assertCount(3, $milo['vaccinations']);
         $this->assertCount(1, $milo['medications']);
         $this->assertCount(3, $milo['weights']);
