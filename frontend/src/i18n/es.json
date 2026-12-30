@@ -1793,6 +1793,7 @@
     "someone": "Alguien",
     "aPet": "Una mascota",
     "aPetLower": "una mascota",
+    "offlineBanner": "Sin conexión: se muestran los datos guardados",
     "errors": {
       "network": "Error de red: {{cause}}",
       "networkUnknown": "desconocido",

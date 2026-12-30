@@ -17,10 +17,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { retryQuery } from './src/services/queryRetry';
 import { ObserveRoot, ObserveNavigationContainer, configureObserve } from './src/services/observe';
 import { initSentry, registerNavigation, wrapRoot } from './src/services/sentry';
+import { wireQueryOnlineManager } from './src/services/network';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { DataProvider } from './src/context/DataContext';
-import { ToastHost } from './src/components';
+import { OfflineBanner, ToastHost } from './src/components';
 import { NotificationPermissionWatcher } from './src/hooks/useNotificationPermission';
 import { NotificationsRefresher } from './src/hooks/useNotifications';
 import AppErrorBoundary from './src/components/AppErrorBoundary';
@@ -72,6 +73,7 @@ function hideSplashOnce() {
 // Must run at module scope, before any screen mounts.
 initSentry();
 configureObserve({ integrations: { 'react-navigation': true } });
+wireQueryOnlineManager();
 
 // i18n: importing src/i18n already initialised it in the device language;
 // this loads the saved Language setting. Started here so the pref read
@@ -286,6 +288,7 @@ function App() {
               }}
             >
               <StatusBar style="dark" backgroundColor="#fffaf6" />
+              <OfflineBanner />
               <AppNavigator />
               <ToastHost />
               <NotificationTapNavigator navRef={navRef} navReady={navReady} />

@@ -59,7 +59,7 @@ jest.mock('../context/AuthContext', () => ({
 jest.mock('../context/DataContext', () => ({
   DataProvider: ({ children }) => children,
 }));
-jest.mock('../components', () => ({ ToastHost: () => null }));
+jest.mock('../components', () => ({ OfflineBanner: () => null, ToastHost: () => null }));
 jest.mock('../components/AppErrorBoundary', () => ({ children, onError }) => {
   capturedBoundaryOnError = onError;
   return children;
