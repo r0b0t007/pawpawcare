@@ -130,6 +130,7 @@ const tabLabel = (t, key, index) => {
       : undefined,
     tabBarLabel: ({ color, position }) => (
       <FitText
+        maxFontSizeMultiplier={1.35}
         style={[
           position === 'beside-icon'
             ? { fontSize: 13, lineHeight: 24, marginStart: 5, marginEnd: 12 }

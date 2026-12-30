@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -33,6 +33,8 @@ function SectionLabel({ children }) {
 
 export default function ProfileScreen({ navigation }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { user, isAdmin, logout, updateUser } = useAuth();
   const { rescheduleReminders, cancelReminderNotifications } = useData();
   const pets = usePetRecords();
@@ -195,24 +197,37 @@ export default function ProfileScreen({ navigation }) {
               <Text style={styles.avatarText}>{(user?.name || 'U')[0].toUpperCase()}</Text>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.userName} numberOfLines={1}>
+              <Text style={styles.userName} numberOfLines={largeText ? undefined : 1}>
                 {firstName ? t('profile.greeting', { name: firstName }) : user?.name}
               </Text>
-              <Text style={styles.userEmail} numberOfLines={2} selectable>{user?.email}</Text>
+              <Text style={styles.userEmail} numberOfLines={largeText ? undefined : 2} selectable>{user?.email}</Text>
             </View>
+            {!largeText && (
+              <Pressable
+                onPress={() => navigation.navigate('AccountDetails')}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={({ pressed }) => [styles.editBtn, pressed && { opacity: motion.pressOpacity }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('profile.editA11y')}
+              >
+                <Text style={styles.editLink}>{t('profile.edit')}</Text>
+              </Pressable>
+            )}
+          </View>
+          {largeText && (
             <Pressable
               onPress={() => navigation.navigate('AccountDetails')}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={({ pressed }) => [styles.editBtn, pressed && { opacity: motion.pressOpacity }]}
+              style={({ pressed }) => [styles.editBtn, styles.editBtnLarge, pressed && { opacity: motion.pressOpacity }]}
               accessibilityRole="button"
               accessibilityLabel={t('profile.editA11y')}
             >
               <Text style={styles.editLink}>{t('profile.edit')}</Text>
             </Pressable>
-          </View>
+          )}
           <View style={styles.careRow}>
             <PetFaceStack pets={pets} max={FACES} />
-            <Text style={styles.careLine} numberOfLines={1}>{careLine}</Text>
+            <Text style={styles.careLine} numberOfLines={largeText ? undefined : 1}>{careLine}</Text>
           </View>
         </Card>
 
@@ -448,6 +463,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: ui.controlBorder,
     justifyContent: 'center',
+  },
+  editBtnLarge: {
+    alignSelf: 'flex-start',
   },
   editLink: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
   careRow: {

@@ -96,13 +96,18 @@ export default function SegmentedControl({ segments, value, onChange, style, rol
               alignItems: 'center',
               justifyContent: 'center',
               paddingVertical: 9,
+              paddingHorizontal: 4,
               borderRadius: radii.thumb,
             }}
           >
             {/* One line, shrinking if a translation runs long; wraps instead at
-                large system font sizes so the label is never cut off. */}
+                large system font sizes so the label is never cut off. Cap
+                multiplier on 3+ tabs so multi-word translations ("Mascotas
+                perdidas") wrap cleanly at the word space instead of splitting
+                mid-word. */}
             <FitText
               wrapAtLargeFont
+              maxFontSizeMultiplier={segments.length >= 3 ? 1.45 : 1.6}
               style={{
                 fontFamily: 'PlusJakartaSans_700Bold',
                 fontSize: 13,

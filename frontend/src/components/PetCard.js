@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ui, radii, motion, petPair } from '../theme';
@@ -30,6 +30,8 @@ export default function PetCard({
   photoHeight = 128,
   style,
 }) {
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const pair = petPair(color);
   const s = status ? PET_STATUS[status] : null;
   const [pressed, setPressed] = useState(false);
@@ -109,14 +111,14 @@ export default function PetCard({
 
       <View style={{ paddingHorizontal: 6, paddingBottom: s ? 0 : 6 }}>
         <Text
-          numberOfLines={1}
+          numberOfLines={largeText ? 2 : 1}
           style={{ fontFamily: 'PlusJakartaSans_700Bold', fontSize: 17, lineHeight: 22, color: ui.ink }}
         >
           {name}
         </Text>
         {meta ? (
           <Text
-            numberOfLines={2}
+            numberOfLines={largeText ? 4 : 2}
             style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, lineHeight: 16, color: pair.fg, marginTop: 1 }}
           >
             {meta}
@@ -139,7 +141,7 @@ export default function PetCard({
         >
           <MaterialCommunityIcons name={s.icon} size={15} color={status === 'overdue' ? ui.danger : s.fg} />
           <Text
-            numberOfLines={1}
+            numberOfLines={largeText ? 2 : 1}
             style={{ flex: 1, fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12, color: s.fg }}
           >
             {statusLabel ?? s.label}

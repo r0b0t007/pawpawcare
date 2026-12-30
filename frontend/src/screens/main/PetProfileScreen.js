@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, Pressable,
-  TextInput, Platform, KeyboardAvoidingView,
+  TextInput, Platform, KeyboardAvoidingView, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
-  Extrapolation, FadeIn, FadeOut, interpolate,
+  Extrapolation, FadeOut, interpolate,
   useAnimatedScrollHandler, useAnimatedStyle, useSharedValue,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -30,7 +30,7 @@ import { track } from '../../services/analytics';
 import { ui, type, motion, petPair, scrim } from '../../theme';
 import {
   AppImage, Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
-  Button, Sheet, ConfirmDialog, MilestoneRow, showToast, speciesIcon, petHealthStatus,
+  Button, Sheet, ConfirmDialog, MilestoneRow, FadeInView, showToast, speciesIcon, petHealthStatus,
 } from '../../components';
 import { petProfileStyles as styles } from './petProfile/petProfileStyles';
 import WeightSparkline from './petProfile/WeightSparkline';
@@ -49,7 +49,6 @@ import CareTeamSheet from './petProfile/CareTeamSheet';
 
 // Motion builders live at module scope — rebuilt-in-render builders cost
 // every re-render.
-const SEGMENT_IN = FadeIn.duration(150);
 const ROW_OUT = FadeOut.duration(150);
 // No `layout` transition on rows (CHW-236): on Android a row's layout
 // animation could stall mid-way when a row was inserted while its Card grew,
@@ -111,6 +110,8 @@ function PetProfileScreenBody({ navigation, route }) {
   // can stay mounted under another tab while the language is switched.
   const locale = useLocale();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { petId, initialSegment, openSheet, openNonce } = route.params;
   const {
     medDoseDays, medDoseCounts, addFavoriteFood, removeFavoriteFood, addActivity,
@@ -675,20 +676,22 @@ function PetProfileScreenBody({ navigation, route }) {
           </View>
         </Card>
       ) : (
-        <Card padded elevated style={[styles.block, styles.todayEmpty]}>
-          <View style={[styles.tileChip, { backgroundColor: pair.bg }]}>
-            <MaterialCommunityIcons name="pill" size={20} color={pair.fg} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[type.rowTitle, { color: ui.ink }]}>{t('petProfile.overview.nothingToday')}</Text>
-            <Text style={[type.secondary, { color: ui.sub }]}>
-              {hasOtherActiveMeds ? t('petProfile.overview.scheduledMedsInHealth') : t('petProfile.overview.nothingTodaySub')}
-            </Text>
+        <Card padded elevated style={[styles.block, styles.todayEmpty, largeText && styles.todayEmptyLarge]}>
+          <View style={[styles.todayEmptyTop, !largeText && { flex: 1 }]}>
+            <View style={[styles.tileChip, { backgroundColor: pair.bg }]}>
+              <MaterialCommunityIcons name="pill" size={20} color={pair.fg} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[type.rowTitle, { color: ui.ink }]}>{t('petProfile.overview.nothingToday')}</Text>
+              <Text style={[type.secondary, { color: ui.sub }]}>
+                {hasOtherActiveMeds ? t('petProfile.overview.scheduledMedsInHealth') : t('petProfile.overview.nothingTodaySub')}
+              </Text>
+            </View>
           </View>
           {hasOtherActiveMeds ? (
-            <Button pill small label={t('petProfile.segments.health')} variant="soft" onPress={() => setSegment('health')} />
+            <Button pill small label={t('petProfile.segments.health')} variant="soft" onPress={() => setSegment('health')} style={largeText && { alignSelf: 'flex-start' }} />
           ) : (
-            <Button pill small label={t('petProfile.overview.add')} icon="plus" variant="soft" onPress={() => setMedSheet(true)} />
+            <Button pill small label={t('petProfile.overview.add')} icon="plus" variant="soft" onPress={() => setMedSheet(true)} style={largeText && { alignSelf: 'flex-start' }} />
           )}
         </Card>
       )}
@@ -723,14 +726,14 @@ function PetProfileScreenBody({ navigation, route }) {
             },
           ],
         ].map((row, ri) => (
-          <View key={ri} style={styles.tileRow}>
+          <View key={ri} style={[styles.tileRow, largeText && styles.tileRowLarge]}>
             {row.map((tile) => (
               <Pressable
                 key={tile.title}
                 accessibilityRole="button"
                 accessibilityLabel={t('petProfile.overview.tileA11y', { title: tile.title, value: tile.value })}
                 onPress={tile.onPress}
-                style={({ pressed }) => [styles.tile, pressed && { backgroundColor: ui.pressTint }]}
+                style={({ pressed }) => [styles.tile, largeText && styles.tileLarge, pressed && { backgroundColor: ui.pressTint }]}
               >
                 <View style={[styles.tileChip, { backgroundColor: pair.bg }]}>
                   <MaterialCommunityIcons name={tile.icon} size={20} color={pair.fg} />
@@ -738,7 +741,7 @@ function PetProfileScreenBody({ navigation, route }) {
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.tileTitle}>{tile.title}</Text>
                   <Text
-                    numberOfLines={2}
+                    numberOfLines={largeText ? undefined : 2}
                     style={styles.tileValue}
                   >
                     {tile.value}
@@ -799,7 +802,8 @@ function PetProfileScreenBody({ navigation, route }) {
         <ListRow
           icon="chip"
           title={t('petProfile.overview.microchip')}
-          right={<Text style={styles.mono}>{pet.microchipped ? t('petProfile.overview.registered') : t('petProfile.overview.notRecorded')}</Text>}
+          value={pet.microchipped ? t('petProfile.overview.registered') : t('petProfile.overview.notRecorded')}
+          valueStyle={styles.mono}
         />
         <ListRow
           icon="cake-variant-outline"
@@ -1085,7 +1089,7 @@ function PetProfileScreenBody({ navigation, route }) {
             <View style={styles.heroPills}>
               <View style={[styles.speciesPill, { backgroundColor: photoUri ? pair.bg : ui.surface }]}>
                 <MaterialCommunityIcons name={speciesIcon(pet.type)} size={14} color={pair.fg} />
-                <Text style={[styles.speciesPillText, { color: pair.fg }]} numberOfLines={1}>{speciesLabel}</Text>
+                <Text style={[styles.speciesPillText, { color: pair.fg }]} numberOfLines={largeText ? 2 : 1}>{speciesLabel}</Text>
               </View>
               {/* Status shown exactly once on this screen. */}
               {!vaxUnknown && <StatusPill status={status} label={statusLabel} style={{ alignSelf: 'auto' }} />}
@@ -1105,11 +1109,11 @@ function PetProfileScreenBody({ navigation, route }) {
           />
 
           {/* Fade only on segment switch — tabs are peers, no slide. */}
-          <Animated.View key={segment} entering={SEGMENT_IN}>
+          <FadeInView trigger={segment} duration={150}>
             {segment === 'overview' && renderOverview()}
             {segment === 'health' && renderHealth()}
             {segment === 'notes' && renderNotes()}
-          </Animated.View>
+          </FadeInView>
         </View>
       </Animated.ScrollView>
       {!photoUri && insets.top > 0 && (
