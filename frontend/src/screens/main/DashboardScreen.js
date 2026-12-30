@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, Pressable, RefreshControl, StyleSheet,
+  View, Text, ScrollView, Pressable, RefreshControl, StyleSheet, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
@@ -76,6 +76,8 @@ export default function DashboardScreen({ navigation }) {
   // (and re-run the memos below that build date strings).
   const locale = useLocale();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { user } = useAuth();
   const {
     dataLoaded, medDoseDays, medDoseCounts,
@@ -456,7 +458,7 @@ export default function DashboardScreen({ navigation }) {
         {list.map((pet) => (
           <PetCard
             key={pet.id}
-            width={158}
+            width={largeText ? 200 : 158}
             photoHeight={96}
             name={pet.name}
             meta={petMeta(pet)}
@@ -469,13 +471,17 @@ export default function DashboardScreen({ navigation }) {
         ))}
         {interactive && (
           <Pressable
-            style={({ pressed }) => [styles.addCard, pressed && { backgroundColor: ui.pressTint }]}
+            style={({ pressed }) => [
+              styles.addCard,
+              largeText && styles.addCardLarge,
+              pressed && { backgroundColor: ui.pressTint },
+            ]}
             onPress={addPet}
             accessibilityRole="button"
             accessibilityLabel={t('home.pets.addA11y')}
           >
             <MaterialCommunityIcons name="plus" size={24} color={ui.accent} />
-            <Text style={styles.addCardText}>{t('home.pets.add')}</Text>
+            <Text style={styles.addCardText} numberOfLines={1}>{t('home.pets.add')}</Text>
           </Pressable>
         )}
       </ScrollView>
@@ -673,26 +679,28 @@ export default function DashboardScreen({ navigation }) {
                 </View>
                 <StepProgress done={dosesDone} total={dosesTotal} tone="success" height={8} />
                 {(showAllMeds ? todayMeds : todayMeds.slice(0, MED_ROWS)).map((row) => (
-                  <View key={row.med.id} style={styles.medRow}>
-                    <Pressable onPress={() => goPet(row.pet)} accessibilityRole="button" accessibilityLabel={row.pet.name}>
-                      <PetFace pet={row.pet} size={36} />
-                    </Pressable>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.rowTitle, row.done && { color: ui.sub }]} numberOfLines={1}>
-                        {t('home.today.medTitle', { pet: row.pet.name, med: row.med.name })}
-                      </Text>
-                      <Text style={styles.rowSub} numberOfLines={2}>
-                        {[
-                          row.expected > 1 && !row.done
-                            ? t('home.today.givenOf', { taken: row.taken, expected: row.expected })
-                            : null,
-                          row.times.map(fmtTime).filter(Boolean).join(', ') || t('home.today.anyTime'),
-                          row.med.dosage,
-                        ].filter(Boolean).join(' · ')}
-                      </Text>
+                  <View key={row.med.id} style={[styles.medRow, largeText && styles.medRowLarge]}>
+                    <View style={[styles.medMain, !largeText && { flex: 1 }]}>
+                      <Pressable onPress={() => goPet(row.pet)} accessibilityRole="button" accessibilityLabel={row.pet.name}>
+                        <PetFace pet={row.pet} size={36} />
+                      </Pressable>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.rowTitle, row.done && { color: ui.sub }]} numberOfLines={largeText ? undefined : 1}>
+                          {t('home.today.medTitle', { pet: row.pet.name, med: row.med.name })}
+                        </Text>
+                        <Text style={styles.rowSub} numberOfLines={largeText ? undefined : 2}>
+                          {[
+                            row.expected > 1 && !row.done
+                              ? t('home.today.givenOf', { taken: row.taken, expected: row.expected })
+                              : null,
+                            row.times.map(fmtTime).filter(Boolean).join(', ') || t('home.today.anyTime'),
+                            row.med.dosage,
+                          ].filter(Boolean).join(' · ')}
+                        </Text>
+                      </View>
                     </View>
                     {row.done ? (
-                      <StatusPill status="ok" label={t('home.today.done')} style={styles.rowPill} />
+                      <StatusPill status="ok" label={t('home.today.done')} style={[styles.rowPill, largeText && { alignSelf: 'flex-start' }]} />
                     ) : (
                       <Button
                         small
@@ -701,7 +709,7 @@ export default function DashboardScreen({ navigation }) {
                         icon="check"
                         disabled={isBusy(`dose-${row.med.id}`)}
                         onPress={() => logDose(row)}
-                        style={styles.logBtn}
+                        style={[styles.logBtn, largeText && { alignSelf: 'flex-start' }]}
                       />
                     )}
                   </View>
@@ -770,13 +778,22 @@ export default function DashboardScreen({ navigation }) {
                       </View>
                     )}
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
-                      <Text style={styles.rowSub} numberOfLines={1}>{item.sub}</Text>
+                      <Text style={styles.rowTitle} numberOfLines={largeText ? undefined : 1}>{item.title}</Text>
+                      <Text style={styles.rowSub} numberOfLines={largeText ? undefined : 1}>{item.sub}</Text>
+                      {largeText && (
+                        item.dueSoon ? (
+                          <StatusPill status="due" style={{ marginTop: 6 }} />
+                        ) : (
+                          <Text style={[styles.relDay, { marginTop: 4 }]}>{relativeDay(item.date, today)}</Text>
+                        )
+                      )}
                     </View>
-                    {item.dueSoon ? (
-                      <StatusPill status="due" style={styles.rowPill} />
-                    ) : (
-                      <Text style={styles.relDay}>{relativeDay(item.date, today)}</Text>
+                    {!largeText && (
+                      item.dueSoon ? (
+                        <StatusPill status="due" style={styles.rowPill} />
+                      ) : (
+                        <Text style={styles.relDay}>{relativeDay(item.date, today)}</Text>
+                      )
                     )}
                   </Pressable>
                 ))
@@ -860,6 +877,8 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   medRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  medRowLarge: { flexDirection: 'column', alignItems: 'stretch', gap: 10 },
+  medMain: { flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 },
   logBtn: { paddingVertical: 9, paddingHorizontal: 14 },
   rowPill: { alignSelf: 'center' },
   sectionHead: {
@@ -897,7 +916,8 @@ const styles = StyleSheet.create({
   },
   petsRow: { gap: 12, paddingHorizontal: 16, paddingBottom: 24 },
   addCard: {
-    width: 76,
+    minWidth: 76,
+    paddingHorizontal: 10,
     borderRadius: 22,
     borderCurve: 'continuous',
     borderWidth: 1.5,
@@ -906,6 +926,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+  },
+  addCardLarge: {
+    minWidth: 124,
+    paddingHorizontal: 16,
   },
   addCardText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
   weekCard: { marginHorizontal: 16, marginBottom: 22 },

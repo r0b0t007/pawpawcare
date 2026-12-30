@@ -7,7 +7,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useData } from '../../context/DataContext';
 import { pickAndUploadImage } from '../../services/imagePicker';
@@ -18,7 +17,7 @@ import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue } from '../../utils/pets';
 import { resolveAsset } from '../../config';
 import { ui, radii, type, motion, petPair, photos, scrim, PET_COLOR_PAIRS } from '../../theme';
-import { AppImage, Button, Card, Chip, StepProgress, Toggle, showToast, speciesIcon } from '../../components';
+import { AppImage, Button, Card, Chip, FadeInView, StepProgress, Toggle, showToast, speciesIcon } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Add pet = three small questions, one per screen (species → name + photo →
@@ -27,7 +26,6 @@ import DateTimePickerModal from '../../components/DateTimePickerModal';
 // ever illustrate species choices and the success moment — never the user's
 // pet (a photo-less pet shows its species glyph on its own tint).
 
-const STEP_IN = FadeIn.duration(200);
 const TOTAL_STEPS = 3;
 
 // Display labels come from i18n (`pets.types.*`, `pets.genders.*`,
@@ -470,7 +468,7 @@ export default function AddPetScreen({ navigation }) {
           <MaterialCommunityIcons name={showOther ? 'chevron-up' : 'chevron-down'} size={22} color={ui.faint} />
         </Pressable>
         {showOther && (
-          <Animated.View entering={STEP_IN} style={styles.otherChips}>
+          <FadeInView animateOnMount duration={200} style={styles.otherChips}>
             {OTHER_TYPES.map((pt) => (
               <Chip
                 key={pt.id}
@@ -480,7 +478,7 @@ export default function AddPetScreen({ navigation }) {
                 onPress={() => set('type', pt.id)}
               />
             ))}
-          </Animated.View>
+          </FadeInView>
         )}
       </Card>
     </View>
@@ -540,10 +538,10 @@ export default function AddPetScreen({ navigation }) {
             <MaterialCommunityIcons name="check" size={34} color={ui.onAccent} />
           </View>
           <ScrollView contentContainerStyle={styles.successScroll} showsVerticalScrollIndicator={false}>
-            <Animated.View entering={STEP_IN} style={{ gap: 6, alignItems: 'center' }}>
+            <FadeInView animateOnMount duration={200} style={{ gap: 6, alignItems: 'center' }}>
               <Text style={styles.successTitle} accessibilityRole="header">{t('addPet.successTitle', { name })}</Text>
               <Text style={styles.successSub}>{t('addPet.successSub')}</Text>
-            </Animated.View>
+            </FadeInView>
 
             <Text style={[styles.fieldLabel, { marginTop: 22 }]}>{t('addPet.quickWins')}</Text>
             <Card>
@@ -609,13 +607,13 @@ export default function AddPetScreen({ navigation }) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View key={step} entering={STEP_IN}>
+          <FadeInView trigger={step} duration={200}>
               <Text style={styles.stepTitle} accessibilityRole="header">{STEP_COPY[step].title}</Text>
               <Text style={styles.stepSub}>{STEP_COPY[step].sub}</Text>
               {step === 1 && renderSpeciesStep()}
               {step === 2 && renderNameStep()}
               {step === 3 && renderDetails()}
-          </Animated.View>
+          </FadeInView>
         </ScrollView>
 
         {/* Primary action pinned in the thumb zone, same place every step. */}

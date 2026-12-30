@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet,
+  View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -44,6 +44,8 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { petId, rescheduleVaccinationId } = route.params;
   const { addVaccination, rescheduleVaccination, markVaccinationComplete, deleteVaccination, takeFailureNote } = useData();
   const pets = usePetRecords();
@@ -208,29 +210,36 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           ? <StatusPill status="due" label={t('vaccines.dueWhen', { when: relativeDay(date, today) })} style={styles.rowPill} />
           : null;
     return (
-      <View key={vax.id} style={[styles.row, i < list.length - 1 && styles.rowDivider]}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.rowTitle} numberOfLines={2}>{vax.name}</Text>
+      <View key={vax.id} style={[styles.row, largeText && styles.rowLarge, i < list.length - 1 && styles.rowDivider]}>
+        <View style={[!largeText && { flex: 1 }, { minWidth: 0 }]}>
+          <Text style={styles.rowTitle} numberOfLines={largeText ? undefined : 2}>{vax.name}</Text>
           <Text style={styles.rowSub}>
             {t(vax.status === 'overdue' ? 'vaccines.wasDueOn' : 'vaccines.dueOn', {
               date: formatDisplay(vax.dueDate) || vax.dueDate,
             })}
           </Text>
           {pill}
+          {/* Dates past RELATIVE_DAY_LIMIT_DAYS fall back to "on Dec 25" (without year),
+              which duplicates "Due Dec 25, 2027" on the left and crowds the row title. */}
+          {largeText && !pill && dayDiff(date, today) < RELATIVE_DAY_LIMIT_DAYS && (
+            <Text style={[styles.rowWhen, { marginTop: 4 }]}>{relativeDay(date, today)}</Text>
+          )}
         </View>
-        {/* Dates past RELATIVE_DAY_LIMIT_DAYS fall back to "on Dec 25" (without year),
-            which duplicates "Due Dec 25, 2027" on the left and crowds the row title. */}
-        {!pill && dayDiff(date, today) < RELATIVE_DAY_LIMIT_DAYS && <Text style={styles.rowWhen}>{relativeDay(date, today)}</Text>}
-        <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
-        <Pressable
-          onPress={() => openRescheduleSheet(vax)}
-          accessibilityRole="button"
-          accessibilityLabel={t('vaccines.rescheduleA11y', { name: vax.name })}
-          style={({ pressed }) => [styles.rescheduleBtn, pressed && { backgroundColor: ui.pressTint }]}
-        >
-          <MaterialCommunityIcons name="calendar-edit" size={18} color={ui.accent} />
-        </Pressable>
-        <DeleteButton label={t('vaccines.deleteA11y', { name: vax.name })} onPress={() => confirmDelete(vax)} size={18} />
+        {!largeText && !pill && dayDiff(date, today) < RELATIVE_DAY_LIMIT_DAYS && (
+          <Text style={styles.rowWhen}>{relativeDay(date, today)}</Text>
+        )}
+        <View style={[styles.rowActions, largeText && styles.rowActionsLarge]}>
+          <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
+          <Pressable
+            onPress={() => openRescheduleSheet(vax)}
+            accessibilityRole="button"
+            accessibilityLabel={t('vaccines.rescheduleA11y', { name: vax.name })}
+            style={({ pressed }) => [styles.rescheduleBtn, pressed && { backgroundColor: ui.pressTint }]}
+          >
+            <MaterialCommunityIcons name="calendar-edit" size={18} color={ui.accent} />
+          </Pressable>
+          <DeleteButton label={t('vaccines.deleteA11y', { name: vax.name })} onPress={() => confirmDelete(vax)} size={18} />
+        </View>
       </View>
     );
   };
@@ -238,10 +247,19 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   const renderDone = (vax, i, list) => (
     <View key={vax.id} style={[styles.doneRow, i < list.length - 1 && styles.rowDivider]}>
       <MaterialCommunityIcons name="check-circle" size={18} color={ui.success} />
-      <Text style={styles.doneTitle} numberOfLines={1}>{vax.name}</Text>
-      <Text style={styles.doneDate}>
-        {formatDisplay(vax.administeredDate?.split('T')[0]) || t('vaccines.done')}
-      </Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.doneTitle} numberOfLines={largeText ? undefined : 1}>{vax.name}</Text>
+        {largeText ? (
+          <Text style={styles.doneDate}>
+            {formatDisplay(vax.administeredDate?.split('T')[0]) || t('vaccines.done')}
+          </Text>
+        ) : null}
+      </View>
+      {!largeText ? (
+        <Text style={styles.doneDate}>
+          {formatDisplay(vax.administeredDate?.split('T')[0]) || t('vaccines.done')}
+        </Text>
+      ) : null}
       <DeleteButton label={t('vaccines.deleteA11y', { name: vax.name })} onPress={() => confirmDelete(vax)} size={16} />
     </View>
   );
@@ -395,6 +413,21 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingLeft: 18,
     paddingRight: 8,
+  },
+  rowLarge: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+    paddingRight: 16,
+  },
+  rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rowActionsLarge: {
+    flexWrap: 'wrap',
+    gap: 8,
   },
   rowTitle: { ...type.rowTitle, color: ui.ink },
   rowSub: { ...type.secondary, color: ui.sub, marginTop: 1 },

@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Text } from 'react-native';
 import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeOut,
-  FadeOutDown,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
+  withTiming,
   useReducedMotion,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -30,11 +27,6 @@ let emit = null;
 export const TOAST_MS = 2200;
 const TOAST_EXIT_MS = 200;
 
-const TOAST_ENTER = FadeInDown.duration(motion.duration.toast).easing(EASE_OUT);
-const TOAST_EXIT = FadeOutDown.duration(TOAST_EXIT_MS).easing(EASE_OUT);
-const TOAST_ENTER_REDUCED = FadeIn.duration(120);
-const TOAST_EXIT_REDUCED = FadeOut.duration(120);
-
 export function showToast(message, { celebrate = false, actionType } = {}) {
   if (celebrate) track('celebration_shown', { action_type: actionType || 'unknown' });
   noteToast(TOAST_MS + TOAST_EXIT_MS);
@@ -46,30 +38,53 @@ export function ToastHost() {
   const reduced = useReducedMotion();
   const reducedRef = useRef(reduced);
   reducedRef.current = reduced;
+  const progress = useSharedValue(0);
   const scale = useSharedValue(1);
 
   useEffect(() => {
-    let timer;
+    let hideTimer;
+    let clearTimer;
     emit = (message, celebrate) => {
-      clearTimeout(timer);
+      clearTimeout(hideTimer);
+      clearTimeout(clearTimer);
       setToast({ message, celebrate });
       if (message) AccessibilityInfo.announceForAccessibility?.(String(message));
-      if (celebrate && !reducedRef.current) {
-        scale.set(0.82);
-        scale.set(withSpring(1, { duration: motion.duration.toast, dampingRatio: 0.78 }));
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      } else {
+      if (reducedRef.current) {
+        progress.set(1);
         scale.set(1);
         if (celebrate) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      } else {
+        progress.set(0);
+        progress.set(withTiming(1, { duration: motion.duration.toast, easing: EASE_OUT }));
+        if (celebrate) {
+          scale.set(0.82);
+          scale.set(withSpring(1, { duration: motion.duration.toast, dampingRatio: 0.78 }));
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        } else {
+          scale.set(1);
+        }
       }
-      timer = setTimeout(() => setToast(null), TOAST_MS);
+      hideTimer = setTimeout(() => {
+        if (reducedRef.current) {
+          progress.set(0);
+          setToast(null);
+        } else {
+          progress.set(withTiming(0, { duration: TOAST_EXIT_MS, easing: EASE_OUT }));
+          clearTimer = setTimeout(() => setToast(null), TOAST_EXIT_MS);
+        }
+      }, TOAST_MS);
     };
     return () => {
       emit = null;
-      clearTimeout(timer);
+      clearTimeout(hideTimer);
+      clearTimeout(clearTimer);
     };
-  }, [scale]);
+  }, [progress, scale]);
 
+  const containerStyle = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+    transform: [{ translateY: reduced ? 0 : (1 - progress.get()) * 14 }],
+  }));
   const scaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
   if (!toast) return null;
@@ -77,16 +92,17 @@ export function ToastHost() {
   return (
     <Animated.View
       pointerEvents="none"
-      entering={reduced ? TOAST_ENTER_REDUCED : TOAST_ENTER}
-      exiting={reduced ? TOAST_EXIT_REDUCED : TOAST_EXIT}
-      style={{
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 104,
-        paddingHorizontal: 20,
-        alignItems: 'center',
-      }}
+      style={[
+        {
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 104,
+          paddingHorizontal: 20,
+          alignItems: 'center',
+        },
+        containerStyle,
+      ]}
     >
       <Animated.View
         style={[

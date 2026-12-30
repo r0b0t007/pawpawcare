@@ -19,15 +19,17 @@ export default function StatusPill({ status = 'ok', label, style }) {
           paddingVertical: 4,
           paddingLeft: 8,
           paddingRight: 11,
-          borderRadius: 999,
+          borderRadius: 14,
+          borderCurve: 'continuous',
           backgroundColor: s.bg,
           alignSelf: 'flex-start',
+          maxWidth: '100%',
         },
         style,
       ]}
     >
       <MaterialCommunityIcons name={s.icon} size={13} color={s.fg} />
-      <Text style={{ fontFamily: 'PlusJakartaSans_700Bold', fontSize: 11.5, color: s.fg }}>
+      <Text style={{ flexShrink: 1, fontFamily: 'PlusJakartaSans_700Bold', fontSize: 11.5, color: s.fg }}>
         {label ?? s.label}
       </Text>
     </View>

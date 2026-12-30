@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TextInput, Alert, Keyboard,
-  ActivityIndicator, Linking, Pressable, RefreshControl,
+  ActivityIndicator, Linking, Pressable, RefreshControl, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -46,6 +46,8 @@ export default function CommunityScreen({ navigation }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { user } = useAuth();
   const {
     togglePaw, addPost, toggleGroupMembership,
@@ -366,13 +368,15 @@ export default function CommunityScreen({ navigation }) {
               const pair = PET_COLOR_PAIRS[idx % PET_COLOR_PAIRS.length];
               const joined = group.isJoined;
               return (
-                <Card key={group.id} style={styles.groupRow}>
-                  <View style={[styles.groupIcon, { backgroundColor: pair.bg }]}>
-                    <MaterialCommunityIcons name={groupIcon(group.icon, idx)} size={24} color={pair.fg} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.groupName} numberOfLines={2}>{group.name}</Text>
-                    <Text style={styles.groupMembers}>{t('community.members', { count: group.members })}</Text>
+                <Card key={group.id} style={[styles.groupRow, largeText && styles.groupRowLarge]}>
+                  <View style={[styles.groupMain, !largeText && { flex: 1 }]}>
+                    <View style={[styles.groupIcon, { backgroundColor: pair.bg }]}>
+                      <MaterialCommunityIcons name={groupIcon(group.icon, idx)} size={24} color={pair.fg} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.groupName} numberOfLines={largeText ? undefined : 2}>{group.name}</Text>
+                      <Text style={styles.groupMembers}>{t('community.members', { count: group.members })}</Text>
+                    </View>
                   </View>
                   <Pressable
                     onPress={() => handleToggleGroup(group)}
@@ -383,6 +387,7 @@ export default function CommunityScreen({ navigation }) {
                     accessibilityHint={t(joined ? 'community.leaveHint' : 'community.joinHint')}
                     style={({ pressed }) => [
                       styles.joinBtn,
+                      largeText && styles.joinBtnLarge,
                       joined && styles.joinBtnJoined,
                       pressed && { opacity: motion.pressOpacitySoft },
                     ]}
@@ -561,6 +566,17 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 18,
   },
+  groupRowLarge: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 12,
+  },
+  groupMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minWidth: 0,
+  },
   groupIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   groupName: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 15, color: ui.ink },
   groupMembers: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, color: ui.sub, marginTop: 1 },
@@ -573,6 +589,9 @@ const styles = StyleSheet.create({
     borderColor: ui.controlBorder,
     backgroundColor: ui.surface,
     justifyContent: 'center',
+  },
+  joinBtnLarge: {
+    alignSelf: 'flex-start',
   },
   joinBtnJoined: { backgroundColor: ui.accentTint, borderColor: ui.accentTint },
   joinBtnText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12.5, color: ui.ink },

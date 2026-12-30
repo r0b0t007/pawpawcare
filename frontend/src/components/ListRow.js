@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ui, type } from '../theme';
 
@@ -12,6 +12,7 @@ export default function ListRow({
   title,
   subtitle,
   value,
+  valueStyle,
   right,
   chevron,
   onPress,
@@ -19,6 +20,8 @@ export default function ListRow({
   danger,
   style,
 }) {
+  const { fontScale } = useWindowDimensions();
+  const stackValue = fontScale >= 1.3 && !!value;
   const baseStyle = {
     flexDirection: 'row',
     alignItems: 'center',
@@ -45,13 +48,20 @@ export default function ListRow({
       }
     >
       {icon ? <MaterialCommunityIcons name={icon} size={19} color={danger ? ui.danger : ui.accent} /> : null}
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[type.rowTitle, { color: danger ? ui.dangerText : ui.ink }]}>{title}</Text>
         {subtitle ? (
           <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>{subtitle}</Text>
         ) : null}
+        {stackValue ? (
+          <Text style={[type.secondary, { color: ui.sub, marginTop: 2 }, valueStyle]}>{value}</Text>
+        ) : null}
       </View>
-      {value ? <Text style={[type.secondary, { color: ui.sub }]}>{value}</Text> : null}
+      {value && !stackValue ? (
+        <Text style={[type.secondary, { color: ui.sub, flexShrink: 1, maxWidth: '50%', textAlign: 'right' }, valueStyle]}>
+          {value}
+        </Text>
+      ) : null}
       {right}
       {chevron && !danger ? <MaterialCommunityIcons name="chevron-right" size={20} color={ui.faint} /> : null}
     </Row>

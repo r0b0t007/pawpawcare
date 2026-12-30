@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet,
+  View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
@@ -85,6 +85,8 @@ export default function HealthHubScreen({ navigation }) {
   // (and re-run the memos below that build date strings).
   const locale = useLocale();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { lastSyncedAt, addVaccination, markVaccinationComplete, takeFailureNote, reloadData } = useData();
   const pets = usePetRecords();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
@@ -307,6 +309,12 @@ export default function HealthHubScreen({ navigation }) {
   const renderRow = (item, i, items) => {
     const last = i === items.length - 1;
     const v = item.overdueVax;
+    const rightWhenText =
+      !v && !(item.dueSoon || (!item.isReminder && dayDiff(item.date, today) >= RELATIVE_DAY_LIMIT_DAYS))
+        ? (dayDiff(item.date, today) >= RELATIVE_DAY_LIMIT_DAYS && item.date.getFullYear() !== today.getFullYear()
+            ? fmtFull(item.date)
+            : relativeDay(item.date, today))
+        : null;
     return (
       <Animated.View key={item.key} exiting={ROW_OUT}>
         <Pressable
@@ -314,60 +322,75 @@ export default function HealthHubScreen({ navigation }) {
           accessibilityRole="button"
           style={({ pressed }) => [
             styles.row,
+            largeText && styles.rowLarge,
             !last && styles.rowDivider,
             pressed && { backgroundColor: ui.pressTint },
           ]}
         >
-          {item.pet ? (
-            <PetFace pet={item.pet} />
-          ) : (
-            <View style={styles.iconPuck}>
-              <MaterialCommunityIcons name={item.icon || 'bell-outline'} size={18} color={ui.accent} />
-            </View>
-          )}
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
-            <Text style={styles.rowSub} numberOfLines={1}>{item.sub}</Text>
-            {v ? (
-              <StatusPill
-                status="overdue"
-                label={overdueLabel(v.dueDate, today)}
-                style={{ marginTop: 6 }}
-              />
-            ) : item.dueSoon ? (
-              <StatusPill status="due" label={t('health.dueWhen', { when: relativeDay(item.date, today) })} style={{ marginTop: 6 }} />
-            ) : null}
-            {item.isReminder && remindersPrefOn !== null && (
-              remindersPrefOn ? (
-                <View style={[styles.deliveryPill, { backgroundColor: ui.successTint }]}>
-                  <MaterialCommunityIcons name="bell-check-outline" size={11} color={ui.success} />
-                  <Text style={[styles.deliveryPillText, { color: ui.success }]}>
-                    {t('health.scheduledAt', { time: fmtDelivery(item.date) })}
-                  </Text>
-                </View>
-              ) : (
-                // Honest state: local scheduling is off, so no notification
-                // will fire — never fake reassurance.
-                <View style={[styles.deliveryPill, { backgroundColor: ui.track }]}>
-                  {/* sub, not subtle: subtle on track is under 4.5:1 */}
-                  <MaterialCommunityIcons name="bell-off-outline" size={11} color={ui.sub} />
-                  <Text style={[styles.deliveryPillText, { color: ui.sub }]}>
-                    {t('health.notificationsOff')}
-                  </Text>
-                </View>
-              )
+          <View style={[styles.rowMain, !largeText && { flex: 1 }]}>
+            {item.pet ? (
+              <PetFace pet={item.pet} />
+            ) : (
+              <View style={styles.iconPuck}>
+                <MaterialCommunityIcons name={item.icon || 'bell-outline'} size={18} color={ui.accent} />
+              </View>
             )}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.rowTitle} numberOfLines={largeText ? undefined : 2}>{item.title}</Text>
+              <Text style={styles.rowSub} numberOfLines={largeText ? undefined : 2}>{item.sub}</Text>
+              {v ? (
+                <StatusPill
+                  status="overdue"
+                  label={overdueLabel(v.dueDate, today)}
+                  style={{ marginTop: 6 }}
+                />
+              ) : item.dueSoon ? (
+                <StatusPill status="due" label={t('health.dueWhen', { when: relativeDay(item.date, today) })} style={{ marginTop: 6 }} />
+              ) : null}
+              {item.isReminder && remindersPrefOn !== null && (
+                remindersPrefOn ? (
+                  <View style={[styles.deliveryPill, { backgroundColor: ui.successTint }]}>
+                    <MaterialCommunityIcons name="bell-check-outline" size={11} color={ui.success} />
+                    <Text style={[styles.deliveryPillText, { color: ui.success }]}>
+                      {t('health.scheduledAt', { time: fmtDelivery(item.date) })}
+                    </Text>
+                  </View>
+                ) : (
+                  // Honest state: local scheduling is off, so no notification
+                  // will fire — never fake reassurance.
+                  <View style={[styles.deliveryPill, { backgroundColor: ui.track }]}>
+                    {/* sub, not subtle: subtle on track is under 4.5:1 */}
+                    <MaterialCommunityIcons name="bell-off-outline" size={11} color={ui.sub} />
+                    <Text style={[styles.deliveryPillText, { color: ui.sub }]}>
+                      {t('health.notificationsOff')}
+                    </Text>
+                  </View>
+                )
+              )}
+              {largeText && rightWhenText ? (
+                <Text style={[styles.rowWhen, { marginTop: 6 }]}>{rightWhenText}</Text>
+              ) : null}
+            </View>
+            {largeText && !v && !rightWhenText ? (
+              <MaterialCommunityIcons name="chevron-right" size={20} color={ui.faint} />
+            ) : null}
           </View>
           {v ? (
-            <Button small variant="soft" icon="check" label={t('health.done')} disabled={isBusy(v.id)} onPress={() => markDone(v)} />
-          ) : item.dueSoon || (!item.isReminder && dayDiff(item.date, today) >= RELATIVE_DAY_LIMIT_DAYS) ? (
-            <MaterialCommunityIcons name="chevron-right" size={20} color={ui.faint} />
-          ) : (
-            <Text style={styles.rowWhen}>
-              {dayDiff(item.date, today) >= RELATIVE_DAY_LIMIT_DAYS && item.date.getFullYear() !== today.getFullYear()
-                ? fmtFull(item.date)
-                : relativeDay(item.date, today)}
-            </Text>
+            <Button
+              small
+              variant="soft"
+              icon="check"
+              label={t('health.done')}
+              disabled={isBusy(v.id)}
+              onPress={() => markDone(v)}
+              style={largeText && styles.rowActionLarge}
+            />
+          ) : !largeText && (
+            rightWhenText ? (
+              <Text style={styles.rowWhen}>{rightWhenText}</Text>
+            ) : (
+              <MaterialCommunityIcons name="chevron-right" size={20} color={ui.faint} />
+            )
           )}
         </Pressable>
       </Animated.View>
@@ -378,7 +401,7 @@ export default function HealthHubScreen({ navigation }) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, largeText && styles.scrollLarge]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -446,7 +469,7 @@ export default function HealthHubScreen({ navigation }) {
         ) : (
           sections.map((sec, si) => (
             <View key={sec.id}>
-              <View style={styles.sectionHeadRow}>
+              <View style={[styles.sectionHeadRow, largeText && styles.sectionHeadRowLarge]}>
                 <Text style={[type.sectionLabel, { color: ui.subtle }]}>{sec.label}</Text>
                 {si === firstReminderSectionIdx && remindersPrefOn === true && (
                   <View style={styles.deviceCaption}>
@@ -641,6 +664,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: ui.background },
   // Bottom room so the floating "Add record" never covers the last row.
   scroll: { paddingBottom: 104 },
+  scrollLarge: { paddingBottom: 148 },
   header: { paddingHorizontal: 24, paddingTop: 14, paddingBottom: 16 },
   syncRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
   syncText: { fontFamily: 'PlusJakartaSans_500Medium', fontSize: 11.5, color: ui.subtle },
@@ -663,21 +687,29 @@ const styles = StyleSheet.create({
   sectionLabel: { marginHorizontal: 24, marginBottom: 10, marginTop: 6 },
   sectionHeadRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
     marginHorizontal: 24,
     marginTop: 6,
     marginBottom: 10,
   },
+  sectionHeadRowLarge: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 4,
+  },
   // Shown once (beside the first section with a reminder) so each reminder
   // row doesn't repeat "· this device" — the pills just say "Scheduled · <when>".
-  deviceCaption: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  deviceCaption: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
   // ui.sub (body-secondary) rather than ui.subtle — the smaller caption needs
   // the extra contrast to clear WCAG AA at this size.
   deviceCaptionText: {
     fontFamily: 'PlusJakartaSans_700Bold',
     fontSize: 10,
     color: ui.sub,
+    flexShrink: 1,
   },
   sectionCard: { marginHorizontal: 24, marginBottom: 18 },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: ui.hairline },
@@ -688,6 +720,20 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 14,
     minHeight: 64,
+  },
+  rowLarge: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  rowMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  rowActionLarge: {
+    alignSelf: 'flex-start',
   },
   iconPuck: {
     width: 46,
@@ -704,13 +750,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     gap: 4,
-    paddingVertical: 2,
-    paddingHorizontal: 7,
-    borderRadius: 999,
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderCurve: 'continuous',
     marginTop: 5,
   },
-  deliveryPillText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 10.5 },
+  deliveryPillText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 10.5, flexShrink: 1 },
   vault: {
     flexDirection: 'row',
     alignItems: 'center',

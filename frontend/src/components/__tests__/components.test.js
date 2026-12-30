@@ -34,6 +34,7 @@ describe('component kit', () => {
     'PhotoBand',
     'FormError',
     'ToastHost',
+    'FadeInView',
   ])('exports %s as a component', (name) => {
     expect(typeof components[name]).toBe('function');
   });
@@ -166,5 +167,164 @@ describe('pet color normalization in PetFace and StatusRing', () => {
     const bgStyle = styles.find((s) => s && s.backgroundColor);
     expect(bgStyle.backgroundColor).toBe('#ffddb8');
     act(() => tree.unmount());
+  });
+});
+
+describe('200% font-scale & Reanimated entering safety', () => {
+  const React = require('react');
+  const RN = require('react-native');
+  const TestRenderer = require('react-test-renderer');
+  const { act } = TestRenderer;
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('ListRow stacks value underneath title when fontScale >= 1.3 so long labels never collapse', () => {
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 411, height: 914, scale: 2.625, fontScale: 2.0 });
+    const { ListRow } = components;
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(
+        <ListRow title="Idioma de la aplicación" value="Idioma del dispositivo" chevron onPress={() => {}} />,
+      );
+    });
+    const texts = tree.root.findAllByType(RN.Text);
+    const titleNode = texts.find((n) => n.props.children === 'Idioma de la aplicación');
+    const valueNode = texts.find((n) => n.props.children === 'Idioma del dispositivo');
+    // Both live inside the same left column View when stacked at 200% font scale.
+    expect(titleNode.parent).toBe(valueNode.parent);
+    act(() => tree.unmount());
+  });
+
+  it('StatusPill uses a bounded continuous radius so multi-line badges never turn circular', () => {
+    const { StatusPill } = components;
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(<StatusPill status="overdue" label="Atrasado · 5 días" />);
+    });
+    const pillStyle = RN.StyleSheet.flatten(tree.root.findByType(RN.View).props.style);
+    expect(pillStyle.borderRadius).toBeLessThanOrEqual(16);
+    const labelStyle = RN.StyleSheet.flatten(tree.root.findByType(RN.Text).props.style);
+    expect(labelStyle.flexShrink).toBe(1);
+    act(() => tree.unmount());
+  });
+
+  it('FadeInView mounts at opacity 1, animates on trigger swap and animateOnMount, and finishes at opacity 1', () => {
+    const { getAnimatedStyle } = require('react-native-reanimated');
+    jest.useFakeTimers();
+    try {
+      const { FadeInView } = components;
+      const animatedNodeOf = (tree) =>
+        tree.root.find((n) => n.props?.jestAnimatedProps || (n.props?.style && RN.StyleSheet.flatten(n.props.style).opacity !== undefined));
+
+      // Default mount: immediately visible at opacity 1 (never starts hidden).
+      let tree;
+      act(() => {
+        tree = TestRenderer.create(
+          <FadeInView trigger="overview" duration={150}>
+            <RN.Text>Visible overview</RN.Text>
+          </FadeInView>,
+        );
+      });
+      expect(getAnimatedStyle(animatedNodeOf(tree)).opacity).toBe(1);
+
+      // Trigger swap: fades to opacity 1 cleanly after duration.
+      act(() => {
+        tree.update(
+          <FadeInView trigger="health" duration={150}>
+            <RN.Text>Visible health</RN.Text>
+          </FadeInView>,
+        );
+      });
+      act(() => {
+        jest.advanceTimersByTime(250);
+      });
+      expect(getAnimatedStyle(animatedNodeOf(tree)).opacity).toBe(1);
+      act(() => tree.unmount());
+
+      // animateOnMount: starts hidden and reaches opacity 1 after duration.
+      act(() => {
+        tree = TestRenderer.create(
+          <FadeInView animateOnMount duration={200}>
+            <RN.Text>Mount fade</RN.Text>
+          </FadeInView>,
+        );
+      });
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(getAnimatedStyle(animatedNodeOf(tree)).opacity).toBe(1);
+      act(() => tree.unmount());
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('ConfirmDialog keeps its title and destructive label during exit and ignores duplicate/exit-window taps', () => {
+    jest.useFakeTimers();
+    try {
+      const { ConfirmDialog, Button } = components;
+      const onConfirm = jest.fn();
+      const onCancel = jest.fn();
+      let tree;
+      act(() => {
+        tree = TestRenderer.create(
+          <ConfirmDialog
+            visible
+            title="Delete vaccination?"
+            message="This cannot be undone."
+            confirmLabel="Delete"
+            destructive
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+          />,
+        );
+      });
+
+      const confirmBtn = () => tree.root.findAllByType(Button).find((b) => b.props.variant === 'danger');
+      expect(confirmBtn().props.label).toBe('Delete');
+
+      // Rapid double-tap in the same frame triggers onConfirm only once.
+      act(() => {
+        confirmBtn().props.onPress();
+        confirmBtn().props.onPress();
+      });
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+
+      // Caller clears props while closing: old title and Delete button stay intact during the 140ms exit window.
+      act(() => {
+        tree.update(
+          <ConfirmDialog
+            visible={false}
+            title={undefined}
+            message={undefined}
+            confirmLabel={undefined}
+            destructive={false}
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+          />,
+        );
+      });
+      const texts = tree.root.findAllByType(RN.Text).map((n) => n.props.children);
+      expect(texts).toContain('Delete vaccination?');
+      expect(texts).toContain('This cannot be undone.');
+      expect(confirmBtn().props.label).toBe('Delete');
+
+      // Root container disables pointer events and buttons ignore taps during fade-out.
+      const overlay = tree.root.find((n) => n.props?.pointerEvents === 'none');
+      expect(overlay).toBeTruthy();
+      act(() => {
+        confirmBtn().props.onPress();
+      });
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        jest.advanceTimersByTime(200);
+      });
+      act(() => tree.unmount());
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
