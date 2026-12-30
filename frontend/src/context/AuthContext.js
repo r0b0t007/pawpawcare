@@ -255,6 +255,7 @@ export function AuthProvider({ children }) {
         user = await get('/users/me');
       } catch (err) {
         if (err.message === 'SESSION_EXPIRED') {
+          clearImageCache().catch(() => {});
           await clearTokens();
           dispatch({ type: 'SET_LOADING', payload: false });
           return;

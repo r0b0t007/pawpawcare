@@ -1,4 +1,4 @@
-// Network reachability (NetInfo) → React Query onlineManager + OfflineBanner.
+// Network connectivity (NetInfo) → React Query onlineManager + OfflineBanner.
 // Guarded require (PawPawCare's defensive native-module pattern): if an OTA
 // lands on an older binary without NetInfo, everything stays optimistically
 // online instead of crashing.
@@ -14,23 +14,38 @@ try {
   NetInfo = null;
 }
 
-/**
- * Only explicit `false` means offline. NetInfo frequently reports
- * `isInternetReachable: null` (unknown) on cold start or during interface
- * handoffs — treating `null` as offline would flash false banners and stall
- * React Query requests.
- */
-export function isStateOffline(state) {
-  if (!state || typeof state !== 'object') return false;
-  return state.isConnected === false || state.isInternetReachable === false;
+let netInfoConfigured = false;
+function configureNetInfoOnce() {
+  if (netInfoConfigured || !NetInfo?.configure) return;
+  netInfoConfigured = true;
+  // Disable NetInfo's periodic pings to clients3.google.com/generate_204 and
+  // Wi-Fi SSID collection: PawPawCare never sends unconsented third-party
+  // probes, and firewalls/DNS filters blocking Google must never falsely mark
+  // the app offline while api.pawpawcare.app is reachable.
+  NetInfo.configure({
+    reachabilityShouldRun: () => false,
+    shouldFetchWiFiSSID: false,
+  });
 }
 
 /**
- * Connect React Query's onlineManager to NetInfo so queries pause cleanly when
- * offline and automatically refetch stale data when connectivity returns.
+ * Only an explicit OS disconnect (`isConnected === false`) marks the app
+ * offline. Unknown (`null`/`undefined`) and third-party reachability probes
+ * (`isInternetReachable`) are ignored so cold-start races and DNS filters
+ * never flash false banners.
+ */
+export function isStateOffline(state) {
+  if (!state || typeof state !== 'object') return false;
+  return state.isConnected === false;
+}
+
+/**
+ * Connect React Query's onlineManager to NetInfo so stale or failed queries
+ * automatically refetch when the device regains connectivity.
  */
 export function wireQueryOnlineManager() {
   if (!NetInfo?.addEventListener) return () => {};
+  configureNetInfoOnce();
   let currentCleanup = null;
   onlineManager.setEventListener((setOnline) => {
     let active = true;
@@ -54,12 +69,13 @@ export function wireQueryOnlineManager() {
   };
 }
 
-/** True only when NetInfo explicitly reports no connection or no internet. */
+/** True only when NetInfo explicitly reports no active network interface. */
 export function useIsOffline() {
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
     if (!NetInfo?.addEventListener) return undefined;
+    configureNetInfoOnce();
     let alive = true;
     const apply = (state) => {
       if (!alive) return;
@@ -76,4 +92,8 @@ export function useIsOffline() {
   }, []);
 
   return offline;
+}
+
+export function __resetNetworkConfigForTest() {
+  netInfoConfigured = false;
 }

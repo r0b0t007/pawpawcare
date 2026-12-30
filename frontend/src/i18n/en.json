@@ -1737,7 +1737,7 @@
     "someone": "Someone",
     "aPet": "A pet",
     "aPetLower": "a pet",
-    "offlineBanner": "You're offline — showing saved records",
+    "offlineBanner": "You're offline",
     "errors": {
       "network": "Network error: {{cause}}",
       "networkUnknown": "unknown",

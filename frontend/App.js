@@ -14,7 +14,7 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { retryQuery } from './src/services/queryRetry';
+import { QUERY_CLIENT_DEFAULTS } from './src/services/queryRetry';
 import { ObserveRoot, ObserveNavigationContainer, configureObserve } from './src/services/observe';
 import { initSentry, registerNavigation, wrapRoot } from './src/services/sentry';
 import { wireQueryOnlineManager } from './src/services/network';
@@ -101,9 +101,7 @@ if (GOOGLE_WEB_CLIENT_ID) {
 }
 
 const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 1000 * 60 * 5, retry: retryQuery },
-  },
+  defaultOptions: QUERY_CLIENT_DEFAULTS,
 });
 
 // Module-scope dedup set so error-boundary resets or Android Activity
@@ -288,8 +286,8 @@ function App() {
               }}
             >
               <StatusBar style="dark" backgroundColor="#fffaf6" />
-              <OfflineBanner />
               <AppNavigator />
+              <OfflineBanner />
               <ToastHost />
               <NotificationTapNavigator navRef={navRef} navReady={navReady} />
               {/* One AppState listener for the notification permission, and the

@@ -68,6 +68,7 @@ jest.mock('expo-image', () => {
 // NetInfo has no native module under Jest; default to online so queries and
 // OfflineBanner stay in their normal connected state unless a test overrides it.
 jest.mock('@react-native-community/netinfo', () => ({
+  configure: jest.fn(),
   addEventListener: jest.fn(() => jest.fn()),
   fetch: jest.fn(() => Promise.resolve({ isConnected: true, isInternetReachable: true })),
 }));

@@ -699,6 +699,7 @@ function DocumentModal({ visible, onClose, onSave }) {
   const [error, setError] = useState(null);
   const { run, isBusy } = useInFlight();
   const busy = isBusy('save');
+  const picking = isBusy('pick');
   // The previous upload attempt failed. The whole form state (title, category,
   // picked file) is kept — the primary button becomes "Retry upload" and a
   // banner says so explicitly. Nothing fails silently in the vault.
@@ -716,20 +717,25 @@ function DocumentModal({ visible, onClose, onSave }) {
       return;
     }
     if (res.canceled) return;
+    setError(null);
     setFile(res);
     setFailed(false); // a new file is a fresh attempt, not a retry
     if (!title) setTitle(t('records.doc.defaultTitle', { category: docMeta(category).label }));
   };
 
-  const pickPhoto = async () => {
-    setError(null);
-    applyPickResult(await pickRecordImage());
-  };
+  // Serialize picker calls through useInFlight so double-tapping cannot start
+  // a second native picker session (PickingInProgressException).
+  const pickPhoto = () =>
+    run('pick', async () => {
+      setError(null);
+      applyPickResult(await pickRecordImage());
+    });
 
-  const pickFile = async () => {
-    setError(null);
-    applyPickResult(await pickRecordDocument());
-  };
+  const pickFile = () =>
+    run('pick', async () => {
+      setError(null);
+      applyPickResult(await pickRecordDocument());
+    });
 
   const save = () => {
     if (!file || !title.trim()) return undefined;
@@ -792,19 +798,33 @@ function DocumentModal({ visible, onClose, onSave }) {
       ) : null}
       <View style={[styles.pickRow, stackPickers && { flexDirection: 'column' }, file && { marginTop: 10 }]}>
         <Pressable
-          style={({ pressed }) => [styles.fileBtn, !stackPickers && { flex: 1 }, pressed && { backgroundColor: ui.pressTint }]}
+          style={({ pressed }) => [
+            styles.fileBtn,
+            !stackPickers && { flex: 1 },
+            picking && { opacity: motion.disabledOpacity },
+            pressed && !picking && { backgroundColor: ui.pressTint },
+          ]}
           onPress={pickPhoto}
+          disabled={picking}
           accessibilityRole="button"
           accessibilityLabel={t('records.doc.choosePhoto')}
+          accessibilityState={{ disabled: picking }}
         >
           <MaterialCommunityIcons name="image-plus" size={20} color={ui.accent} />
           <Text style={styles.fileBtnText} numberOfLines={2}>{t('records.doc.choosePhoto')}</Text>
         </Pressable>
         <Pressable
-          style={({ pressed }) => [styles.fileBtn, !stackPickers && { flex: 1 }, pressed && { backgroundColor: ui.pressTint }]}
+          style={({ pressed }) => [
+            styles.fileBtn,
+            !stackPickers && { flex: 1 },
+            picking && { opacity: motion.disabledOpacity },
+            pressed && !picking && { backgroundColor: ui.pressTint },
+          ]}
           onPress={pickFile}
+          disabled={picking}
           accessibilityRole="button"
           accessibilityLabel={t('records.doc.chooseFile')}
+          accessibilityState={{ disabled: picking }}
         >
           <MaterialCommunityIcons name="file-pdf-box" size={20} color={ui.accent} />
           <Text style={styles.fileBtnText} numberOfLines={2}>{t('records.doc.chooseFile')}</Text>
@@ -1192,7 +1212,7 @@ const styles = StyleSheet.create({
   fileBtnText: { ...type.rowTitle, color: ui.sub, flex: 1 },
   fileBtnPickedText: { ...type.rowTitle, color: ui.ink },
   fileBtnMeta: { ...type.secondary, color: ui.sub, marginTop: 1 },
-  clearFileBtn: { padding: 4 },
+  clearFileBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
   fieldLabel: { color: ui.subtle, marginTop: 18, marginBottom: 8 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 

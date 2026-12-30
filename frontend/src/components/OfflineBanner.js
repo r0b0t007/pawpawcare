@@ -4,10 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useIsOffline } from '../services/network';
 import { useTranslation } from '../i18n';
-import { ui, type } from '../theme';
+import { ui, type, elevation } from '../theme';
 
-// Calm top strip shown only when the device is explicitly offline. Renders
-// nothing when online or while reachability is still unknown.
+// Calm, non-blocking floating pill shown only when the OS reports no active
+// network interface. Overlaid outside normal flow (mirroring ToastHost) so
+// screens keep their own SafeAreaView insets without doubling the top notch.
 export default function OfflineBanner() {
   const offline = useIsOffline();
   const { t } = useTranslation();
@@ -17,34 +18,45 @@ export default function OfflineBanner() {
 
   return (
     <View
-      style={[styles.bar, { paddingTop: insets.top + 6 }]}
+      pointerEvents="none"
+      style={[styles.wrap, { top: insets.top + 6 }]}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
     >
-      <MaterialCommunityIcons
-        name="wifi-off"
-        size={15}
-        color={ui.warnText}
-        importantForAccessibility="no"
-      />
-      <Text style={styles.text} numberOfLines={2}>
-        {t('common.offlineBanner')}
-      </Text>
+      <View style={styles.pill}>
+        <MaterialCommunityIcons
+          name="wifi-off"
+          size={14}
+          color={ui.warnText}
+          importantForAccessibility="no"
+        />
+        <Text style={styles.text} numberOfLines={1}>
+          {t('common.offlineBanner')}
+        </Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: {
+  wrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+  },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    gap: 6,
+    maxWidth: '100%',
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
     backgroundColor: ui.warnTint,
-    borderBottomWidth: 1,
-    borderBottomColor: ui.border,
+    borderWidth: 1,
+    borderColor: ui.border,
+    boxShadow: elevation.card,
   },
   text: {
     ...type.secondary,

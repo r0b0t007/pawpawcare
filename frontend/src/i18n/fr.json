@@ -1798,7 +1798,7 @@
     "someone": "Quelqu'un",
     "aPet": "Un animal",
     "aPetLower": "un animal",
-    "offlineBanner": "Vous êtes hors ligne — affichage des données enregistrées",
+    "offlineBanner": "Vous êtes hors ligne",
     "errors": {
       "network": "Erreur réseau : {{cause}}",
       "networkUnknown": "inconnue",

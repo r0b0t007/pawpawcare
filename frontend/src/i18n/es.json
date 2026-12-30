@@ -1798,7 +1798,7 @@
     "someone": "Alguien",
     "aPet": "Una mascota",
     "aPetLower": "una mascota",
-    "offlineBanner": "Sin conexión: se muestran los datos guardados",
+    "offlineBanner": "Sin conexión",
     "errors": {
       "network": "Error de red: {{cause}}",
       "networkUnknown": "desconocido",

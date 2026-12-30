@@ -605,5 +605,16 @@ describe('AuthContext refresh (review fixes)', () => {
     expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
     expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
   });
+
+  it('clears expo-image caches when a saved session expires at launch', async () => {
+    getTokens.mockResolvedValueOnce({ access: 'stale', refresh: 'expired' });
+    get.mockRejectedValueOnce(new Error('SESSION_EXPIRED'));
+
+    await mount();
+
+    expect(clearTokens).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
+  });
 });
 
