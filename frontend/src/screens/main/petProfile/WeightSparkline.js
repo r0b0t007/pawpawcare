@@ -1,8 +1,20 @@
-import React from 'react';
-import { View, Text } from 'react-native';
-import { ui } from '../../../theme';
-import { fmtMonth, fmtShort, parseDay } from '../../../utils/dates';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, Pressable } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  useReducedMotion,
+} from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
+import * as Haptics from 'expo-haptics';
+import { ui, motion } from '../../../theme';
+import { fmtFull, fmtMonth, fmtShort, parseDay } from '../../../utils/dates';
+import { formatDecimal } from '../../../utils/numbers';
 import { intlLocale, useTranslation } from '../../../i18n';
+import { EASE_OUT } from '../../../components/motion';
 import { petProfileStyles as styles } from './petProfileStyles';
 
 // Month label when distinct across bars ('OCT', 'NOV'); when multiple logs fall
@@ -26,39 +38,212 @@ export function sparklineLabels(entries) {
   });
 }
 
-// Simple bar sparkline: past bars in tint, latest in accent, heights normalized.
-export default function WeightSparkline({ weights }) {
+// Interactive bar sparkline (adapted from Open UI 1715803092 / 1039069603):
+// horizontal pan scrubs smoothly across weigh-ins with a snapping tooltip and
+// active date pill, while each bar stays tappable for VoiceOver/TalkBack and
+// single-tap inspection. Drag preview stays silent; committed selection is
+// announced once.
+export default function WeightSparkline({ weights, unit = '' }) {
   const { t } = useTranslation();
-  const data = weights.slice(-6);
-  const labels = sparklineLabels(data);
+  const reduced = useReducedMotion();
+  const data = useMemo(() => (weights || []).slice(-6), [weights]);
+  const labels = useMemo(() => sparklineLabels(data), [data]);
   const vals = data.map((d) => d.value);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
+  const min = vals.length ? Math.min(...vals) : 0;
+  const max = vals.length ? Math.max(...vals) : 0;
   const range = max - min;
+
+  // Separate drag preview from committed selection so screen readers announce
+  // only the resting chosen entry, never every frame of a scrub.
+  const [previewIndex, setPreviewIndex] = useState(null);
+  const [committedIndex, setCommittedIndex] = useState(null);
+  const plotWidth = useSharedValue(0);
+  const activeCount = useSharedValue(data.length);
+  const lastScrubIdx = useSharedValue(-1);
+  const tooltipX = useSharedValue(0);
+  const tooltipOpacity = useSharedValue(0);
+  const plotWidthStateRef = useRef(0);
+  const [tooltipWidth, setTooltipWidth] = useState(0);
+
+  useEffect(() => {
+    activeCount.set(data.length);
+    // Clamp or clear selection if entries are deleted underneath the chart.
+    setCommittedIndex((idx) => (idx !== null && idx >= data.length ? null : idx));
+    setPreviewIndex((idx) => (idx !== null && idx >= data.length ? null : idx));
+  }, [data.length, activeCount]);
+
+  const activeIndex = previewIndex !== null ? previewIndex : committedIndex;
+  const inspected = activeIndex !== null ? data[activeIndex] : null;
+  const committed = committedIndex !== null ? data[committedIndex] : null;
+
+  useEffect(() => {
+    if (activeIndex === null || plotWidthStateRef.current <= 0 || data.length === 0) {
+      tooltipOpacity.set(reduced ? 0 : withTiming(0, { duration: 140, easing: EASE_OUT }));
+      return;
+    }
+    const barCenter = ((activeIndex + 0.5) / data.length) * plotWidthStateRef.current;
+    const halfTip = tooltipWidth > 0 ? tooltipWidth / 2 : 68;
+    const clampedX = Math.max(0, Math.min(plotWidthStateRef.current - halfTip * 2, barCenter - halfTip));
+    if (reduced) {
+      tooltipX.set(clampedX);
+      tooltipOpacity.set(1);
+    } else {
+      tooltipX.set(withSpring(clampedX, { duration: motion.duration.control, dampingRatio: 0.85 }));
+      tooltipOpacity.set(withTiming(1, { duration: 140, easing: EASE_OUT }));
+    }
+  }, [activeIndex, data.length, tooltipWidth, reduced, tooltipX, tooltipOpacity]);
+
+  const onScrubIndex = useCallback((idx) => {
+    setPreviewIndex(idx);
+    Haptics.selectionAsync?.()?.catch?.(() => {});
+  }, []);
+
+  const onScrubCommit = useCallback((idx) => {
+    setPreviewIndex(null);
+    if (idx >= 0) setCommittedIndex(idx);
+  }, []);
+
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-6, 6])
+        .failOffsetY([-12, 12])
+        .onBegin((e) => {
+          const w = plotWidth.get();
+          const count = activeCount.get();
+          if (w <= 0 || count <= 0) return;
+          const idx = Math.max(0, Math.min(count - 1, Math.floor((e.x / w) * count)));
+          lastScrubIdx.set(idx);
+          scheduleOnRN(onScrubIndex, idx);
+        })
+        .onUpdate((e) => {
+          const w = plotWidth.get();
+          const count = activeCount.get();
+          if (w <= 0 || count <= 0) return;
+          const idx = Math.max(0, Math.min(count - 1, Math.floor((e.x / w) * count)));
+          if (idx !== lastScrubIdx.get()) {
+            lastScrubIdx.set(idx);
+            scheduleOnRN(onScrubIndex, idx);
+          }
+        })
+        .onFinalize(() => {
+          const idx = lastScrubIdx.get();
+          lastScrubIdx.set(-1);
+          scheduleOnRN(onScrubCommit, idx);
+        }),
+    [plotWidth, activeCount, lastScrubIdx, onScrubIndex, onScrubCommit],
+  );
+
+  const tooltipStyle = useAnimatedStyle(() => ({
+    opacity: tooltipOpacity.get(),
+    transform: [{ translateX: tooltipX.get() }],
+  }));
+
+  const formatEntry = (entry) => {
+    if (!entry) return '';
+    const valText = unit ? `${formatDecimal(entry.value, 1)} ${unit}` : formatDecimal(entry.value, 1);
+    const date = entry.loggedAt ? parseDay(entry.loggedAt) : null;
+    const dateText = date ? fmtFull(date) : '';
+    return dateText ? `${valText} · ${dateText}` : valText;
+  };
+
+  const handleBarPress = (i) => {
+    Haptics.selectionAsync?.()?.catch?.(() => {});
+    setPreviewIndex(null);
+    setCommittedIndex((prev) => (prev === i ? null : i));
+  };
 
   return (
     <View
-      accessible
       accessibilityLabel={t('petProfile.weight.sparklineA11y', { count: data.length })}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        plotWidthStateRef.current = w;
+        plotWidth.set(w);
+      }}
     >
-      <View style={styles.sparkRow}>
+      {/* Floating snapping tooltip above the bars; quiet scrub hint when idle. */}
+      <View style={styles.sparkTooltipTrack}>
+        {inspected ? (
+          <Animated.View
+            pointerEvents="none"
+            onLayout={(e) => setTooltipWidth(e.nativeEvent.layout.width)}
+            style={[styles.sparkTooltip, tooltipStyle]}
+          >
+            <Text style={styles.sparkTooltipText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {formatEntry(inspected)}
+            </Text>
+          </Animated.View>
+        ) : data.length > 1 ? (
+          <Text style={styles.sparkHint} maxFontSizeMultiplier={1.25}>
+            {t('petProfile.weight.scrubHint')}
+          </Text>
+        ) : null}
+      </View>
+
+      {/* Screen-reader live region announces only the committed selection, never drag frames. */}
+      <View
+        accessible
+        accessibilityLiveRegion="polite"
+        style={styles.sparkA11yRegion}
+      >
+        <Text style={styles.sparkA11yText}>
+          {committed ? formatEntry(committed) : ''}
+        </Text>
+      </View>
+
+      <GestureDetector gesture={pan}>
+        <View style={styles.sparkRow}>
+          {data.map((d, i) => {
+            const ratio = range > 0 ? (d.value - min) / range : 0.5;
+            const h = Math.round(14 + ratio * 28); // 14–42px
+            const isHighlighted = activeIndex !== null ? i === activeIndex : i === data.length - 1;
+            const isDimmed = activeIndex !== null && i !== activeIndex;
+            const date = d.loggedAt ? parseDay(d.loggedAt) : null;
+            const barA11y = t('petProfile.weight.barA11y', {
+              value: formatDecimal(d.value, 1),
+              unit: unit || '',
+              date: date ? fmtFull(date) : labels[i] || '',
+            }).replace(/\s{2,}/g, ' ').trim();
+            return (
+              <Pressable
+                key={d.id}
+                onPress={() => handleBarPress(i)}
+                accessibilityRole="button"
+                accessibilityLabel={barA11y}
+                accessibilityState={{ selected: activeIndex === i }}
+                hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                style={styles.sparkBarSlot}
+              >
+                <View
+                  style={[
+                    styles.sparkBar,
+                    { height: h },
+                    isHighlighted && { backgroundColor: ui.accent },
+                    isDimmed && { opacity: 0.55 },
+                  ]}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      </GestureDetector>
+
+      <View style={styles.sparkLabels}>
         {data.map((d, i) => {
-          const ratio = range > 0 ? (d.value - min) / range : 0.5;
-          const h = Math.round(14 + ratio * 28); // 14–42px
+          const isSelected = activeIndex === i;
           return (
-            <View
-              key={d.id}
-              style={[styles.sparkBar, { height: h }, i === data.length - 1 && { backgroundColor: ui.accent }]}
-            />
+            <View key={d.id} style={[styles.sparkLabelWrap, isSelected && styles.sparkLabelActive]}>
+              <Text
+                style={[styles.sparkLabel, isSelected && styles.sparkLabelTextActive]}
+                numberOfLines={2}
+                maxFontSizeMultiplier={1.2}
+              >
+                {labels[i]}
+              </Text>
+            </View>
           );
         })}
-      </View>
-      <View style={styles.sparkLabels}>
-        {data.map((d, i) => (
-          <Text key={d.id} style={styles.sparkLabel} numberOfLines={2} maxFontSizeMultiplier={1.2}>
-            {labels[i]}
-          </Text>
-        ))}
       </View>
     </View>
   );

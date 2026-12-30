@@ -109,3 +109,64 @@ window.addEventListener('pageshow', function () {
     }
   });
 });
+
+// Interactive hero care-scenario switcher (accessible WAI-ARIA tablist with
+// roving tabindex, arrow-key navigation, and progressive-enhancement View Transitions).
+var heroSwitcher = document.querySelector('[data-hero-switcher]');
+var heroPhoneImg = document.getElementById('hero-phone-img');
+if (heroSwitcher && heroPhoneImg) {
+  var heroTabs = Array.prototype.slice.call(heroSwitcher.querySelectorAll('[role="tab"]'));
+  var applyHeroTab = function (tab) {
+    var src = tab.getAttribute('data-hero-src');
+    var srcset = tab.getAttribute('data-hero-srcset');
+    var alt = tab.getAttribute('data-hero-alt');
+    heroTabs.forEach(function (btn) {
+      var active = btn === tab;
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      btn.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    if (src) heroPhoneImg.setAttribute('src', src);
+    if (srcset) heroPhoneImg.setAttribute('srcset', srcset);
+    else heroPhoneImg.removeAttribute('srcset');
+    if (alt) heroPhoneImg.setAttribute('alt', alt);
+    if (typeof tab.scrollIntoView === 'function') {
+      try {
+        tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      } catch (_) {}
+    }
+  };
+  var selectHeroTab = function (tab) {
+    if (!tab || tab.getAttribute('aria-selected') === 'true') return;
+    if (typeof document.startViewTransition === 'function') {
+      heroPhoneImg.style.viewTransitionName = 'hero-screen';
+      var vt = document.startViewTransition(function () {
+        applyHeroTab(tab);
+      });
+      if (vt && vt.finished && typeof vt.finished.finally === 'function') {
+        vt.finished.finally(function () {
+          heroPhoneImg.style.viewTransitionName = '';
+        });
+      } else {
+        heroPhoneImg.style.viewTransitionName = '';
+      }
+    } else {
+      applyHeroTab(tab);
+    }
+  };
+  heroTabs.forEach(function (tab, index) {
+    tab.addEventListener('click', function () {
+      selectHeroTab(tab);
+    });
+    tab.addEventListener('keydown', function (e) {
+      var next = null;
+      if (e.key === 'ArrowRight') next = heroTabs[(index + 1) % heroTabs.length];
+      else if (e.key === 'ArrowLeft') next = heroTabs[(index - 1 + heroTabs.length) % heroTabs.length];
+      else if (e.key === 'Home') next = heroTabs[0];
+      else if (e.key === 'End') next = heroTabs[heroTabs.length - 1];
+      if (!next) return;
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (typeof next.focus === 'function') next.focus();
+      selectHeroTab(next);
+    });
+  });
+}

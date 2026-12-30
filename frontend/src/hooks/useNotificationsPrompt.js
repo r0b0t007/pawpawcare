@@ -3,6 +3,7 @@ import { useTranslation } from '../i18n';
 import { getPref, setPref } from '../services/prefs';
 import { canScheduleExactAlarms, openExactAlarmSettings } from '../services/exactAlarms';
 import ConfirmDialog from '../components/ConfirmDialog';
+import NotificationPreviewCard from '../components/NotificationPreviewCard';
 import { showToast } from '../components/Toast';
 import { useNotificationPermission } from './useNotificationPermission';
 
@@ -85,7 +86,9 @@ export function useNotificationsPrompt() {
           setVisible(null);
           snooze(SNOOZE_KEY);
         }}
-      />
+      >
+        <NotificationPreviewCard />
+      </ConfirmDialog>
       <ConfirmDialog
         visible={visible === 'exact'}
         title={t('notifications.exactAlarms.dialogTitle')}

@@ -350,6 +350,7 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
 
 /* Allow grid children to shrink inside 320px viewports without blowing out 1fr tracks. */
 .hero-copy,
+.hero-stage,
 .hero-visual,
 .split-copy,
 .split-visual,
@@ -472,11 +473,94 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   width: 46%;
 }
 
+/* Hero scenario switcher (Open UI 3974087381 + WAI-ARIA tablist). Single row
+   with horizontal overflow scrolling on narrow screens and a border-based
+   selected indicator so selection is never conveyed by color alone (WCAG 1.4.1). */
+.hero-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hero-stage .hero-visual {
+  margin-bottom: 0;
+}
+
+.hero-scenes {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  justify-content: center;
+  padding: 4px 2px 6px;
+  scroll-snap-type: inline proximity;
+}
+.hero-scenes::-webkit-scrollbar { display: none; }
+
+.hero-scenes [role="tab"] {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+  min-height: 40px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  background: var(--card);
+  border: 1.5px solid var(--outline);
+  border-radius: var(--r-full);
+  cursor: pointer;
+  transition: color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.hero-scenes [role="tab"]:hover {
+  color: var(--bark);
+  border-color: var(--caramel);
+}
+
+.hero-scenes [role="tab"]:focus-visible {
+  outline: 2px solid var(--bark);
+  outline-offset: 2px;
+}
+
+.hero-scenes [role="tab"][aria-selected="true"] {
+  color: var(--bark);
+  background: var(--peach);
+  border-color: var(--bark);
+}
+
+/* Forced-colors & non-color indicator (WCAG 1.4.1): 2.5px border line inside pill. */
+.hero-scenes [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 4px;
+  border-bottom: 2.5px solid currentColor;
+  border-radius: 2px;
+}
+
+@media (max-width: 480px) {
+  .hero-scenes { justify-content: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
 /* Tablets and phones: copy and form first (what the visitor came for, and it
    keeps the H1 high on the fold, SEO audit C1), then the visual. */
 @media (max-width: 820px) {
   .hero-grid { grid-template-columns: 1fr; }
+  .hero-stage { width: 100%; max-width: 440px; margin: 8px auto 32px; }
   .hero-visual { width: 100%; max-width: 440px; margin: 8px auto 32px; aspect-ratio: 350 / 400; }
+  .hero-stage .hero-visual { margin: 0; }
   .phone-hero { width: 44%; }
 }
 

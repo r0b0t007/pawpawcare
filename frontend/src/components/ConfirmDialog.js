@@ -27,6 +27,7 @@ export default function ConfirmDialog({
   destructive,
   onConfirm,
   onCancel,
+  children,
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -37,9 +38,9 @@ export default function ConfirmDialog({
   // the instant the user confirms or cancels. Freeze the last open props so
   // the card keeps its title, message, and destructive button during the
   // 140ms fade-out instead of shrinking or flashing back to accent.
-  const snapshotRef = useRef({ title, message, confirmLabel, cancelLabel, destructive });
+  const snapshotRef = useRef({ title, message, confirmLabel, cancelLabel, destructive, children });
   if (visible) {
-    snapshotRef.current = { title, message, confirmLabel, cancelLabel, destructive };
+    snapshotRef.current = { title, message, confirmLabel, cancelLabel, destructive, children };
   }
   const shown = snapshotRef.current;
 
@@ -133,6 +134,7 @@ export default function ConfirmDialog({
               {shown.message}
             </Text>
           ) : null}
+          {shown.children || null}
           <View style={{ flexDirection: stackButtons ? 'column-reverse' : 'row', gap: 10, marginTop: 12 }}>
             <Button
               small

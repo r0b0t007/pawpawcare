@@ -6,6 +6,7 @@ import { ui, type, radii } from '../theme';
 import { useNotificationPermission } from '../hooks/useNotificationPermission';
 import Card from './Card';
 import Button from './Button';
+import NotificationPreviewCard from './NotificationPreviewCard';
 import { showToast } from './Toast';
 
 // Says so when this phone can't show PawPawCare's notifications (CHW-230),
@@ -47,6 +48,7 @@ export default function NotificationsBanner({ style }) {
           </Text>
         </View>
       </View>
+      {!blocked ? <NotificationPreviewCard compact /> : null}
       <Button
         small
         label={blocked ? t('notifications.permission.openSettings') : t('notifications.permission.turnOn')}

@@ -17,6 +17,7 @@ import { useGamificationSummary, useGamificationRecap, milestoneLabel } from '..
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
 import { useToday } from '../../hooks/useToday';
 import { useInFlight } from '../../hooks/useInFlight';
+import { useCompletedPulse } from '../../hooks/useCompletedPulse';
 import { useTickAt } from '../../hooks/useTickAt';
 import { getPref, setPref } from '../../services/prefs';
 
@@ -379,10 +380,12 @@ export default function DashboardScreen({ navigation }) {
   // One tap, one request: a dose or completion in flight disables its button,
   // and the celebration only follows what the server actually saved.
   const { run, isBusy } = useInFlight();
+  const { flash: flashDone, isCompleted: isDone } = useCompletedPulse();
   const logDose = ({ pet, med }) =>
     run(`dose-${med.id}`, async () => {
       const saved = await logMedicationDose(pet.id, med.id);
       if (saved) {
+        flashDone(`dose-${med.id}`);
         showToast(t('home.toast.doseLogged', { pet: pet.name, med: med.name }), { celebrate: true, actionType: 'dose_logged' });
       } else {
         showToast(t('home.toast.doseFailed', { pet: pet.name, med: med.name }));
@@ -392,6 +395,7 @@ export default function DashboardScreen({ navigation }) {
     run(`vax-${upNext.id}`, async () => {
       const saved = await markVaccinationComplete(upNext.pet.id, upNext.id);
       if (saved) {
+        flashDone(`vax-${upNext.id}`);
         showToast(t('home.toast.vaccineDone', { name: upNext.name }), { celebrate: true, actionType: 'vaccination_done' });
       } else {
         showToast(t('home.toast.vaccineFailed', { name: upNext.name }));
@@ -646,6 +650,7 @@ export default function DashboardScreen({ navigation }) {
                 item={upNextItem}
                 style={styles.hero}
                 busy={!!upNext && isBusy(`vax-${upNext.id}`)}
+                completed={!!upNext && isDone(`vax-${upNext.id}`)}
                 onDone={markUpNextDone}
                 onReschedule={() =>
                   navigation.navigate('VaccinationTracker', {
@@ -708,6 +713,7 @@ export default function DashboardScreen({ navigation }) {
                         label={t('home.today.log')}
                         icon="check"
                         disabled={isBusy(`dose-${row.med.id}`)}
+                        completed={isDone(`dose-${row.med.id}`)}
                         onPress={() => logDose(row)}
                         style={[styles.logBtn, largeText && { alignSelf: 'flex-start' }]}
                       />

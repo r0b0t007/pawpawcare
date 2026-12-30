@@ -17,7 +17,7 @@ import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue } from '../../utils/pets';
 import { resolveAsset } from '../../config';
 import { ui, radii, type, motion, petPair, photos, scrim, PET_COLOR_PAIRS } from '../../theme';
-import { AppImage, Button, Card, Chip, FadeInView, StepProgress, Toggle, showToast, speciesIcon } from '../../components';
+import { AppImage, Button, Card, Chip, FadeInView, StepProgress, Toggle, WeightRuler, showToast, speciesIcon } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Add pet = three small questions, one per screen (species → name + photo →
@@ -380,6 +380,13 @@ export default function AddPetScreen({ navigation }) {
           </Pressable>
         </View>
       </View>
+
+      <WeightRuler
+        value={form.weight}
+        unit={form.weightUnit}
+        onChange={(v) => set('weight', v)}
+        style={{ marginBottom: 18 }}
+      />
 
       <View style={styles.field}>
         <Text style={styles.fieldLabel}>{t('addPet.gender')}</Text>

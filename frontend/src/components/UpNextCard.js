@@ -1,5 +1,13 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, Text, useWindowDimensions } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSequence,
+  withTiming,
+  withSpring,
+  useReducedMotion,
+} from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ui, type } from '../theme';
 import Card from './Card';
@@ -7,6 +15,7 @@ import Button from './Button';
 import StatusPill from './StatusPill';
 import StatusRing from './StatusRing';
 import FadeInView from './FadeInView';
+import { EASE_OUT } from './motion';
 import { useTranslation } from '../i18n';
 
 // Home hero: the single most urgent item, with its two actions — the one
@@ -17,11 +26,35 @@ import { useTranslation } from '../i18n';
 //
 // item: { title, subtitle, note?, status: 'overdue'|'due', statusLabel,
 //         avatarColor, avatarTextColor, initial, photo }
-export default function UpNextCard({ item, onDone, onReschedule, busy, style }) {
+export default function UpNextCard({ item, onDone, onReschedule, busy, completed = false, style }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
+  const reduced = useReducedMotion();
   const stackButtons = fontScale >= 1.3;
   const trigger = item ? 'task' : 'caught-up';
+  const prevItemRef = useRef(item);
+  const badgeScale = useSharedValue(1);
+
+  // Subtle checkmark pulse only when transitioning from an active task -> caught-up.
+  useEffect(() => {
+    const justCleared = !!prevItemRef.current && !item;
+    prevItemRef.current = item;
+    if (!justCleared) return;
+    if (reduced) {
+      badgeScale.set(1);
+    } else {
+      badgeScale.set(
+        withSequence(
+          withTiming(0.84, { duration: 70, easing: EASE_OUT }),
+          withSpring(1, { duration: 220, dampingRatio: 0.72 }),
+        ),
+      );
+    }
+  }, [item, reduced, badgeScale]);
+
+  const badgeStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: badgeScale.get() }],
+  }));
 
   return (
     <FadeInView trigger={trigger} duration={200}>
@@ -33,18 +66,21 @@ export default function UpNextCard({ item, onDone, onReschedule, busy, style }) 
             style,
           ]}
         >
-          <View
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 23,
-              backgroundColor: ui.successTint,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+          <Animated.View
+            style={[
+              {
+                width: 46,
+                height: 46,
+                borderRadius: 23,
+                backgroundColor: ui.successTint,
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+              badgeStyle,
+            ]}
           >
             <MaterialCommunityIcons name="check-circle" size={24} color={ui.success} />
-          </View>
+          </Animated.View>
           <View style={{ flex: 1 }}>
             <Text style={[type.cardTitleSm, { color: ui.ink }]}>{t('home.upNext.caughtUpTitle')}</Text>
             <Text style={{ fontFamily: 'PlusJakartaSans_400Regular', fontSize: 13, color: ui.sub, marginTop: 2 }}>
@@ -70,8 +106,8 @@ export default function UpNextCard({ item, onDone, onReschedule, busy, style }) 
             </View>
           </View>
           <View style={{ flexDirection: stackButtons ? 'column' : 'row', gap: 10 }}>
-            <Button label={t('home.upNext.markDone')} icon="check" onPress={onDone} disabled={busy} style={!stackButtons && { flex: 1.3 }} />
-            <Button label={t('home.upNext.reschedule')} variant="ghost" onPress={onReschedule} style={!stackButtons && { flex: 1 }} />
+            <Button label={t('home.upNext.markDone')} icon="check" onPress={onDone} disabled={busy} completed={completed} style={!stackButtons && { flex: 1.3 }} />
+            <Button label={t('home.upNext.reschedule')} variant="ghost" onPress={onReschedule} disabled={completed} style={!stackButtons && { flex: 1 }} />
           </View>
         </Card>
       )}

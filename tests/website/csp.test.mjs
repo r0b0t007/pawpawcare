@@ -160,6 +160,9 @@ function makeElement(tag) {
     },
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    removeAttribute(k) { attrs.delete(k); },
+    focus() { el._focused = true; },
+    scrollIntoView() {},
     querySelector() { return null; },
     querySelectorAll() { return []; },
   };
@@ -266,6 +269,33 @@ describe("mobile nav CSS scoping and hero image loading", () => {
       assert.doesNotMatch(phoneHero[0], /loading\s*=\s*["']?lazy/i, `${file} hero phone image should not be lazy-loaded`);
     }
   });
+
+  test("hero scenario switcher has localized accessible tablists and non-color + reduced-motion CSS", () => {
+    const expected = [
+      { file: "index.html", tabs: ["Today", "Vaccines", "Weight", "Community"] },
+      { file: "fr/index.html", tabs: ["Aujourd'hui", "Vaccins", "Poids", "Communauté"] },
+      { file: "es/index.html", tabs: ["Hoy", "Vacunas", "Peso", "Comunidad"] },
+    ];
+    for (const { file, tabs } of expected) {
+      const html = readFileSync(`${SITE}${file}`, "utf8");
+      const block = html.match(/<div class="hero-scenes"[\s\S]*?<\/div>/);
+      assert.ok(block, `${file} missing .hero-scenes tablist`);
+      assert.match(block[0], /role="tablist"/);
+      assert.doesNotMatch(block[0], /aria-controls=/, "tabs should omit unused aria-controls");
+      const buttons = [...block[0].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
+      assert.equal(buttons.length, 4);
+      assert.deepEqual(buttons.map((m) => m[2].trim()), tabs);
+      assert.match(buttons[0][1], /aria-selected="true"/);
+      assert.match(buttons[0][1], /tabindex="0"/);
+      for (const b of buttons.slice(1)) {
+        assert.match(b[1], /aria-selected="false"/);
+        assert.match(b[1], /tabindex="-1"/);
+      }
+    }
+    const css = readFileSync(`${SITE}style.css`, "utf8");
+    assert.match(css, /\.hero-scenes\s+\[role="tab"\]\[aria-selected="true"\]::after\s*\{[^}]*border-bottom:/);
+    assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*::view-transition-group\(\*\)/);
+  });
 });
 
 describe("script.js defensive guards and bfcache restore", () => {
@@ -359,5 +389,74 @@ describe("script.js defensive guards and bfcache restore", () => {
     assert.equal(header.classList.contains("nav-open"), false);
     assert.equal(navToggle.getAttribute("aria-expanded"), "false");
     assert.equal(togglePath.getAttribute("d"), "M3 6h18M3 12h18M3 18h18");
+  });
+
+  test("hero scenario switcher updates phone image, roving tabindex, arrow keys, and View Transitions fallback", () => {
+    const switcher = makeElement("div");
+    const img = makeElement("img");
+    img.setAttribute("src", "/images/dashboard.ef1b5bd3.webp");
+    img.setAttribute("srcset", "/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w");
+
+    const makeTab = (selected, src, srcset, alt) => {
+      const b = makeElement("button");
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", selected ? "true" : "false");
+      b.setAttribute("tabindex", selected ? "0" : "-1");
+      b.setAttribute("data-hero-src", src);
+      if (srcset) b.setAttribute("data-hero-srcset", srcset);
+      b.setAttribute("data-hero-alt", alt);
+      return b;
+    };
+    const tabs = [
+      makeTab(true, "/images/dashboard.ef1b5bd3.webp", "/images/dashboard-480.webp 480w", "Home"),
+      makeTab(false, "/images/vaccinations.cb9f0ca4.webp", null, "Vaccines"),
+      makeTab(false, "/images/health.0c40cbca.webp", null, "Weight"),
+    ];
+    switcher.querySelectorAll = (sel) => (sel === '[role="tab"]' ? tabs : []);
+
+    let vtCalls = 0;
+    let vtCallbackRan = false;
+    const document = {
+      documentElement: Object.assign(makeElement("html"), { lang: "en" }),
+      getElementById: (id) => (id === "hero-phone-img" ? img : null),
+      querySelector: (sel) => (sel === "[data-hero-switcher]" ? switcher : null),
+      querySelectorAll: () => [],
+      addEventListener() {},
+      startViewTransition(cb) {
+        vtCalls += 1;
+        cb();
+        vtCallbackRan = true;
+        return { finished: { finally: (fn) => fn() } };
+      },
+    };
+    const window = { scrollY: 0, addEventListener() {} };
+
+    vm.runInNewContext(scriptSource, { window, document, setTimeout });
+
+    // Click second tab -> uses startViewTransition, swaps src/alt, removes stale srcset, clears viewTransitionName.
+    tabs[1].dispatch("click");
+    assert.equal(vtCalls, 1);
+    assert.equal(vtCallbackRan, true);
+    assert.equal(img.getAttribute("src"), "/images/vaccinations.cb9f0ca4.webp");
+    assert.equal(img.getAttribute("srcset"), null);
+    assert.equal(img.getAttribute("alt"), "Vaccines");
+    assert.equal(img.style.viewTransitionName, "");
+    assert.equal(tabs[0].getAttribute("aria-selected"), "false");
+    assert.equal(tabs[0].getAttribute("tabindex"), "-1");
+    assert.equal(tabs[1].getAttribute("aria-selected"), "true");
+    assert.equal(tabs[1].getAttribute("tabindex"), "0");
+
+    // ArrowRight wraps to third tab with focus + selection following focus.
+    let prevented = false;
+    tabs[1].dispatch("keydown", { key: "ArrowRight", preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(tabs[2]._focused, true);
+    assert.equal(tabs[2].getAttribute("aria-selected"), "true");
+    assert.equal(img.getAttribute("src"), "/images/health.0c40cbca.webp");
+
+    // Home jumps back to first tab and restores srcset.
+    tabs[2].dispatch("keydown", { key: "Home", preventDefault() {} });
+    assert.equal(tabs[0].getAttribute("aria-selected"), "true");
+    assert.equal(img.getAttribute("srcset"), "/images/dashboard-480.webp 480w");
   });
 });

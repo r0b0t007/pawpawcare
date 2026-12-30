@@ -834,7 +834,12 @@
       "notNow": "Not now",
       "dialogTitle": "Get reminders on this phone?",
       "dialogMessage": "We'll notify you before vaccines and doses are due. You can change this anytime in your phone's settings.",
-      "blockedToast": "Notifications are blocked for PawPawCare. Use “Open settings” to turn them on."
+      "blockedToast": "Notifications are blocked for PawPawCare. Use “Open settings” to turn them on.",
+      "previewApp": "PawPawCare",
+      "previewTime": "9:00 AM",
+      "previewTitle": "Rabies booster due in 7 days",
+      "previewBody": "Tap to mark done or reschedule — quiet, on-time reminders.",
+      "previewA11y": "Example reminder notification: Rabies booster due in 7 days at 9:00 AM"
     },
     "exactAlarms": {
       "dialogTitle": "Make reminders on time?",
@@ -965,7 +970,12 @@
       "title": "Title",
       "titlePlaceholder": "e.g. Rabies certificate",
       "titleA11y": "Document title",
-      "category": "Category"
+      "category": "Category",
+      "reading": "Reading…",
+      "readingPhase1": "Reading vet document…",
+      "readingPhase2": "Checking vaccines, meds and weight…",
+      "readingPhase3": "Preparing items for your review…",
+      "readingHint": "Usually 5–15 seconds. Nothing is saved until you tap Apply."
     },
     "clinic": {
       "fallback": "Vet clinic",
@@ -1032,7 +1042,14 @@
       "renameA11y": "Rename document to {{title}}",
       "rename": "Rename document to “{{title}}”",
       "setCategory": "Set category to {{category}}",
-      "datePlaceholder": "YYYY-MM-DD"
+      "datePlaceholder": "YYYY-MM-DD",
+      "foundVaccines_one": "{{count}} vaccine",
+      "foundVaccines_other": "{{count}} vaccines",
+      "foundMeds_one": "{{count}} med",
+      "foundMeds_other": "{{count}} meds",
+      "foundWeight": "Weight",
+      "foundExpense": "Expense",
+      "foundClinic": "Clinic"
     },
     "export": {
       "failed": "Export failed ({{status}})",
@@ -1106,8 +1123,8 @@
       "male": "Male",
       "female": "Female"
     },
-    "ageShort_one": "{{age}}\u00a0y",
-    "ageShort_other": "{{age}}\u00a0y",
+    "ageShort_one": "{{age}} y",
+    "ageShort_other": "{{age}} y",
     "colors": {
       "peach": "Peach",
       "skyBlue": "Sky blue",
@@ -1375,7 +1392,13 @@
       "hint": "Logged in {{unit}} — change the unit in Edit Pet.",
       "submit": "Log weight",
       "sparklineA11y_one": "Weight trend across {{count}} entry",
-      "sparklineA11y_other": "Weight trend across {{count}} entries"
+      "sparklineA11y_other": "Weight trend across {{count}} entries",
+      "scrubHint": "Drag or tap a bar to inspect",
+      "barA11y": "{{value}} {{unit}} on {{date}}",
+      "rulerA11y": "Weight ruler in {{unit}}",
+      "decreaseStepA11y": "Decrease weight by {{step}} {{unit}}",
+      "increaseStepA11y": "Increase weight by {{step}} {{unit}}",
+      "rulerHint": "Slide the ruler or type an exact weight."
     },
     "expense": {
       "title": "Add expense for {{name}}",

@@ -23,6 +23,7 @@ import { useGamificationSummary, milestoneLabel } from '../../hooks/useGamificat
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
 import { useToday } from '../../hooks/useToday';
 import { useInFlight } from '../../hooks/useInFlight';
+import { useCompletedPulse } from '../../hooks/useCompletedPulse';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useMyLostReportsQuery } from '../../hooks/useLostPets';
 import { formatDecimal, parseDecimal, pluralCount } from '../../utils/numbers';
@@ -30,7 +31,7 @@ import { track } from '../../services/analytics';
 import { ui, type, motion, petPair, scrim } from '../../theme';
 import {
   AppImage, Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
-  Button, Sheet, ConfirmDialog, MilestoneRow, FadeInView, showToast, speciesIcon, petHealthStatus,
+  Button, Sheet, ConfirmDialog, MilestoneRow, FadeInView, WeightRuler, showToast, speciesIcon, petHealthStatus,
 } from '../../components';
 import { petProfileStyles as styles } from './petProfile/petProfileStyles';
 import WeightSparkline from './petProfile/WeightSparkline';
@@ -225,6 +226,7 @@ function PetProfileScreenBody({ navigation, route }) {
     };
   }, [hasHeroPhoto]);
   const { run, isBusy } = useInFlight();
+  const { flash: flashDone, isCompleted: isDone } = useCompletedPulse();
   const askConfirm = (cfg) => setConfirm(cfg);
 
   const mountedRef = useRef(true);
@@ -367,8 +369,12 @@ function PetProfileScreenBody({ navigation, route }) {
   const handleLogDose = (med) =>
     run(med.id, async () => {
       const saved = await logMedicationDose(petId, med.id);
-      if (saved) showToast(t('petProfile.toast.doseLogged'), { celebrate: true, actionType: 'dose_logged' });
-      else showToast(t('petProfile.toast.doseLogFailed', { med: med.name }));
+      if (saved) {
+        flashDone(med.id);
+        showToast(t('petProfile.toast.doseLogged'), { celebrate: true, actionType: 'dose_logged' });
+      } else {
+        showToast(t('petProfile.toast.doseLogFailed', { med: med.name }));
+      }
     });
 
   const handleDeleteMedication = (med) => askConfirm({
@@ -655,20 +661,16 @@ function PetProfileScreenBody({ navigation, route }) {
                   {done ? (
                     <Text style={[type.secondary, { color: ui.success, fontFamily: 'PlusJakartaSans_600SemiBold' }]}>{t('petProfile.overview.given')}</Text>
                   ) : (
-                    <Pressable
-                      accessibilityRole="button"
+                    <Button
+                      small
+                      variant="soft"
+                      label={isDone(med.id) ? t('petProfile.overview.given') : t('petProfile.overview.done')}
                       accessibilityLabel={t('petProfile.overview.markDoneA11y', { med: med.name })}
                       onPress={() => handleLogDose(med)}
                       disabled={isBusy(med.id)}
-                      accessibilityState={{ disabled: isBusy(med.id) }}
-                      hitSlop={8}
-                      style={({ pressed }) => [
-                        styles.doneBtn,
-                        (pressed || isBusy(med.id)) && { opacity: motion.pressOpacitySoft },
-                      ]}
-                    >
-                      <Text style={styles.doneBtnText}>{t('petProfile.overview.done')}</Text>
-                    </Pressable>
+                      completed={isDone(med.id)}
+                      style={styles.doneBtn}
+                    />
                   )}
                 </View>
               );
@@ -765,7 +767,7 @@ function PetProfileScreenBody({ navigation, route }) {
         </View>
         {normWeights.length > 0 ? (
           <>
-            <WeightSparkline weights={normWeights} />
+            <WeightSparkline weights={normWeights} unit={wUnit} />
             {wInsight && <Text style={styles.insightText}>{wInsight.summary}</Text>}
             {wInsight?.notable && (
               <View style={styles.notableFlag}>
@@ -930,6 +932,8 @@ function PetProfileScreenBody({ navigation, route }) {
               streakLabel={medicationStreakLabel(medicationStreak(medDoseDays?.[med.id], med))}
               onLog={() => handleLogDose(med)}
               onDelete={() => handleDeleteMedication(med)}
+              busy={isBusy(med.id)}
+              completed={isDone(med.id)}
             />
           </Animated.View>
         ))}
@@ -1299,6 +1303,12 @@ function PetProfileScreenBody({ navigation, route }) {
 
       {/* Log weight */}
       <Sheet scrollable visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
+        <WeightRuler
+          value={newWeight.value}
+          unit={wUnit}
+          seedValue={latestWeight?.value}
+          onChange={(v) => setNewWeight({ value: v })}
+        />
         <View style={styles.inlineAddRow}>
           <TextInput
             style={[styles.input, { flex: 1 }]}
