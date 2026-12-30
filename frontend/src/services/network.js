@@ -40,8 +40,8 @@ export function isStateOffline(state) {
 }
 
 /**
- * Connect React Query's onlineManager to NetInfo so stale or failed queries
- * automatically refetch when the device regains connectivity.
+ * Connect React Query's onlineManager to NetInfo so active useQuery observers
+ * automatically refetch stale or failed queries when connectivity returns.
  */
 export function wireQueryOnlineManager() {
   if (!NetInfo?.addEventListener) return () => {};

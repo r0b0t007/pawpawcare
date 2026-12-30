@@ -196,7 +196,7 @@ export const del  = (path, opts) => request('DELETE', path, undefined, opts);
 
 // ── Image upload (multipart) ──────────────────────────────────────────────────
 
-// Expo SDK 57's global fetch is the WinterCG implementation, whose multipart
+// Expo SDK 57+/58's global fetch is the WinterCG implementation, whose multipart
 // encoder only accepts web-standard Blob/File parts — it rejects React Native's
 // classic { uri, name, type } descriptor with "Unsupported FormDataPart
 // implementation", so every upload has to hand it a real Blob/File.

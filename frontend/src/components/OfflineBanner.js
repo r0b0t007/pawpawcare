@@ -1,62 +1,60 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { AccessibilityInfo, View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useIsOffline } from '../services/network';
 import { useTranslation } from '../i18n';
-import { ui, type, elevation } from '../theme';
+import { ui, type } from '../theme';
 
-// Calm, non-blocking floating pill shown only when the OS reports no active
-// network interface. Overlaid outside normal flow (mirroring ToastHost) so
-// screens keep their own SafeAreaView insets without doubling the top notch.
+// Calm top strip shown only when the OS reports no active network interface.
+// Mounted above a nested SafeAreaProvider in App.js so reserving top space here
+// never doubles SafeAreaView insets or covers ScreenHeader titles below.
 export default function OfflineBanner() {
   const offline = useIsOffline();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const wasOffline = useRef(false);
+
+  useEffect(() => {
+    if (offline && !wasOffline.current) {
+      // accessibilityLiveRegion is Android-only; announce explicitly for iOS VoiceOver.
+      AccessibilityInfo.announceForAccessibility?.(t('common.offlineBanner'));
+    }
+    wasOffline.current = offline;
+  }, [offline, t]);
 
   if (!offline) return null;
 
   return (
     <View
-      pointerEvents="none"
-      style={[styles.wrap, { top: insets.top + 6 }]}
+      style={[styles.bar, { paddingTop: insets.top + 6 }]}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
     >
-      <View style={styles.pill}>
-        <MaterialCommunityIcons
-          name="wifi-off"
-          size={14}
-          color={ui.warnText}
-          importantForAccessibility="no"
-        />
-        <Text style={styles.text} numberOfLines={1}>
-          {t('common.offlineBanner')}
-        </Text>
-      </View>
+      <MaterialCommunityIcons
+        name="wifi-off"
+        size={14}
+        color={ui.warnText}
+        importantForAccessibility="no"
+      />
+      <Text style={styles.text} numberOfLines={1}>
+        {t('common.offlineBanner')}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    alignItems: 'center',
-  },
-  pill: {
+  bar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    maxWidth: '100%',
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingBottom: 7,
     backgroundColor: ui.warnTint,
-    borderWidth: 1,
-    borderColor: ui.border,
-    boxShadow: elevation.card,
+    borderBottomWidth: 1,
+    borderBottomColor: ui.border,
   },
   text: {
     ...type.secondary,

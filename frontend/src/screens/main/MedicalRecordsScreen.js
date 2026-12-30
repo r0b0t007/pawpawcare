@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
-import { pickRecordDocument, pickRecordImage } from '../../services/imagePicker';
+import { cleanupPickedDocument, pickRecordDocument, pickRecordImage } from '../../services/imagePicker';
 import { track } from '../../services/analytics';
 import { appliedToastText, buildExtractionPayload, extractionCount } from '../../utils/extraction';
 import { fmtClock, fmtDay, fmtFull, relativeDay } from '../../utils/dates';
@@ -700,12 +700,20 @@ function DocumentModal({ visible, onClose, onSave }) {
   const { run, isBusy } = useInFlight();
   const busy = isBusy('save');
   const picking = isBusy('pick');
+  const pickerDisabled = picking || busy;
   // The previous upload attempt failed. The whole form state (title, category,
   // picked file) is kept — the primary button becomes "Retry upload" and a
   // banner says so explicitly. Nothing fails silently in the vault.
   const [failed, setFailed] = useState(false);
 
-  const reset = () => { setFile(null); setTitle(''); setCategory('lab'); setError(null); setFailed(false); };
+  const reset = () => {
+    cleanupPickedDocument(file?.uri);
+    setFile(null);
+    setTitle('');
+    setCategory('lab');
+    setError(null);
+    setFailed(false);
+  };
   const close = () => { reset(); onClose(); };
 
   const applyPickResult = (res) => {
@@ -717,6 +725,7 @@ function DocumentModal({ visible, onClose, onSave }) {
       return;
     }
     if (res.canceled) return;
+    if (file?.uri && file.uri !== res.uri) cleanupPickedDocument(file.uri);
     setError(null);
     setFile(res);
     setFailed(false); // a new file is a fresh attempt, not a retry
@@ -724,18 +733,23 @@ function DocumentModal({ visible, onClose, onSave }) {
   };
 
   // Serialize picker calls through useInFlight so double-tapping cannot start
-  // a second native picker session (PickingInProgressException).
-  const pickPhoto = () =>
-    run('pick', async () => {
+  // a second native picker session (PickingInProgressException), and block
+  // swaps while an upload is already in flight.
+  const pickPhoto = () => {
+    if (busy) return undefined;
+    return run('pick', async () => {
       setError(null);
       applyPickResult(await pickRecordImage());
     });
+  };
 
-  const pickFile = () =>
-    run('pick', async () => {
+  const pickFile = () => {
+    if (busy) return undefined;
+    return run('pick', async () => {
       setError(null);
       applyPickResult(await pickRecordDocument());
     });
+  };
 
   const save = () => {
     if (!file || !title.trim()) return undefined;
@@ -747,9 +761,16 @@ function DocumentModal({ visible, onClose, onSave }) {
         reset(); onClose();
         showToast(t('records.doc.uploaded'));
       } catch (e) {
-        // Keep the ENTIRE form + picked file; the banner + retry button take
-        // over from here.
-        setFailed(true);
+        // Validation/size/quota 4xx responses won't succeed on a blind retry:
+        // show the server's message directly while keeping the form state.
+        if (e?.status >= 400 && e?.status < 500 && e?.message) {
+          setError(e.message);
+          setFailed(false);
+        } else {
+          // Keep the ENTIRE form + picked file; the banner + retry button take
+          // over from here.
+          setFailed(true);
+        }
         track('document_upload_failed');
       }
     });
@@ -786,11 +807,21 @@ function DocumentModal({ visible, onClose, onSave }) {
             )}
           </View>
           <Pressable
-            onPress={() => { setFile(null); setFailed(false); }}
+            onPress={() => {
+              cleanupPickedDocument(file?.uri);
+              setFile(null);
+              setFailed(false);
+            }}
+            disabled={pickerDisabled}
             hitSlop={hit}
             accessibilityRole="button"
             accessibilityLabel={t('records.doc.clearFileA11y')}
-            style={({ pressed }) => [styles.clearFileBtn, pressed && { opacity: motion.pressOpacity }]}
+            accessibilityState={{ disabled: pickerDisabled }}
+            style={({ pressed }) => [
+              styles.clearFileBtn,
+              pickerDisabled && { opacity: motion.disabledOpacity },
+              pressed && !pickerDisabled && { opacity: motion.pressOpacity },
+            ]}
           >
             <MaterialCommunityIcons name="close" size={18} color={ui.sub} />
           </Pressable>
@@ -801,14 +832,14 @@ function DocumentModal({ visible, onClose, onSave }) {
           style={({ pressed }) => [
             styles.fileBtn,
             !stackPickers && { flex: 1 },
-            picking && { opacity: motion.disabledOpacity },
-            pressed && !picking && { backgroundColor: ui.pressTint },
+            pickerDisabled && { opacity: motion.disabledOpacity },
+            pressed && !pickerDisabled && { backgroundColor: ui.pressTint },
           ]}
           onPress={pickPhoto}
-          disabled={picking}
+          disabled={pickerDisabled}
           accessibilityRole="button"
           accessibilityLabel={t('records.doc.choosePhoto')}
-          accessibilityState={{ disabled: picking }}
+          accessibilityState={{ disabled: pickerDisabled }}
         >
           <MaterialCommunityIcons name="image-plus" size={20} color={ui.accent} />
           <Text style={styles.fileBtnText} numberOfLines={2}>{t('records.doc.choosePhoto')}</Text>
@@ -817,14 +848,14 @@ function DocumentModal({ visible, onClose, onSave }) {
           style={({ pressed }) => [
             styles.fileBtn,
             !stackPickers && { flex: 1 },
-            picking && { opacity: motion.disabledOpacity },
-            pressed && !picking && { backgroundColor: ui.pressTint },
+            pickerDisabled && { opacity: motion.disabledOpacity },
+            pressed && !pickerDisabled && { backgroundColor: ui.pressTint },
           ]}
           onPress={pickFile}
-          disabled={picking}
+          disabled={pickerDisabled}
           accessibilityRole="button"
           accessibilityLabel={t('records.doc.chooseFile')}
-          accessibilityState={{ disabled: picking }}
+          accessibilityState={{ disabled: pickerDisabled }}
         >
           <MaterialCommunityIcons name="file-pdf-box" size={20} color={ui.accent} />
           <Text style={styles.fileBtnText} numberOfLines={2}>{t('records.doc.chooseFile')}</Text>

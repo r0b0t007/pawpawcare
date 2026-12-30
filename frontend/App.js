@@ -270,31 +270,35 @@ function App() {
         <AuthProvider>
           <SplashHider />
           <DataProvider>
-            <ObserveNavigationContainer
-              ref={navRef}
-              onReady={() => {
-                registerNavigation(navRef);
-                routeNameRef.current = navRef.getCurrentRoute()?.name;
-                trackScreen(routeNameRef.current);
-                setNavReady(true);
-              }}
-              onStateChange={() => {
-                // Manual screen tracking: route NAMES only, never params/content.
-                const current = navRef.getCurrentRoute()?.name;
-                if (current && current !== routeNameRef.current) trackScreen(current);
-                routeNameRef.current = current;
-              }}
-            >
-              <StatusBar style="dark" backgroundColor="#fffaf6" />
-              <AppNavigator />
-              <OfflineBanner />
-              <ToastHost />
-              <NotificationTapNavigator navRef={navRef} navReady={navReady} />
-              {/* One AppState listener for the notification permission, and the
-                  reaction to a grant wherever it happens (CHW-230). */}
-              <NotificationPermissionWatcher />
-              <NotificationsRefresher />
-            </ObserveNavigationContainer>
+            <OfflineBanner />
+            {/* Nested provider re-measures insets below OfflineBanner so screens
+                don't apply the top status-bar/notch inset twice while offline. */}
+            <SafeAreaProvider style={{ flex: 1 }}>
+              <ObserveNavigationContainer
+                ref={navRef}
+                onReady={() => {
+                  registerNavigation(navRef);
+                  routeNameRef.current = navRef.getCurrentRoute()?.name;
+                  trackScreen(routeNameRef.current);
+                  setNavReady(true);
+                }}
+                onStateChange={() => {
+                  // Manual screen tracking: route NAMES only, never params/content.
+                  const current = navRef.getCurrentRoute()?.name;
+                  if (current && current !== routeNameRef.current) trackScreen(current);
+                  routeNameRef.current = current;
+                }}
+              >
+                <StatusBar style="dark" backgroundColor="#fffaf6" />
+                <AppNavigator />
+                <ToastHost />
+                <NotificationTapNavigator navRef={navRef} navReady={navReady} />
+                {/* One AppState listener for the notification permission, and the
+                    reaction to a grant wherever it happens (CHW-230). */}
+                <NotificationPermissionWatcher />
+                <NotificationsRefresher />
+              </ObserveNavigationContainer>
+            </SafeAreaProvider>
           </DataProvider>
         </AuthProvider>
         </QueryClientProvider>

@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
-import { Text } from 'react-native';
+import { AccessibilityInfo, Text } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { QueryClient, QueryClientProvider, onlineManager, useQuery } from '@tanstack/react-query';
 import {
@@ -71,7 +71,8 @@ describe('network connectivity & OfflineBanner', () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
-  test('OfflineBanner overlays cleanly when disconnected and stays hidden when connected', async () => {
+  test('OfflineBanner shows when disconnected, announces for VoiceOver, and stays hidden when connected', async () => {
+    const announceSpy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
     let listener = null;
     NetInfo.addEventListener.mockImplementationOnce((cb) => {
       listener = cb;
@@ -95,8 +96,7 @@ describe('network connectivity & OfflineBanner', () => {
     });
     const combined = tree.root.findAllByType(Text).map((n) => String(n.props.children)).join(' ');
     expect(combined).toMatch(/offline/i);
-    // Floating overlay (pointerEvents="none", position="absolute") avoids double top safe-area insets.
-    expect(tree.toJSON().props.pointerEvents).toBe('none');
+    expect(announceSpy).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       listener({ isConnected: true, isInternetReachable: true });
@@ -104,6 +104,7 @@ describe('network connectivity & OfflineBanner', () => {
     expect(tree.toJSON()).toBeNull();
 
     act(() => tree.unmount());
+    announceSpy.mockRestore();
   });
 
   test('QUERY_CLIENT_DEFAULTS fails offline queries instead of pausing (no false empty Pets tab) and refetches on reconnect', async () => {
