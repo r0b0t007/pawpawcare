@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TextInput, Alert, Image, Keyboard,
+  View, Text, StyleSheet, TextInput, Alert, Keyboard,
   ActivityIndicator, Linking, Pressable, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
 import { resolveAsset } from '../../config';
 import { ui, type, PET_COLOR_PAIRS, motion, photos, pairFor } from '../../theme';
 import {
-  Card, Button, ConfirmDialog, EmptyState, SegmentedControl, showToast, FormScrollView,
+  AppImage, Card, Button, ConfirmDialog, EmptyState, SegmentedControl, showToast, FormScrollView,
 } from '../../components';
 import LostPetCard from './LostPetCard';
 import PostCard from './PostCard';
@@ -276,7 +276,7 @@ export default function CommunityScreen({ navigation }) {
                 />
                 {draftImage && (
                   <View style={styles.draftPreview}>
-                    <Image source={{ uri: resolveAsset(draftImage) }} style={styles.draftPreviewImg} />
+                    <AppImage source={{ uri: resolveAsset(draftImage) }} style={styles.draftPreviewImg} contentFit="cover" />
                     <Pressable
                       style={styles.draftRemove}
                       onPress={() => setDraftImage(null)}

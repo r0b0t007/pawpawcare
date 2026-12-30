@@ -53,6 +53,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { track } from '../../services/analytics';
 import { clearSentryUser, setSentryUser } from '../../services/sentry';
 import { loginPurchases, logoutPurchases } from '../../services/purchases';
+import { Image as ExpoImage } from 'expo-image';
 
 // A probe that surfaces the latest context value to the test.
 let auth;
@@ -497,6 +498,8 @@ describe('AuthContext refresh (review fixes)', () => {
     expect(auth.user).toBeNull();
     expect(clearTokens).toHaveBeenCalled();
     expect(clearSentryUser).toHaveBeenCalled();
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalled();
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalled();
   });
 
   it('switching subscriptions off again logs the account out of RevenueCat', async () => {
@@ -577,6 +580,30 @@ describe('AuthContext refresh (review fixes)', () => {
 
     await i18n.changeLanguage(prevLng);
     jest.restoreAllMocks();
+  });
+
+  it('clears expo-image disk and memory caches on logout and account deletion', async () => {
+    await mount();
+    await signIn({ id: 'A', name: 'Sam' });
+    ExpoImage.clearDiskCache.mockClear();
+    ExpoImage.clearMemoryCache.mockClear();
+
+    await act(async () => {
+      await auth.logout();
+    });
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
+
+    await signIn({ id: 'B', name: 'Alex' });
+    ExpoImage.clearDiskCache.mockClear();
+    ExpoImage.clearMemoryCache.mockClear();
+    request.mockResolvedValueOnce({ status: 'scheduled', purge_after: '2027-01-01' });
+
+    await act(async () => {
+      await auth.deleteAccount();
+    });
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, Pressable,
-  TextInput, Platform, Image, KeyboardAvoidingView,
+  TextInput, Platform, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -29,7 +29,7 @@ import { formatDecimal, parseDecimal, pluralCount } from '../../utils/numbers';
 import { track } from '../../services/analytics';
 import { ui, type, motion, petPair, scrim } from '../../theme';
 import {
-  Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
+  AppImage, Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
   Button, Sheet, ConfirmDialog, MilestoneRow, showToast, speciesIcon, petHealthStatus,
 } from '../../components';
 import { petProfileStyles as styles } from './petProfile/petProfileStyles';
@@ -1023,9 +1023,12 @@ function PetProfileScreenBody({ navigation, route }) {
         <View style={[styles.hero, { height: HERO_HEIGHT + insets.top, backgroundColor: pair.bg }]}>
           {photoUri ? (
             <>
-              <Image
+              <AppImage
                 source={{ uri: photoUri }}
                 style={styles.heroImg}
+                contentFit="cover"
+                priority="high"
+                recyclingKey={photoUri}
                 onError={() => setPhotoError(true)}
                 accessibilityLabel={t('petProfile.hero.photoA11y', { name: pet.name })}
               />

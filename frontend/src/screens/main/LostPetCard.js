@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Image, Share, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, Share, StyleSheet, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { resolveAsset } from '../../config';
 import { dayDiff, timeAgo } from '../../utils/dates';
 import { ui, type, petPair } from '../../theme';
-import { Card, Button, speciesIcon } from '../../components';
+import { AppImage, Card, Button, speciesIcon } from '../../components';
 import i18n, { useTranslation } from '../../i18n';
 
 // One lost-pet report as a warm, actionable card — shared by Community (top
@@ -59,10 +59,11 @@ export default function LostPetCard({
     <Card elevated={elevated} style={[{ padding: 8 }, style]}>
       <View style={[styles.media, { backgroundColor: pair.bg }]}>
         {showPhoto ? (
-          <Image
+          <AppImage
             source={{ uri: photo }}
             style={styles.photo}
-            resizeMode="cover"
+            contentFit="cover"
+            recyclingKey={photo}
             onError={() => setImgError(true)}
             accessibilityLabel={t('lostPets.card.photoOf', { name: report.petName })}
           />

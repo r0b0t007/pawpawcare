@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, Image, StyleSheet, ActivityIndicator, RefreshControl,
+  View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { get, post, del } from '../../services/api';
 import { resolveAsset } from '../../config';
 import { ui, type, radii, photos } from '../../theme';
-import { Card, Button, ConfirmDialog, showToast, ScreenHeader, EmptyState } from '../../components';
+import { AppImage, Card, Button, ConfirmDialog, showToast, ScreenHeader, EmptyState } from '../../components';
 import i18n, { useTranslation } from '../../i18n';
 import { useData } from '../../context/DataContext';
 
@@ -147,7 +147,7 @@ export default function ModerationScreen({ navigation }) {
               </Text>
 
               {p.image_url ? (
-                <Image source={{ uri: resolveAsset(p.image_url) }} style={styles.image} />
+                <AppImage source={{ uri: resolveAsset(p.image_url) }} style={styles.image} contentFit="cover" recyclingKey={p.id} />
               ) : null}
 
               <View style={styles.pillRow}>

@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Image } from 'react-native';
+import { View } from 'react-native';
 import { ui, radii } from '../theme';
+import AppImage from './AppImage';
 
 // A short, rounded photo strip — decorative warmth on form screens (log in,
 // sign up), kept low so the form stays above the keyboard. Hidden from screen
@@ -19,9 +20,9 @@ export default function PhotoBand({ source, height = 120, style }) {
         style,
       ]}
     >
-      <Image
+      <AppImage
         source={source}
-        resizeMode="cover"
+        contentFit="cover"
         accessibilityIgnoresInvertColors
         importantForAccessibility="no"
         // Explicit 100% box, not absoluteFill (react-native-web sizes an

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, StyleSheet,
-  Image, ActivityIndicator,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -15,7 +15,7 @@ import { breedLabel, breedValue, isPetOwner } from '../../utils/pets';
 import { dayKey, fmtFull, parseDay } from '../../utils/dates';
 import { parseDecimal } from '../../utils/numbers';
 import { ui, radii, type, PET_COLOR_PAIRS, petPair } from '../../theme';
-import { Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
+import { AppImage, Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Edit pet: name, type, breed, identity color and photo. Deleting the pet
@@ -223,9 +223,9 @@ export default function EditPetScreen({ navigation, route }) {
               {uploading ? (
                 <ActivityIndicator color={petFg(form.color)} />
               ) : localPreview ? (
-                <Image source={{ uri: localPreview }} style={styles.avatarImg} />
+                <AppImage source={{ uri: localPreview }} style={styles.avatarImg} contentFit="cover" />
               ) : form.avatarUrl ? (
-                <Image source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} />
+                <AppImage source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} contentFit="cover" />
               ) : (
                 <Text style={[styles.avatarInitial, { color: petFg(form.color) }]}>
                   {(form.name || pet.name)[0]}
@@ -450,7 +450,7 @@ export default function EditPetScreen({ navigation, route }) {
         <View style={styles.previewCard}>
           <View style={[styles.previewAvatar, { backgroundColor: form.color }]}>
             {form.avatarUrl ? (
-              <Image source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} />
+              <AppImage source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} contentFit="cover" />
             ) : (
               <Text style={[styles.previewInitial, { color: petFg(form.color) }]}>
                 {(form.name || pet.name)[0]}

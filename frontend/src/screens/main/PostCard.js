@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Image, Pressable, AccessibilityInfo } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, AccessibilityInfo } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { timeAgo } from '../../utils/dates';
 import { useInFlight } from '../../hooks/useInFlight';
 import { resolveAsset } from '../../config';
 import { ui, type, motion, pairFor } from '../../theme';
-import { Card, ConfirmDialog, showToast } from '../../components';
+import { AppImage, Card, ConfirmDialog, showToast } from '../../components';
 import { useTranslation } from '../../i18n';
 
 // One post in the Community feed: paws, comments (loaded on expand), report.
@@ -145,7 +145,12 @@ export default function PostCard({ post, userId, onPaw, getComments, addComment,
       </View>
       <Text style={styles.postContent}>{post.content}</Text>
       {post.imageUrl ? (
-        <Image source={{ uri: resolveAsset(post.imageUrl) }} style={styles.postImage} resizeMode="cover" />
+        <AppImage
+          source={{ uri: resolveAsset(post.imageUrl) }}
+          style={styles.postImage}
+          contentFit="cover"
+          recyclingKey={post.id}
+        />
       ) : null}
       <View style={styles.postActions}>
         <Pressable

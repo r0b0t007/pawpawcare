@@ -1,4 +1,5 @@
 export { default as Card } from './Card';
+export { default as AppImage, clearImageCache } from './AppImage';
 export { default as ListRow } from './ListRow';
 export { default as StatusRing } from './StatusRing';
 export { default as StatusPill } from './StatusPill';

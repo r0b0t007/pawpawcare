@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, Image } from 'react-native';
+import { View, Text } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ui, type, PET_COLOR_PAIRS } from '../theme';
+import AppImage from './AppImage';
 import Button from './Button';
 
 // Rose, sky and leaf from the pet identity pairs — never hard-coded copies.
@@ -46,8 +47,9 @@ export default function EmptyState({
               backgroundColor: ui.accentTint,
             }}
           />
-          <Image
+          <AppImage
             source={photo}
+            contentFit="cover"
             style={{
               width: size,
               height: size,

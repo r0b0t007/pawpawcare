@@ -14,6 +14,7 @@ import { track } from '../services/analytics';
 import { identify, resetIdentity } from '../services/identity';
 import { cancelPendingReview } from '../services/storeReview';
 import { showToast } from '../components/Toast';
+import { clearImageCache } from '../components/AppImage';
 import i18n, { currentLocale, subscribeExternalLocaleChange } from '../i18n';
 
 const PUSH_TOKEN_KEY = '@pawpawcare/push_token';
@@ -112,6 +113,7 @@ export function AuthProvider({ children }) {
       if (err?.message === 'SESSION_EXPIRED' && session === sessionRef.current && userRef.current) {
         endSession();
         resetIdentity();
+        clearImageCache().catch(() => {});
         await clearTokens().catch(() => {});
         dispatch({ type: 'LOGOUT' });
       }
@@ -383,6 +385,7 @@ export function AuthProvider({ children }) {
     if (refresh) sendLogout({ refresh_token: refresh, device_token: pushToken });
     deregisterDevice().catch(() => {});
     resetIdentity(); // clear identity so the next user starts fresh
+    clearImageCache().catch(() => {}); // don't leave cached pet photos on a shared device
     try {
       // Clear the native Google session too, so the next sign-in shows the
       // account picker instead of silently reusing the last account. Guarded
@@ -425,6 +428,7 @@ export function AuthProvider({ children }) {
     await AsyncStorage.removeItem(PUSH_TOKEN_KEY).catch(() => {});
     await cancelAllLocalReminders().catch(() => {});
     resetIdentity();
+    clearImageCache().catch(() => {});
     try {
       const { GoogleSignin } = require('@react-native-google-signin/google-signin');
       GoogleSignin.signOut().catch(() => {});

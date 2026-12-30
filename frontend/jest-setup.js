@@ -36,3 +36,31 @@ jest.mock('expo-notifications', () => ({
   getLastNotificationResponseAsync: jest.fn(() => Promise.resolve(null)),
   clearLastNotificationResponseAsync: jest.fn(() => Promise.resolve()),
 }));
+
+// expo-image has no native view under Jest; delegate to React Native's Image
+// so existing component tests keep querying <Image> and firing onError, while
+// exposing cache-clearing spies for auth logout/deletion privacy tests.
+jest.mock('expo-image', () => {
+  const React = require('react');
+  const { Image: RNImage } = require('react-native');
+  const FIT_TO_RESIZE = {
+    cover: 'cover',
+    contain: 'contain',
+    fill: 'stretch',
+    'scale-down': 'contain',
+    none: 'center',
+  };
+  const MockImage = React.forwardRef(
+    ({ contentFit, cachePolicy, transition, priority, recyclingKey, placeholder, ...props }, ref) =>
+      React.createElement(RNImage, {
+        ...props,
+        ref,
+        resizeMode: props.resizeMode ?? (contentFit ? FIT_TO_RESIZE[contentFit] || 'cover' : undefined),
+      }),
+  );
+  MockImage.displayName = 'ExpoImage';
+  MockImage.clearDiskCache = jest.fn(() => Promise.resolve(true));
+  MockImage.clearMemoryCache = jest.fn(() => Promise.resolve(true));
+  MockImage.prefetch = jest.fn(() => Promise.resolve(true));
+  return { Image: MockImage };
+});
