@@ -5,7 +5,7 @@ const END_TAG = '# @generated end expo-observe-swift-5';
 const ANCHOR = /^([ \t]*post_install do \|installer\|[ \t]*\r?\n)/m;
 const EXISTING_BLOCK = new RegExp(`${BEGIN_TAG}[\\s\\S]*?${END_TAG}`);
 
-// Xcode 26.3 (Swift 6.3) rejects expo-observe@57.x's non-Sendable emit() in
+// Xcode 26.3 (Swift 6.3) rejects expo-observe@57.x/58.x's non-Sendable emit() in
 // ObserveModule.swift under Swift 6 language mode. Compiling only the
 // ExpoObserve pod target in Swift 5 mode keeps both EAS iOS builds and CI
 // Simulator builds working until PawPawCare upgrades to Expo SDK 59+
