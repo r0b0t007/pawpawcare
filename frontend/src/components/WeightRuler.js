@@ -9,21 +9,24 @@ import { useTranslation } from '../i18n';
 // Light-mode horizontal tick ruler for logging a pet's weight (adapted from
 // Open UI 1320137824 / 1502766613). Pre-seeded near the pet's previous weight
 // so a small adjustment takes one thumb flick instead of decimal typing.
-// Separates live drag preview from committed form state: dragging updates only
-// local state, commits on true rest (drag end without momentum, or momentum end),
+// Separates live drag preview from committed form state, notifies parents while
+// moving (onScrubbingChange) so submit never posts a stale weight mid-flick,
 // re-anchors near window edges, and keeps ± buttons + TextInput for a11y/exact entry.
 const TICK_GAP = 10;
 const KG_SPEC = { step: 0.1, majorEvery: 10, halfEvery: 5, min: 0.1, max: 100, halfSpan: 6, edgeMargin: 1.0, defaultSeed: 10 };
 const LB_SPEC = { step: 0.2, majorEvery: 5, halfEvery: 5, min: 0.2, max: 220, halfSpan: 12, edgeMargin: 2.0, defaultSeed: 22 };
 const DRAG_END_SETTLE_MS = 40;
+const SERVER_MIN_WEIGHT = 0.01;
+const SERVER_MAX_WEIGHT = 1000;
 
 function specFor(unit) {
   return String(unit).toLowerCase().startsWith('lb') ? LB_SPEC : KG_SPEC;
 }
 
 export function roundToStep(value, step) {
+  const decimals = step < 0.1 ? 2 : 1;
   const scaled = Math.round(value / step) * step;
-  return Number(scaled.toFixed(1));
+  return Number(scaled.toFixed(decimals));
 }
 
 export function clampWeight(value, unit) {
@@ -41,9 +44,9 @@ export function rulerWindow(anchor, unit) {
   return { start, end, count, step: s.step, majorEvery: s.majorEvery, halfEvery: s.halfEvery, min: s.min, max: s.max, edgeMargin: s.edgeMargin };
 }
 
-function formatReadout(num) {
+export function formatWeightValue(num) {
   if (!Number.isFinite(num) || num <= 0) return '—';
-  // Keep 2 decimals when the user typed a fine small-pet weight like 0.03 kg.
+  // Preserve 2 decimals for small-pet weights like 0.03 kg or 0.25 kg.
   const rounded1 = Math.round(num * 10) / 10;
   const decimals = Math.abs(num - rounded1) > 0.001 ? 2 : 1;
   return formatDecimal(num, decimals);
@@ -80,6 +83,7 @@ export default function WeightRuler({
   unit = 'kg',
   seedValue,
   onChange,
+  onScrubbingChange,
   style,
 }) {
   const { t } = useTranslation();
@@ -96,13 +100,24 @@ export default function WeightRuler({
   const scrollRef = useRef(null);
   const isDraggingRef = useRef(false);
   const isMomentumRef = useRef(false);
+  const scrubbingRef = useRef(false);
   const dragEndTimerRef = useRef(null);
   const lastMajorRef = useRef(null);
   const lastAlignedKeyRef = useRef(null);
 
+  const setScrubbing = useCallback(
+    (next) => {
+      if (scrubbingRef.current === next) return;
+      scrubbingRef.current = next;
+      onScrubbingChange?.(next);
+    },
+    [onScrubbingChange],
+  );
+
   useEffect(() => () => {
     if (dragEndTimerRef.current) clearTimeout(dragEndTimerRef.current);
-  }, []);
+    setScrubbing(false);
+  }, [setScrubbing]);
 
   const win = useMemo(() => rulerWindow(anchor, unit), [anchor, unit]);
 
@@ -119,11 +134,18 @@ export default function WeightRuler({
   useEffect(() => {
     if (prevUnitRef.current !== unit) {
       prevUnitRef.current = unit;
+      if (dragEndTimerRef.current) {
+        clearTimeout(dragEndTimerRef.current);
+        dragEndTimerRef.current = null;
+      }
+      isDraggingRef.current = false;
+      isMomentumRef.current = false;
+      setScrubbing(false);
       lastAlignedKeyRef.current = null;
       setDragPreview(null);
       setAnchor(clampedForNeedle ?? fallbackAnchor);
     }
-  }, [unit, clampedForNeedle, fallbackAnchor]);
+  }, [unit, clampedForNeedle, fallbackAnchor, setScrubbing]);
 
   const needleValue = dragPreview ?? clampedForNeedle ?? fallbackAnchor;
   const activeIndex = Math.max(0, Math.min(win.count - 1, Math.round((needleValue - win.start) / win.step)));
@@ -149,6 +171,7 @@ export default function WeightRuler({
     (nextVal, { announce = false, recenterNearEdge = false } = {}) => {
       const clamped = clampWeight(nextVal, unit);
       setDragPreview(null);
+      setScrubbing(false);
 
       // Re-anchor window if the settled value sits near a non-boundary edge so
       // dragging can reach any weight beyond the initial ±6 kg / ±12 lb window.
@@ -162,14 +185,15 @@ export default function WeightRuler({
         lastAlignedKeyRef.current = `${win.start}:${win.step}:${idx}:${viewportWidth}`;
       }
 
+      const formatted = formatWeightValue(clamped);
       if (!hasTypedValue || Math.abs(parsed - clamped) > 0.001) {
-        onChange?.(clamped.toFixed(1));
+        onChange?.(formatted);
       }
       if (announce) {
-        AccessibilityInfo.announceForAccessibility?.(`${formatDecimal(clamped, 1)} ${unit}`);
+        AccessibilityInfo.announceForAccessibility?.(`${formatted} ${unit}`);
       }
     },
-    [unit, win.start, win.end, win.edgeMargin, win.min, win.max, win.count, win.step, viewportWidth, hasTypedValue, parsed, onChange],
+    [unit, win.start, win.end, win.edgeMargin, win.min, win.max, win.count, win.step, viewportWidth, hasTypedValue, parsed, onChange, setScrubbing],
   );
 
   const handleScrollBeginDrag = useCallback(() => {
@@ -179,8 +203,9 @@ export default function WeightRuler({
     }
     isDraggingRef.current = true;
     isMomentumRef.current = false;
+    setScrubbing(true);
     lastMajorRef.current = Math.floor(needleValue);
-  }, [needleValue]);
+  }, [needleValue, setScrubbing]);
 
   const handleMomentumScrollBegin = useCallback(() => {
     if (dragEndTimerRef.current) {
@@ -188,7 +213,8 @@ export default function WeightRuler({
       dragEndTimerRef.current = null;
     }
     isMomentumRef.current = true;
-  }, []);
+    setScrubbing(true);
+  }, [setScrubbing]);
 
   const handleScroll = useCallback(
     (e) => {
@@ -233,21 +259,32 @@ export default function WeightRuler({
     [commitValue, valueFromOffset],
   );
 
+  // Stepper buttons work on the real value across the full server range (up to
+  // 1000, with 0.01 fine step for tiny pets < 0.5) so out-of-ruler values never
+  // jump back into the ruler's clamp window.
+  const activeStep = hasTypedValue && parsed < 0.5 ? 0.01 : s.step;
   const nudge = useCallback(
-    (delta) => {
+    (direction) => {
       const base = hasTypedValue ? parsed : fallbackAnchor;
-      const next = clampWeight(base + delta, unit);
+      const step = base < 0.5 || (direction < 0 && base <= 0.5) ? 0.01 : s.step;
+      const rawNext = base + direction * step;
+      const next = roundToStep(
+        Math.min(SERVER_MAX_WEIGHT, Math.max(SERVER_MIN_WEIGHT, rawNext)),
+        step,
+      );
       Haptics.selectionAsync?.()?.catch?.(() => {});
       lastAlignedKeyRef.current = null;
-      if (next < win.start || next > win.end) setAnchor(next);
-      onChange?.(next.toFixed(1));
-      AccessibilityInfo.announceForAccessibility?.(`${formatDecimal(next, 1)} ${unit}`);
+      const needleNext = clampWeight(next, unit);
+      if (needleNext < win.start || needleNext > win.end) setAnchor(needleNext);
+      const formatted = formatWeightValue(next);
+      onChange?.(formatted);
+      AccessibilityInfo.announceForAccessibility?.(`${formatted} ${unit}`);
     },
-    [hasTypedValue, parsed, fallbackAnchor, unit, win.start, win.end, onChange],
+    [hasTypedValue, parsed, fallbackAnchor, s.step, unit, win.start, win.end, onChange],
   );
 
   const sidePad = Math.max(0, Math.floor((viewportWidth - TICK_GAP) / 2));
-  const stepLabel = formatDecimal(s.step, 1);
+  const stepLabel = formatDecimal(activeStep, activeStep < 0.1 ? 2 : 1);
   // Show live drag preview, or unclamped typed weight, or a quiet placeholder until entered.
   const displayNumber = dragPreview !== null ? dragPreview : hasTypedValue ? parsed : null;
 
@@ -255,7 +292,7 @@ export default function WeightRuler({
     <View style={[styles.wrap, style]}>
       <View style={styles.topRow}>
         <Pressable
-          onPress={() => nudge(-s.step)}
+          onPress={() => nudge(-1)}
           accessibilityRole="button"
           accessibilityLabel={t('petProfile.weight.decreaseStepA11y', { step: stepLabel, unit })}
           hitSlop={4}
@@ -264,12 +301,12 @@ export default function WeightRuler({
           <MaterialCommunityIcons name="minus" size={18} color={ui.ink} />
         </Pressable>
 
-        <View style={styles.readout} accessible accessibilityLabel={displayNumber !== null ? `${formatReadout(displayNumber)} ${unit}` : t('petProfile.weight.rulerA11y', { unit })}>
+        <View style={styles.readout} accessible accessibilityLabel={displayNumber !== null ? `${formatWeightValue(displayNumber)} ${unit}` : t('petProfile.weight.rulerA11y', { unit })}>
           <Text
             style={[styles.readoutValue, displayNumber === null && styles.readoutEmpty]}
             maxFontSizeMultiplier={1.4}
           >
-            {formatReadout(displayNumber)}
+            {formatWeightValue(displayNumber)}
           </Text>
           <Text style={styles.readoutUnit} maxFontSizeMultiplier={1.4}>
             {unit}
@@ -277,7 +314,7 @@ export default function WeightRuler({
         </View>
 
         <Pressable
-          onPress={() => nudge(s.step)}
+          onPress={() => nudge(1)}
           accessibilityRole="button"
           accessibilityLabel={t('petProfile.weight.increaseStepA11y', { step: stepLabel, unit })}
           hitSlop={4}

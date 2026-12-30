@@ -56,7 +56,7 @@ export const petProfileStyles = StyleSheet.create({
   todayEmptyLarge: { flexDirection: 'column', alignItems: 'stretch', gap: 12 },
   todayEmptyTop: { flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 },
   doneBtn: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 11,
     borderCurve: 'continuous',
@@ -64,7 +64,6 @@ export const petProfileStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  doneBtnText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
   tileGrid: { marginHorizontal: 24, marginBottom: 18, gap: 10 },
   tileRow: { flexDirection: 'row', gap: 10 },
   tileRowLarge: { flexDirection: 'column' },

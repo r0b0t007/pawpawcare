@@ -123,10 +123,17 @@ if (heroSwitcher && heroPhoneImg) {
   var switchSeq = 0;
   var activeTransition = null;
 
-  var preloadSrc = function (src) {
-    if (!src || preloadCache[src] || typeof Image !== 'function') return preloadCache[src] || null;
+  var preloadTab = function (tab) {
+    if (!tab) return null;
+    var src = tab.getAttribute('data-hero-src');
+    var srcset = tab.getAttribute('data-hero-srcset');
+    var key = srcset || src;
+    if (!key || preloadCache[key] || typeof Image !== 'function') return preloadCache[key] || null;
     var loader = new Image();
-    loader.src = src;
+    var sizes = heroPhoneImg.getAttribute('sizes');
+    if (sizes && srcset) loader.sizes = sizes;
+    if (srcset) loader.srcset = srcset;
+    if (src) loader.src = src;
     var p = typeof loader.decode === 'function'
       ? loader.decode().catch(function () {})
       : new Promise(function (resolve) {
@@ -134,7 +141,7 @@ if (heroSwitcher && heroPhoneImg) {
           loader.onload = resolve;
           loader.onerror = resolve;
         });
-    preloadCache[src] = p;
+    preloadCache[key] = p;
     return p;
   };
 
@@ -159,6 +166,10 @@ if (heroSwitcher && heroPhoneImg) {
         applyHeroImage(tab);
       });
       activeTransition = vt;
+      // Swallow AbortError on vt.ready if a rapid subsequent tap skips this transition.
+      if (vt && vt.ready && typeof vt.ready.catch === 'function') {
+        vt.ready.catch(function () {});
+      }
       var cleanup = function () {
         if (activeTransition !== vt) return;
         activeTransition = null;
@@ -196,8 +207,7 @@ if (heroSwitcher && heroPhoneImg) {
       } catch (_) {}
     }
 
-    var src = tab.getAttribute('data-hero-src');
-    var ready = preloadSrc(src);
+    var ready = preloadTab(tab);
     if (ready && typeof ready.then === 'function' && typeof document.startViewTransition === 'function') {
       var settled = false;
       var go = function () {
@@ -216,7 +226,10 @@ if (heroSwitcher && heroPhoneImg) {
   };
 
   heroTabs.forEach(function (tab, index) {
-    var warm = function () { preloadSrc(tab.getAttribute('data-hero-src')); };
+    var warm = function () {
+      if (tab.getAttribute('aria-selected') === 'true') return;
+      preloadTab(tab);
+    };
     tab.addEventListener('pointerenter', warm);
     tab.addEventListener('focusin', warm);
     tab.addEventListener('click', function () {

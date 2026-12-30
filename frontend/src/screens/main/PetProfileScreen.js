@@ -34,6 +34,7 @@ import {
   Button, Sheet, ConfirmDialog, MilestoneRow, FadeInView, WeightRuler, showToast, speciesIcon, petHealthStatus,
 } from '../../components';
 import { petProfileStyles as styles } from './petProfile/petProfileStyles';
+import { formatWeightValue } from '../../components/WeightRuler';
 import WeightSparkline from './petProfile/WeightSparkline';
 import { MedicationRow, ActivityRow, IconChip, AddRow } from './petProfile/ProfileRowParts';
 import VetShareSheet from './petProfile/VetShareSheet';
@@ -194,6 +195,7 @@ function PetProfileScreenBody({ navigation, route }) {
   const [newMed, setNewMed] = useState({ name: '', dosage: '', frequency: 'daily', times: ['08:00'], notes: '' });
   const [lostForm, setLostForm] = useState({ lastSeenLocation: '', description: '', contactPhone: '' });
   const [newWeight, setNewWeight] = useState({ value: '' });
+  const [weightScrubbing, setWeightScrubbing] = useState(false);
   const [newExpense, setNewExpense] = useState({ category: 'vet', amount: '', notes: '' });
   const [share, setShare] = useState(null); // { owner, members, invites }
   const [shareStatus, setShareStatus] = useState('loading'); // 'loading' | 'loaded' | 'error'
@@ -241,11 +243,19 @@ function PetProfileScreenBody({ navigation, route }) {
     return Number.isFinite(v) && v > 0 ? v : null;
   }, [pet?.weights, pet?.weightUnit]);
 
+  // Re-seed cleanly whenever the sheet opens or the pet's weight unit changes
+  // (e.g. after switching kg <-> lbs in Edit Pet) at stored precision up to 2
+  // decimals, and reset on close so stale drafts never carry across sessions.
+  const petWeightUnit = pet?.weightUnit || 'kg';
   useEffect(() => {
-    if (weightSheet && latestWeightSeed !== null) {
-      setNewWeight((prev) => (prev.value ? prev : { value: latestWeightSeed.toFixed(1) }));
+    if (weightSheet) {
+      setWeightScrubbing(false);
+      setNewWeight({ value: latestWeightSeed !== null ? formatWeightValue(latestWeightSeed) : '' });
+    } else {
+      setWeightScrubbing(false);
+      setNewWeight({ value: '' });
     }
-  }, [weightSheet, latestWeightSeed]);
+  }, [weightSheet, latestWeightSeed, petWeightUnit]);
 
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -1321,12 +1331,15 @@ function PetProfileScreenBody({ navigation, route }) {
 
       {/* Log weight */}
       <Sheet scrollable visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
-        <WeightRuler
-          value={newWeight.value}
-          unit={wUnit}
-          seedValue={latestWeight?.value}
-          onChange={(v) => setNewWeight({ value: v })}
-        />
+        {weightSheet ? (
+          <WeightRuler
+            value={newWeight.value}
+            unit={wUnit}
+            seedValue={latestWeight?.value}
+            onChange={(v) => setNewWeight({ value: v })}
+            onScrubbingChange={setWeightScrubbing}
+          />
+        ) : null}
         <View style={styles.inlineAddRow}>
           <TextInput
             style={[styles.input, { flex: 1 }]}
@@ -1342,7 +1355,7 @@ function PetProfileScreenBody({ navigation, route }) {
           </View>
         </View>
         <Text style={styles.sheetHint}>{t('petProfile.weight.hint', { unit: wUnit })}</Text>
-        <Button label={t('petProfile.weight.submit')} onPress={handleAddWeight} disabled={!(parseDecimal(newWeight.value) > 0) || isBusy('weight')} />
+        <Button label={t('petProfile.weight.submit')} onPress={handleAddWeight} disabled={weightScrubbing || !(parseDecimal(newWeight.value) > 0) || isBusy('weight')} />
       </Sheet>
 
       {/* Add expense */}

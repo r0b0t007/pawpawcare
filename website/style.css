@@ -551,6 +551,11 @@ section[id] { scroll-margin-top: calc(var(--header-h) + 16px); }
   .hero-scenes { display: none; }
 }
 
+/* Keep taps and clicks responsive during the hero View Transition instead of
+   letting the top-layer ::view-transition overlay swallow pointer events. */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),

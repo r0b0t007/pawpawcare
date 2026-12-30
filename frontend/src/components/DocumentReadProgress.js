@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Platform, View, Text, StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -60,6 +60,13 @@ export default function DocumentReadProgress({ style }) {
     : phase === 2
       ? t('records.doc.readingPhase2')
       : t('records.doc.readingPhase3');
+
+  // accessibilityLiveRegion is Android-only; announce phase transitions on iOS VoiceOver too.
+  useEffect(() => {
+    if (Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility?.(phaseText);
+    }
+  }, [phaseText]);
 
   return (
     <View style={[styles.wrap, style]}>

@@ -13,7 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { ui, motion } from '../../../theme';
 import { fmtFull, fmtMonth, fmtShort, parseDay } from '../../../utils/dates';
 import { formatDecimal } from '../../../utils/numbers';
-import { intlLocale, useTranslation } from '../../../i18n';
+import { intlLocale, useLocale, useTranslation } from '../../../i18n';
 import { EASE_OUT } from '../../../components/motion';
 import { petProfileStyles as styles } from './petProfileStyles';
 
@@ -44,19 +44,20 @@ export function sparklineLabels(entries) {
 // VoiceOver/TalkBack and single-tap inspection. Drag preview stays silent;
 // committed selection is announced once via AccessibilityInfo.
 export default function WeightSparkline({ weights, unit = '' }) {
+  const locale = useLocale();
   const { t } = useTranslation();
   const reduced = useReducedMotion();
   const data = useMemo(() => (weights || []).slice(-6), [weights]);
-  const labels = useMemo(() => sparklineLabels(data), [data]);
+  const labels = useMemo(() => sparklineLabels(data), [data, locale]);
   const vals = data.map((d) => d.value);
   const min = vals.length ? Math.min(...vals) : 0;
   const max = vals.length ? Math.max(...vals) : 0;
   const range = max - min;
 
-  // Separate drag preview from committed selection so screen readers announce
-  // only the resting chosen entry, never every frame of a scrub.
+  // Separate drag preview from committed selection (keyed by entry id so
+  // additions/deletions never silently shift the tooltip to another entry).
   const [previewIndex, setPreviewIndex] = useState(null);
-  const [committedIndex, setCommittedIndex] = useState(null);
+  const [committedId, setCommittedId] = useState(null);
   const plotWidth = useSharedValue(0);
   const activeCount = useSharedValue(data.length);
   const lastScrubIdx = useSharedValue(-1);
@@ -68,11 +69,16 @@ export default function WeightSparkline({ weights, unit = '' }) {
 
   useEffect(() => {
     activeCount.set(data.length);
-    // Clamp or clear selection if entries are deleted underneath the chart.
-    setCommittedIndex((idx) => (idx !== null && idx >= data.length ? null : idx));
+    // Clear selection if the inspected entry was deleted or scrolled out of the 6-bar window.
+    setCommittedId((id) => (id !== null && !data.some((d) => d.id === id) ? null : id));
     setPreviewIndex((idx) => (idx !== null && idx >= data.length ? null : idx));
-  }, [data.length, activeCount]);
+  }, [data, activeCount]);
 
+  const committedIndex = useMemo(() => {
+    if (committedId === null) return null;
+    const idx = data.findIndex((d) => d.id === committedId);
+    return idx >= 0 ? idx : null;
+  }, [committedId, data]);
   const activeIndex = previewIndex !== null ? previewIndex : committedIndex;
   const inspected = activeIndex !== null ? data[activeIndex] : null;
 
@@ -112,9 +118,10 @@ export default function WeightSparkline({ weights, unit = '' }) {
   const onScrubCommit = useCallback(
     (idx) => {
       setPreviewIndex(null);
-      if (idx >= 0 && idx < data.length) {
-        setCommittedIndex(idx);
-        const text = formatEntry(data[idx]);
+      const entry = idx >= 0 && idx < data.length ? data[idx] : null;
+      if (entry) {
+        setCommittedId(entry.id);
+        const text = formatEntry(entry);
         if (text) AccessibilityInfo.announceForAccessibility?.(text);
       }
     },
@@ -179,16 +186,16 @@ export default function WeightSparkline({ weights, unit = '' }) {
   }));
 
   const handleBarPress = (i) => {
+    const entry = data[i];
+    if (!entry) return;
     Haptics.selectionAsync?.()?.catch?.(() => {});
     setPreviewIndex(null);
-    setCommittedIndex((prev) => {
-      const next = prev === i ? null : i;
-      if (next !== null && data[next]) {
-        const text = formatEntry(data[next]);
-        if (text) AccessibilityInfo.announceForAccessibility?.(text);
-      }
-      return next;
-    });
+    const nextId = committedId === entry.id ? null : entry.id;
+    setCommittedId(nextId);
+    if (nextId !== null) {
+      const text = formatEntry(entry);
+      if (text) AccessibilityInfo.announceForAccessibility?.(text);
+    }
   };
 
   return (

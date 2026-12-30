@@ -106,6 +106,7 @@ export default function AddPetScreen({ navigation }) {
   // Which date field the picker edits: null | 'birthday' | 'adoptedOn'.
   const [datePickerField, setDatePickerField] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [weightScrubbing, setWeightScrubbing] = useState(false);
   // Local uri of a picked photo whose upload failed — keep showing the chosen
   // image (never saved as avatarUrl) so the user can just tap again to retry.
   const [localPreview, setLocalPreview] = useState(null);
@@ -385,6 +386,7 @@ export default function AddPetScreen({ navigation }) {
         value={form.weight}
         unit={form.weightUnit}
         onChange={(v) => set('weight', v)}
+        onScrubbingChange={setWeightScrubbing}
         style={{ marginBottom: 18 }}
       />
 
@@ -633,7 +635,7 @@ export default function AddPetScreen({ navigation }) {
                 label={saving ? t('addPet.adding') : form.name.trim() ? t('addPet.addNamed', { name: form.name.trim() }) : t('addPet.addUnnamed')}
                 icon="paw"
                 onPress={() => handleCreate(false)}
-                disabled={uploading || saving}
+                disabled={uploading || saving || weightScrubbing}
                 style={styles.bigBtn}
               />
               <Pressable

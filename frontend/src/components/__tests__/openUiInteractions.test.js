@@ -141,19 +141,29 @@ describe('WeightRuler horizontal picker', () => {
     act(() => tree.unmount());
   });
 
-  test('flick momentum commits the final resting weight under the needle, not the lift-off offset', () => {
+  test('flick momentum reports scrubbing state and commits the final resting weight under the needle', () => {
     jest.useFakeTimers();
     const onChange = jest.fn();
+    const onScrubbingChange = jest.fn();
     let tree;
     act(() => {
-      tree = TestRenderer.create(<WeightRuler value="14.2" unit="kg" seedValue={14.2} onChange={onChange} />);
+      tree = TestRenderer.create(
+        <WeightRuler
+          value="14.2"
+          unit="kg"
+          seedValue={14.2}
+          onChange={onChange}
+          onScrubbingChange={onScrubbingChange}
+        />,
+      );
     });
     const win = rulerWindow(14.2, 'kg'); // start = 8.0, step = 0.1
     const scroll = tree.root.findByType(ScrollView);
 
-    // Begin drag, cross ticks (preview only — parent onChange NOT spammed), lift finger at 14.4,
+    // Begin drag -> reports scrubbing=true, preview only, lift finger at 14.4,
     // momentum starts and coasts to 15.6 -> only 15.6 is committed on momentum end!
     act(() => { scroll.props.onScrollBeginDrag(); });
+    expect(onScrubbingChange).toHaveBeenLastCalledWith(true);
     act(() => { scroll.props.onScroll({ nativeEvent: { contentOffset: { x: Math.round((14.4 - win.start) / win.step) * 10 } } }); });
     expect(onChange).not.toHaveBeenCalled();
     expect(texts(tree)).toContain('14.4');
@@ -169,6 +179,7 @@ describe('WeightRuler horizontal picker', () => {
     act(() => { scroll.props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith('15.6');
+    expect(onScrubbingChange).toHaveBeenLastCalledWith(false);
 
     // Drag without momentum commits cleanly once the settle timer elapses.
     onChange.mockClear();
@@ -179,12 +190,13 @@ describe('WeightRuler horizontal picker', () => {
     act(() => { jest.advanceTimersByTime(60); });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith('14.8');
+    expect(onScrubbingChange).toHaveBeenLastCalledWith(false);
 
     act(() => tree.unmount());
     jest.useRealTimers();
   });
 
-  test('stepper buttons adjust by unit step with haptics and stay accessible', () => {
+  test('stepper buttons adjust real values cleanly without clamping jump on tiny or large pets', () => {
     const onChange = jest.fn();
     let tree;
     act(() => {
@@ -204,6 +216,20 @@ describe('WeightRuler horizontal picker', () => {
 
     act(() => { stepButtons[0].props.onPress(); });
     expect(onChange).toHaveBeenLastCalledWith('14.1');
+
+    // Out-of-ruler large pet (120.5 kg) nudges to 120.6, never jumps back to 100.0.
+    act(() => {
+      tree.update(<WeightRuler value="120.5" unit="kg" seedValue={14.2} onChange={onChange} />);
+    });
+    act(() => { buttons(tree)[1].props.onPress(); });
+    expect(onChange).toHaveBeenLastCalledWith('120.6');
+
+    // Tiny pet (0.03 kg) uses 0.01 fine step instead of jumping to 0.1.
+    act(() => {
+      tree.update(<WeightRuler value="0.03" unit="kg" onChange={onChange} />);
+    });
+    act(() => { buttons(tree)[0].props.onPress(); });
+    expect(onChange).toHaveBeenLastCalledWith('0.02');
 
     // lbs switches step to 0.2.
     act(() => {

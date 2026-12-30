@@ -299,6 +299,7 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     assert.match(css, /\.hero-scenes\s+\[role="tab"\]:last-child\s*\{\s*margin-inline-end:\s*auto/);
     assert.match(css, /\.hero-scenes\s+\[role="tab"\]\[aria-selected="true"\]::after\s*\{[^}]*border-bottom:/);
     assert.match(css, /@media\s*\(scripting:\s*none\)\s*\{\s*\.hero-scenes\s*\{\s*display:\s*none/);
+    assert.match(css, /::view-transition\s*\{\s*pointer-events:\s*none/);
     assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*::view-transition-group\(\*\)/);
   });
 });
@@ -488,5 +489,77 @@ describe("script.js defensive guards and bfcache restore", () => {
     assert.equal(vt.img.getAttribute("src"), "/images/dashboard.ef1b5bd3.webp");
     assert.equal(vt.img.getAttribute("srcset"), "/images/dashboard-480.webp 480w");
     assert.equal(vt.panel.style.viewTransitionName, "");
+  });
+
+  test("hero scenario switcher preloads images via decode(), ignores stale decodes, and handles timeout fallback", async () => {
+    const switcher = makeElement("div");
+    const panel = makeElement("div");
+    const img = makeElement("img");
+    img.setAttribute("src", "/images/dashboard.ef1b5bd3.webp");
+    img.setAttribute("sizes", "210px");
+
+    const makeTab = (id, selected, src, alt) => {
+      const b = makeElement("button");
+      b.setAttribute("id", id);
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", selected ? "true" : "false");
+      b.setAttribute("tabindex", selected ? "0" : "-1");
+      b.setAttribute("data-hero-src", src);
+      b.setAttribute("data-hero-alt", alt);
+      return b;
+    };
+    const tabs = [
+      makeTab("hero-tab-today", true, "/images/dashboard.ef1b5bd3.webp", "Home"),
+      makeTab("hero-tab-vaccines", false, "/images/vaccinations.cb9f0ca4.webp", "Vaccines"),
+      makeTab("hero-tab-weight", false, "/images/health.0c40cbca.webp", "Weight"),
+    ];
+    switcher.querySelectorAll = (sel) => (sel === '[role="tab"]' ? tabs : []);
+
+    const decoders = new Map();
+    class FakeImage {
+      decode() {
+        return new Promise((resolve) => {
+          decoders.set(this.src, resolve);
+        });
+      }
+    }
+
+    const transitions = [];
+    const document = {
+      documentElement: Object.assign(makeElement("html"), { lang: "en" }),
+      getElementById: (id) => (id === "hero-phone-img" ? img : id === "hero-phone-panel" ? panel : null),
+      querySelector: (sel) => (sel === "[data-hero-switcher]" ? switcher : null),
+      querySelectorAll: () => [],
+      addEventListener() {},
+      startViewTransition(cb) {
+        cb();
+        transitions.push(img.getAttribute("src"));
+        return { ready: Promise.resolve(), finished: Promise.resolve() };
+      },
+    };
+    const window = { scrollY: 0, addEventListener() {} };
+
+    vm.runInNewContext(scriptSource, { window, document, Image: FakeImage, setTimeout, clearTimeout });
+
+    // Hovering already-selected tab does NOT preload it.
+    tabs[0].dispatch("pointerenter");
+    assert.equal(decoders.size, 0);
+
+    // Click Vaccines, then immediately click Weight while Vaccines is still decoding.
+    tabs[1].dispatch("click");
+    tabs[2].dispatch("click");
+    assert.equal(decoders.has("/images/vaccinations.cb9f0ca4.webp"), true);
+    assert.equal(decoders.has("/images/health.0c40cbca.webp"), true);
+
+    // Stale Vaccines decode finishes first -> ignored!
+    decoders.get("/images/vaccinations.cb9f0ca4.webp")();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(transitions, []);
+
+    // Weight decode finishes -> transitions straight to Weight.
+    decoders.get("/images/health.0c40cbca.webp")();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(transitions, ["/images/health.0c40cbca.webp"]);
+    assert.equal(img.getAttribute("src"), "/images/health.0c40cbca.webp");
   });
 });
