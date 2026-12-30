@@ -37,6 +37,9 @@ import RemindersScreen from '../RemindersScreen';
 import NotificationsScreen from '../NotificationsScreen';
 import MedicalRecordsScreen from '../MedicalRecordsScreen';
 import { milestoneLabel } from '../../../hooks/useGamification';
+import { resetNotificationPermissionForTests } from '../../../hooks/useNotificationPermission';
+import { getNotificationPermission } from '../../../services/notifications';
+import { setPref } from '../../../services/prefs';
 import { petHealthStatus } from '../../../components/petStatus';
 import { medicationStreakLabel } from '../../../utils/streaks';
 
@@ -89,7 +92,10 @@ async function inFrench(fn) {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  resetNotificationPermissionForTests();
+  getNotificationPermission.mockResolvedValue({ status: 'granted', canAskAgain: true });
+  await setPref('careReminders', true);
   mockVaultQuery.mockReturnValue({ data: EMPTY_VAULT, isError: false, isFetching: false, refetch: jest.fn() });
   mockNotificationsQuery.mockReturnValue({
     data: { notifications: [], unreadCount: 0 }, isLoading: false, isError: false, isFetching: false, refetch: jest.fn(),
@@ -337,6 +343,46 @@ test('Medical records delete through DataContext and say so', async () => {
   await act(async () => dialog.props.onConfirm());
 
   expect(deleteDocument).toHaveBeenCalledWith('p1', 'd1');
+});
+
+test('Health gates scheduled reminder badges on OS notification permission and refreshes careReminders on focus', async () => {
+  mockStore.reminders = [
+    { id: 'r1', pet_id: 'p1', title: 'Morning walk', enabled: true, type: 'custom', schedule_type: 'recurring', next_fire_at: '2026-10-16T08:00:00' },
+  ];
+
+  // OS permission undetermined: never claim "Scheduled on this device".
+  getNotificationPermission.mockResolvedValue({ status: 'undetermined', canAskAgain: true });
+  let shown = await render(<HealthHubScreen navigation={navigation} />);
+  expect(shown).toContain('Notifications off');
+  expect(shown).not.toContain('Scheduled on this device');
+  expect(shown.some((s) => s.startsWith('Scheduled ·'))).toBe(false);
+  act(() => tree.unmount());
+  tree = undefined;
+
+  // OS permission granted + careReminders pref on: shows scheduled caption & pill.
+  resetNotificationPermissionForTests();
+  getNotificationPermission.mockResolvedValue({ status: 'granted', canAskAgain: true });
+  let focusCb;
+  const focusNav = {
+    ...navigation,
+    addListener: jest.fn((event, cb) => {
+      if (event === 'focus') focusCb = cb;
+      return jest.fn();
+    }),
+  };
+  shown = await render(<HealthHubScreen navigation={focusNav} />);
+  expect(shown).toContain('Scheduled on this device');
+  expect(shown.some((s) => s.startsWith('Scheduled ·'))).toBe(true);
+  expect(shown).not.toContain('Notifications off');
+
+  // User turns Care reminders off on Profile and returns to Health: focus refreshes the pill.
+  await setPref('careReminders', false);
+  await act(async () => {
+    focusCb?.();
+    await Promise.resolve();
+  });
+  expect(texts(tree)).toContain('Notifications off');
+  expect(texts(tree)).not.toContain('Scheduled on this device');
 });
 
 test('shared labels: status, milestones, streaks', async () => {
