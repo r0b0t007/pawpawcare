@@ -1,20 +1,26 @@
 # Triggered by pushing a version tag on the tip of main:
 #   git checkout main && git pull && git tag v1.2.3 && git push origin v1.2.3
-# 1. Syncs frontend/app.json version to the tag (commit pushed to main)
-# 2. Builds production AAB (Android) + IPA (iOS) via EAS from that commit
-# 3. Submits to Google Play (internal track) and App Store Connect (TestFlight)
-# 4. Creates a GitHub Release with release notes
+# 1. Runs frontend Jest tests (read-only) before anything touches main
+# 2. Syncs frontend/app.json version to the tag (commit pushed to main)
+# 3. Builds production binaries via EAS for the resolved platform
+# 4. Submits Android (Play internal track) and/or iOS (TestFlight) independently
+# 5. Creates a GitHub Release with release notes
 #
+# Tag pushes default to `android` while Apple Developer enrollment is pending;
+# once enrolled, replace the `REPLACE_WITH_*` iOS submit placeholders in
+# `frontend/eas.json` (batched with a native build round) and set repository
+# variable PRODUCTION_RELEASE_PLATFORM=all.
 # A manual run (workflow_dispatch) builds the selected branch at the version
-# already in frontend/app.json: no version commit and no GitHub Release.
+# already in frontend/app.json (no version commit and no GitHub Release) and
+# lets you pick `platform` (`android`, `ios`, or `all`) and `submit`.
 #
 # Required GitHub secrets:
 #   EXPO_TOKEN               — from expo.dev/settings/access-tokens
 #   GOOGLE_SERVICE_ACCOUNT   — contents of google-service-account.json (base64 encoded)
-#   APPLE_ID                 — your Apple ID email
-#   ASC_APP_ID               — App Store Connect numeric app ID
-#   APPLE_TEAM_ID            — 10-character Apple Developer Team ID
-#   APPLE_APP_SPECIFIC_PASSWORD — app-specific password from appleid.apple.com
+#   APPLE_ID                 — your Apple ID email (iOS / all only)
+#   ASC_APP_ID               — App Store Connect numeric app ID (iOS / all only)
+#   APPLE_TEAM_ID            — 10-character Apple Developer Team ID (iOS / all only)
+#   APPLE_APP_SPECIFIC_PASSWORD — app-specific password from appleid.apple.com (iOS / all only)
 
 name: Production Release
 
@@ -24,6 +30,12 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
     inputs:
+      platform:
+        description: "Platform to build (and submit if submit=true)"
+        required: true
+        default: "android"
+        type: choice
+        options: [android, ios, all]
       submit:
         description: "Submit to stores after build?"
         required: true
@@ -41,9 +53,85 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ── 1. Sync version in frontend/app.json to the git tag ─────────────────────
+  # ── 1. Validate inputs, secrets, and Jest tests BEFORE touching main ─────────
+  preflight:
+    name: Test & preflight checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      platform: ${{ steps.config.outputs.platform }}
+      should_submit: ${{ steps.config.outputs.should_submit }}
+
+    steps:
+      - name: Checkout triggering commit
+        uses: actions/checkout@v7
+
+      - name: Resolve platform and verify required secrets
+        id: config
+        env:
+          INPUT_PLATFORM: ${{ github.event.inputs.platform }}
+          INPUT_SUBMIT: ${{ github.event.inputs.submit }}
+          DEFAULT_TAG_PLATFORM: ${{ vars.PRODUCTION_RELEASE_PLATFORM }}
+          HAS_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+          HAS_GOOGLE_SA: ${{ secrets.GOOGLE_SERVICE_ACCOUNT != '' }}
+          HAS_APPLE_SECRETS: ${{ secrets.APPLE_ID != '' && secrets.ASC_APP_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            PLATFORM="${DEFAULT_TAG_PLATFORM:-android}"
+            SHOULD_SUBMIT="true"
+          else
+            PLATFORM="${INPUT_PLATFORM:-android}"
+            SHOULD_SUBMIT="${INPUT_SUBMIT:-false}"
+          fi
+          case "$PLATFORM" in
+            android|ios|all) ;;
+            *) echo "::error::Invalid platform: '$PLATFORM'"; exit 1 ;;
+          esac
+          if [ "$HAS_EXPO_TOKEN" != "true" ]; then
+            echo "::error::Add the EXPO_TOKEN repository secret before running Production Release."
+            exit 1
+          fi
+          if [ "$SHOULD_SUBMIT" = "true" ]; then
+            if { [ "$PLATFORM" = "android" ] || [ "$PLATFORM" = "all" ]; } && [ "$HAS_GOOGLE_SA" != "true" ]; then
+              echo "::error::Add the GOOGLE_SERVICE_ACCOUNT repository secret (base64-encoded Play service account JSON) before submitting to Google Play."
+              exit 1
+            fi
+            if { [ "$PLATFORM" = "ios" ] || [ "$PLATFORM" = "all" ]; } && [ "$HAS_APPLE_SECRETS" != "true" ]; then
+              echo "::error::Add APPLE_ID, ASC_APP_ID, APPLE_TEAM_ID, and APPLE_APP_SPECIFIC_PASSWORD secrets before submitting to TestFlight."
+              exit 1
+            fi
+            if [ "$PLATFORM" = "ios" ] || [ "$PLATFORM" = "all" ]; then
+              if node -e "const s = require('./frontend/eas.json').submit?.production?.ios || {}; process.exit(Object.values(s).some((v) => String(v).includes('REPLACE_WITH_')) ? 1 : 0)"; then
+                :
+              else
+                echo "::error::Replace the REPLACE_WITH_* iOS submit placeholders in frontend/eas.json before submitting to TestFlight."
+                exit 1
+              fi
+            fi
+          fi
+          echo "platform=$PLATFORM" >> "$GITHUB_OUTPUT"
+          echo "should_submit=$SHOULD_SUBMIT" >> "$GITHUB_OUTPUT"
+          echo "Preflight passed: platform=$PLATFORM, submit=$SHOULD_SUBMIT"
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Unit tests (Jest)
+        working-directory: ./frontend
+        run: npm test -- --ci
+
+  # ── 2. Sync version in frontend/app.json to the git tag ─────────────────────
   sync-version:
     name: Sync app version
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -112,10 +200,10 @@ jobs:
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # ── 2. Build production binaries ────────────────────────────────────────────
+  # ── 3. Build production binaries ────────────────────────────────────────────
   build:
     name: EAS Production Build
-    needs: sync-version
+    needs: [preflight, sync-version]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -145,21 +233,25 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Build production (Android AAB + iOS IPA)
+      - name: Build production binaries
+        env:
+          PLATFORM: ${{ needs.preflight.outputs.platform }}
         run: |
           eas build \
             --profile production \
-            --platform all \
+            --platform "$PLATFORM" \
             --non-interactive
-        # Blocks until both builds complete. Watch progress at expo.dev/builds.
+        # Blocks until builds complete. Watch progress at expo.dev/builds.
 
-  # ── 3. Submit to stores ──────────────────────────────────────────────────────
-  submit:
-    name: Submit to stores
-    needs: [sync-version, build]
+  # ── 4a. Submit Android to Google Play (independent retryable job) ───────────
+  submit-android:
+    name: Submit Android (Google Play)
+    needs: [preflight, sync-version, build]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    if: ${{ github.event_name == 'push' || github.event.inputs.submit == 'true' }}
+    timeout-minutes: 20
+    if: >-
+      needs.preflight.outputs.should_submit == 'true' &&
+      (needs.preflight.outputs.platform == 'android' || needs.preflight.outputs.platform == 'all')
     defaults:
       run:
         working-directory: ./frontend
@@ -201,6 +293,45 @@ jobs:
             --latest \
             --non-interactive
 
+      - name: Clean up credentials
+        if: always()
+        run: rm -f google-service-account.json
+
+  # ── 4b. Submit iOS to App Store Connect (independent retryable job) ─────────
+  submit-ios:
+    name: Submit iOS (TestFlight)
+    needs: [preflight, sync-version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      needs.preflight.outputs.should_submit == 'true' &&
+      (needs.preflight.outputs.platform == 'ios' || needs.preflight.outputs.platform == 'all')
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync-version.outputs.sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
       - name: Submit to App Store Connect (TestFlight)
         run: |
           eas submit \
@@ -214,17 +345,18 @@ jobs:
           EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           EXPO_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
 
-      - name: Clean up credentials
-        if: always()
-        run: rm -f google-service-account.json
-
-  # ── 4. Create GitHub Release ─────────────────────────────────────────────────
-  # Tag builds only: a manual run has no tag to release. Waits for `submit` so
-  # the release notes only publish after store submissions succeed.
+  # ── 5. Create GitHub Release ─────────────────────────────────────────────────
+  # Tag builds only: a manual run has no tag to release. Runs only when build
+  # succeeded and neither submit job failed (skipped platform submits are ok).
   release:
     name: Create GitHub Release
-    needs: [build, submit]
-    if: github.event_name == 'push'
+    needs: [preflight, build, submit-android, submit-ios]
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      needs.build.result == 'success' &&
+      (needs.submit-android.result == 'success' || needs.submit-android.result == 'skipped') &&
+      (needs.submit-ios.result == 'success' || needs.submit-ios.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -240,6 +372,8 @@ jobs:
       # history, so a hotfix tag gets its own range, not the newest tag's.
       - name: Generate changelog
         id: changelog
+        env:
+          PLATFORM: ${{ needs.preflight.outputs.platform }}
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
           if [ -z "$PREV_TAG" ]; then
@@ -247,10 +381,21 @@ jobs:
           else
             COMMITS=$(git log "$PREV_TAG..$GITHUB_REF_NAME" --pretty=format:"- %s")
           fi
+          CHANNELS=""
+          if [ "$PLATFORM" = "android" ] || [ "$PLATFORM" = "all" ]; then
+            CHANNELS="${CHANNELS}📱 **Android** — uploaded as a draft to Google Play (internal track)"$'\n'
+          fi
+          if [ "$PLATFORM" = "ios" ] || [ "$PLATFORM" = "all" ]; then
+            CHANNELS="${CHANNELS}🍎 **iOS** — available on TestFlight"$'\n'
+          fi
+          CHANNELS="${CHANNELS}⚡ **OTA** — JS updates delivered automatically on next app launch"
           DELIM="EOF_$(openssl rand -hex 8)"
           {
             echo "commits<<$DELIM"
             echo "$COMMITS"
+            echo "$DELIM"
+            echo "channels<<$DELIM"
+            echo "$CHANNELS"
             echo "$DELIM"
           } >> "$GITHUB_OUTPUT"
 
@@ -265,8 +410,6 @@ jobs:
             ${{ steps.changelog.outputs.commits }}
 
             ---
-            📱 **Android** — available on Google Play (internal track)
-            🍎 **iOS** — available on TestFlight
-            ⚡ **OTA** — JS updates delivered automatically on next app launch
+            ${{ steps.changelog.outputs.channels }}
           draft: false
           prerelease: false
