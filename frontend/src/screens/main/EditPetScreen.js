@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, StyleSheet,
-  Image, ActivityIndicator,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -13,9 +13,9 @@ import { resolveAsset } from '../../config';
 import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue, isPetOwner } from '../../utils/pets';
 import { dayKey, fmtFull, parseDay } from '../../utils/dates';
-import { parseDecimal } from '../../utils/numbers';
+import { formatDecimal, parseDecimal } from '../../utils/numbers';
 import { ui, radii, type, PET_COLOR_PAIRS, petPair } from '../../theme';
-import { Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
+import { AppImage, Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Edit pet: name, type, breed, identity color and photo. Deleting the pet
@@ -59,7 +59,10 @@ export default function EditPetScreen({ navigation, route }) {
   const pet = pets.find((p) => p.id === petId);
   const isOwner = isPetOwner(pet, user);
 
-  const initialWeight = pet?.weight != null && pet.weight !== '' ? String(pet.weight) : '';
+  const initialWeightNum = pet?.weight != null && pet.weight !== '' ? parseDecimal(pet.weight) : null;
+  const initialWeight = initialWeightNum != null && Number.isFinite(initialWeightNum)
+    ? formatDecimal(initialWeightNum, { min: 0, max: 2 })
+    : '';
   const [form, setForm] = useState({
     name: pet?.name || '',
     type: pet?.type || 'dog',
@@ -142,9 +145,13 @@ export default function EditPetScreen({ navigation, route }) {
         color: form.color,
         avatarUrl: form.avatarUrl,
       };
-      // Only send weight when edited so saving name/breed doesn't create a
+      // Only send weight when numerically changed so saving name/breed (or
+      // switching language while this screen stays mounted) never creates a
       // duplicate server-side weight log entry.
-      if (trimmedWeight !== initialWeight) {
+      const weightChanged = trimmedWeight === ''
+        ? initialWeightNum !== null
+        : initialWeightNum === null || parseDecimal(trimmedWeight) !== initialWeightNum;
+      if (weightChanged) {
         updates.weight = trimmedWeight;
       }
       const saved = await updatePet(petId, updates);
@@ -223,9 +230,9 @@ export default function EditPetScreen({ navigation, route }) {
               {uploading ? (
                 <ActivityIndicator color={petFg(form.color)} />
               ) : localPreview ? (
-                <Image source={{ uri: localPreview }} style={styles.avatarImg} />
+                <AppImage source={{ uri: localPreview }} style={styles.avatarImg} contentFit="cover" />
               ) : form.avatarUrl ? (
-                <Image source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} />
+                <AppImage source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} contentFit="cover" />
               ) : (
                 <Text style={[styles.avatarInitial, { color: petFg(form.color) }]}>
                   {(form.name || pet.name)[0]}
@@ -450,7 +457,7 @@ export default function EditPetScreen({ navigation, route }) {
         <View style={styles.previewCard}>
           <View style={[styles.previewAvatar, { backgroundColor: form.color }]}>
             {form.avatarUrl ? (
-              <Image source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} />
+              <AppImage source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} contentFit="cover" />
             ) : (
               <Text style={[styles.previewInitial, { color: petFg(form.color) }]}>
                 {(form.name || pet.name)[0]}

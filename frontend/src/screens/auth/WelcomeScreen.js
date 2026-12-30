@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Text, Pressable, Image, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useObserve } from '../../services/observe';
 import { useTranslation } from '../../i18n';
 import { ui, type, motion, photos, scrim } from '../../theme';
+import { AppImage } from '../../components';
 
 // The brand name is never translated.
 const BRAND = 'PawPawCare';
@@ -41,10 +42,11 @@ export default function WelcomeScreen({ navigation }) {
       {isFocused && <StatusBar style="light" />}
       <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
         <View style={[styles.hero, { height: heroHeight }]}>
-          <Image
+          <AppImage
             source={photos.welcomeHero}
             style={styles.heroImg}
-            resizeMode="cover"
+            contentFit="cover"
+            priority="high"
             accessibilityIgnoresInvertColors
             accessible
             accessibilityLabel={t('auth.welcome.heroA11y')}
@@ -57,7 +59,7 @@ export default function WelcomeScreen({ navigation }) {
 
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
           <View style={styles.brandRow}>
-            <Image source={require('../../../assets/logo-mark.png')} style={styles.logo} resizeMode="contain" />
+            <AppImage source={require('../../../assets/logo-mark.png')} style={styles.logo} contentFit="contain" />
             <View>
               <Text style={styles.brand}>{BRAND}</Text>
               <Text style={styles.brandSub}>{t('auth.welcome.brandTagline')}</Text>

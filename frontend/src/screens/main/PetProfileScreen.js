@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, Pressable,
-  TextInput, Platform, Image, KeyboardAvoidingView,
+  TextInput, Platform, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -29,7 +29,7 @@ import { formatDecimal, parseDecimal, pluralCount } from '../../utils/numbers';
 import { track } from '../../services/analytics';
 import { ui, type, motion, petPair, scrim } from '../../theme';
 import {
-  Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
+  AppImage, Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
   Button, Sheet, ConfirmDialog, MilestoneRow, showToast, speciesIcon, petHealthStatus,
 } from '../../components';
 import { petProfileStyles as styles } from './petProfile/petProfileStyles';
@@ -577,6 +577,7 @@ function PetProfileScreenBody({ navigation, route }) {
   // after breakfast, never done.
   const todayKey = dayKey(today);
   const dailyMeds = (pet.medications || []).filter((m) => m.active && m.frequency === 'daily');
+  const hasOtherActiveMeds = (pet.medications || []).some((m) => m.active && m.frequency !== 'daily');
   const takenToday = (m) => dosesTakenOn(m, { doseCounts: medDoseCounts, doseDays: medDoseDays }, todayKey);
   const dosesTotal = dailyMeds.reduce((sum, m) => sum + dosesPerDay(m), 0);
   const dailyDone = dailyMeds.reduce((sum, m) => sum + takenToday(m), 0);
@@ -680,9 +681,15 @@ function PetProfileScreenBody({ navigation, route }) {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[type.rowTitle, { color: ui.ink }]}>{t('petProfile.overview.nothingToday')}</Text>
-            <Text style={[type.secondary, { color: ui.sub }]}>{t('petProfile.overview.nothingTodaySub')}</Text>
+            <Text style={[type.secondary, { color: ui.sub }]}>
+              {hasOtherActiveMeds ? t('petProfile.overview.scheduledMedsInHealth') : t('petProfile.overview.nothingTodaySub')}
+            </Text>
           </View>
-          <Button pill small label={t('petProfile.overview.add')} icon="plus" variant="soft" onPress={() => setMedSheet(true)} />
+          {hasOtherActiveMeds ? (
+            <Button pill small label={t('petProfile.segments.health')} variant="soft" onPress={() => setSegment('health')} />
+          ) : (
+            <Button pill small label={t('petProfile.overview.add')} icon="plus" variant="soft" onPress={() => setMedSheet(true)} />
+          )}
         </Card>
       )}
 
@@ -1023,9 +1030,12 @@ function PetProfileScreenBody({ navigation, route }) {
         <View style={[styles.hero, { height: HERO_HEIGHT + insets.top, backgroundColor: pair.bg }]}>
           {photoUri ? (
             <>
-              <Image
+              <AppImage
                 source={{ uri: photoUri }}
                 style={styles.heroImg}
+                contentFit="cover"
+                priority="high"
+                recyclingKey={photoUri}
                 onError={() => setPhotoError(true)}
                 accessibilityLabel={t('petProfile.hero.photoA11y', { name: pet.name })}
               />

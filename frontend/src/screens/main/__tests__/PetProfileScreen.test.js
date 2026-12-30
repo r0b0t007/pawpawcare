@@ -325,4 +325,53 @@ describe('deep-linked add sheets and weight chart labels', () => {
       act(() => tree?.unmount());
     }
   });
+
+  it('acknowledges active non-daily meds on Overview instead of prompting to add a daily med', () => {
+    let tree;
+    mockPets = [{
+      ...LUNA,
+      medications: [{ id: 'm1', name: 'Heartgard Plus', frequency: 'monthly', active: true, times: ['08:30'] }],
+    }];
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen navigation={props.navigation} route={{ params: { petId: 'p1' } }} />,
+        );
+      });
+      const shown = texts(tree);
+      expect(shown).toContain('Other meds are in Health.');
+      expect(shown).not.toContain("Add a daily med and we'll nudge you on time.");
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
+
+  it('normalizes capitalized activity timeOfDay so French routine labels translate cleanly', async () => {
+    const i18n = require('../../../i18n').default;
+    let tree;
+    mockPets = [{
+      ...LUNA,
+      activities: [{ id: 'a1', name: 'Morning park walk', duration: 45, timeOfDay: 'Morning' }],
+    }];
+    try {
+      await act(async () => {
+        await i18n.changeLanguage('fr');
+      });
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'notes' } }}
+          />,
+        );
+      });
+      const shown = texts(tree);
+      expect(shown).toContain('45 min · matin');
+    } finally {
+      act(() => tree?.unmount());
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
+  });
 });

@@ -13,7 +13,7 @@ import DateTimePickerModal from '../../components/DateTimePickerModal';
 import { useInFlight } from '../../hooks/useInFlight';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useToday } from '../../hooks/useToday';
-import { dayKey, fmtFull, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
+import { dayDiff, dayKey, fmtFull, overdueLabel, parseDay, relativeDay, RELATIVE_DAY_LIMIT_DAYS } from '../../utils/dates';
 import { useLocale, useTranslation } from '../../i18n';
 
 // "Lively & Light" vaccine tracker: the pet's face on its identity tint, one
@@ -218,7 +218,9 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           </Text>
           {pill}
         </View>
-        {!pill && <Text style={styles.rowWhen}>{relativeDay(date, today)}</Text>}
+        {/* Dates past RELATIVE_DAY_LIMIT_DAYS fall back to "on Dec 25" (without year),
+            which duplicates "Due Dec 25, 2027" on the left and crowds the row title. */}
+        {!pill && dayDiff(date, today) < RELATIVE_DAY_LIMIT_DAYS && <Text style={styles.rowWhen}>{relativeDay(date, today)}</Text>}
         <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
         <Pressable
           onPress={() => openRescheduleSheet(vax)}

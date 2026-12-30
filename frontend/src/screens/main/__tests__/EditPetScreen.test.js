@@ -260,4 +260,33 @@ describe('extended pet profile fields', () => {
     expect(mockUpdatePet).toHaveBeenCalledWith('p1', expect.objectContaining({ color: '#ffddb8' }));
     act(() => tree.unmount());
   });
+
+  test('formats initial weight using the active locale decimal mark (comma in French)', async () => {
+    mockPets = [{ id: 'p1', name: 'Milo', type: 'dog', weight: '28.4', weightUnit: 'kg', color: '#ffddb8', ownerId: 'u1' }];
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    const tree = render();
+    const weightInput = tree.root.findAllByType(TextInput).find((n) => n.props.keyboardType === 'decimal-pad');
+    expect(weightInput.props.value).toBe('28,4');
+    act(() => tree.unmount());
+  });
+
+  test('does not send weight when switching language between mount and save without editing weight', async () => {
+    mockPets = [{ id: 'p1', name: 'Milo', type: 'dog', weight: '28.4', weightUnit: 'kg', color: '#ffddb8', ownerId: 'u1' }];
+    const tree = render();
+
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+
+    const saveBtn = tree.root.find((n) => n.props.label === i18n.t('editPet.saveChanges') && typeof n.props.onPress === 'function');
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+
+    expect(mockUpdatePet).toHaveBeenCalledTimes(1);
+    expect(mockUpdatePet.mock.calls[0][1]).not.toHaveProperty('weight');
+    act(() => tree.unmount());
+  });
 });

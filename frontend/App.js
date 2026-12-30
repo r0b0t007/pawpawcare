@@ -14,13 +14,14 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { retryQuery } from './src/services/queryRetry';
+import { QUERY_CLIENT_DEFAULTS } from './src/services/queryRetry';
 import { ObserveRoot, ObserveNavigationContainer, configureObserve } from './src/services/observe';
 import { initSentry, registerNavigation, wrapRoot } from './src/services/sentry';
+import { wireQueryOnlineManager } from './src/services/network';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { DataProvider } from './src/context/DataContext';
-import { ToastHost } from './src/components';
+import { OfflineBanner, ToastHost } from './src/components';
 import { NotificationPermissionWatcher } from './src/hooks/useNotificationPermission';
 import { NotificationsRefresher } from './src/hooks/useNotifications';
 import AppErrorBoundary from './src/components/AppErrorBoundary';
@@ -72,6 +73,7 @@ function hideSplashOnce() {
 // Must run at module scope, before any screen mounts.
 initSentry();
 configureObserve({ integrations: { 'react-navigation': true } });
+wireQueryOnlineManager();
 
 // i18n: importing src/i18n already initialised it in the device language;
 // this loads the saved Language setting. Started here so the pref read
@@ -99,9 +101,7 @@ if (GOOGLE_WEB_CLIENT_ID) {
 }
 
 const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 1000 * 60 * 5, retry: retryQuery },
-  },
+  defaultOptions: QUERY_CLIENT_DEFAULTS,
 });
 
 // Module-scope dedup set so error-boundary resets or Android Activity
@@ -270,30 +270,35 @@ function App() {
         <AuthProvider>
           <SplashHider />
           <DataProvider>
-            <ObserveNavigationContainer
-              ref={navRef}
-              onReady={() => {
-                registerNavigation(navRef);
-                routeNameRef.current = navRef.getCurrentRoute()?.name;
-                trackScreen(routeNameRef.current);
-                setNavReady(true);
-              }}
-              onStateChange={() => {
-                // Manual screen tracking: route NAMES only, never params/content.
-                const current = navRef.getCurrentRoute()?.name;
-                if (current && current !== routeNameRef.current) trackScreen(current);
-                routeNameRef.current = current;
-              }}
-            >
-              <StatusBar style="dark" backgroundColor="#fffaf6" />
-              <AppNavigator />
-              <ToastHost />
-              <NotificationTapNavigator navRef={navRef} navReady={navReady} />
-              {/* One AppState listener for the notification permission, and the
-                  reaction to a grant wherever it happens (CHW-230). */}
-              <NotificationPermissionWatcher />
-              <NotificationsRefresher />
-            </ObserveNavigationContainer>
+            <OfflineBanner />
+            {/* Nested provider re-measures insets below OfflineBanner so screens
+                don't apply the top status-bar/notch inset twice while offline. */}
+            <SafeAreaProvider style={{ flex: 1 }}>
+              <ObserveNavigationContainer
+                ref={navRef}
+                onReady={() => {
+                  registerNavigation(navRef);
+                  routeNameRef.current = navRef.getCurrentRoute()?.name;
+                  trackScreen(routeNameRef.current);
+                  setNavReady(true);
+                }}
+                onStateChange={() => {
+                  // Manual screen tracking: route NAMES only, never params/content.
+                  const current = navRef.getCurrentRoute()?.name;
+                  if (current && current !== routeNameRef.current) trackScreen(current);
+                  routeNameRef.current = current;
+                }}
+              >
+                <StatusBar style="dark" backgroundColor="#fffaf6" />
+                <AppNavigator />
+                <ToastHost />
+                <NotificationTapNavigator navRef={navRef} navReady={navReady} />
+                {/* One AppState listener for the notification permission, and the
+                    reaction to a grant wherever it happens (CHW-230). */}
+                <NotificationPermissionWatcher />
+                <NotificationsRefresher />
+              </ObserveNavigationContainer>
+            </SafeAreaProvider>
           </DataProvider>
         </AuthProvider>
         </QueryClientProvider>

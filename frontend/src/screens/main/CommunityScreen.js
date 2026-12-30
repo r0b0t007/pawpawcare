@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TextInput, Alert, Image, Keyboard,
+  View, Text, StyleSheet, TextInput, Alert, Keyboard,
   ActivityIndicator, Linking, Pressable, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
 import { resolveAsset } from '../../config';
 import { ui, type, PET_COLOR_PAIRS, motion, photos, pairFor } from '../../theme';
 import {
-  Card, Button, ConfirmDialog, EmptyState, SegmentedControl, showToast, FormScrollView,
+  AppImage, Card, Button, ConfirmDialog, EmptyState, SegmentedControl, showToast, FormScrollView,
 } from '../../components';
 import LostPetCard from './LostPetCard';
 import PostCard from './PostCard';
@@ -34,6 +34,8 @@ import { useLocale, useTranslation } from '../../i18n';
 
 
 const GROUP_ICONS = ['dog', 'cat', 'bird', 'rabbit', 'paw'];
+const KNOWN_GROUP_ICONS = new Set(['dog', 'cat', 'heart-pulse', 'school', 'rabbit', 'bird', 'paw']);
+const groupIcon = (icon, idx) => (KNOWN_GROUP_ICONS.has(icon) ? icon : GROUP_ICONS[idx % GROUP_ICONS.length]);
 
 const SECTIONS = ['feed', 'lost', 'groups'];
 
@@ -276,7 +278,7 @@ export default function CommunityScreen({ navigation }) {
                 />
                 {draftImage && (
                   <View style={styles.draftPreview}>
-                    <Image source={{ uri: resolveAsset(draftImage) }} style={styles.draftPreviewImg} />
+                    <AppImage source={{ uri: resolveAsset(draftImage) }} style={styles.draftPreviewImg} contentFit="cover" />
                     <Pressable
                       style={styles.draftRemove}
                       onPress={() => setDraftImage(null)}
@@ -366,7 +368,7 @@ export default function CommunityScreen({ navigation }) {
               return (
                 <Card key={group.id} style={styles.groupRow}>
                   <View style={[styles.groupIcon, { backgroundColor: pair.bg }]}>
-                    <MaterialCommunityIcons name={GROUP_ICONS[idx % GROUP_ICONS.length]} size={24} color={pair.fg} />
+                    <MaterialCommunityIcons name={groupIcon(group.icon, idx)} size={24} color={pair.fg} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.groupName} numberOfLines={2}>{group.name}</Text>
@@ -563,12 +565,14 @@ const styles = StyleSheet.create({
   groupName: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 15, color: ui.ink },
   groupMembers: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, color: ui.sub, marginTop: 1 },
   joinBtn: {
-    paddingVertical: 9,
+    minHeight: 44,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: ui.controlBorder,
     backgroundColor: ui.surface,
+    justifyContent: 'center',
   },
   joinBtnJoined: { backgroundColor: ui.accentTint, borderColor: ui.accentTint },
   joinBtnText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12.5, color: ui.ink },

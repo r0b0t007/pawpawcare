@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, StyleSheet, BackHandler,
-  ScrollView, KeyboardAvoidingView, Platform, Image, ActivityIndicator,
+  ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
@@ -18,7 +18,7 @@ import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue } from '../../utils/pets';
 import { resolveAsset } from '../../config';
 import { ui, radii, type, motion, petPair, photos, scrim, PET_COLOR_PAIRS } from '../../theme';
-import { Button, Card, Chip, StepProgress, Toggle, showToast, speciesIcon } from '../../components';
+import { AppImage, Button, Card, Chip, StepProgress, Toggle, showToast, speciesIcon } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Add pet = three small questions, one per screen (species → name + photo →
@@ -219,7 +219,7 @@ export default function AddPetScreen({ navigation }) {
             {uploading ? (
               <ActivityIndicator color={pair.fg} />
             ) : photoUri ? (
-              <Image source={{ uri: photoUri }} style={styles.fill} />
+              <AppImage source={{ uri: photoUri }} style={styles.fill} contentFit="cover" />
             ) : (
               <MaterialCommunityIcons name={speciesIcon(form.type)} size={Math.round(size * 0.42)} color={pair.fg} />
             )}
@@ -442,7 +442,7 @@ export default function AddPetScreen({ navigation }) {
               pressed && { transform: [{ scale: motion.pressScale }] },
             ]}
           >
-            <Image source={s.photo} style={styles.fill} resizeMode="cover" />
+            <AppImage source={s.photo} style={styles.fill} contentFit="cover" />
             <View style={styles.speciesLabel}>
               <MaterialCommunityIcons name={speciesIcon(s.id)} size={20} color={ui.accent} />
               <Text style={styles.speciesLabelText}>{t(`pets.types.${s.id}`)}</Text>
@@ -521,10 +521,11 @@ export default function AddPetScreen({ navigation }) {
       : photos.successHug;
     return (
       <View style={styles.safe}>
-        <Image
+        <AppImage
           source={heroSource}
           style={styles.successPhoto}
-          resizeMode="cover"
+          contentFit="cover"
+          priority="high"
           accessibilityIgnoresInvertColors
           importantForAccessibility="no"
         />

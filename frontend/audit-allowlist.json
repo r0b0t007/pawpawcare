@@ -2,19 +2,13 @@
   {
     "id": "GHSA-42h4-gpjh-8xhf",
     "package": "domutils",
-    "reason": "No patched 3.x release exists (3.2.2 is the last 3.x; the fix is 4.1.0+, a breaking major). Only reached via react-native-svg@15.15.4 > css-select@^5.1.0 for react-native-svg's deprecated SvgCss/inlineStyles XML helpers. PawPawCare only imports Svg and Path for a static hardcoded Google icon in SocialAuthButtons.js and never parses user-supplied SVG/HTML/XML; bumping react-native-svg changes the native EAS runtime fingerprint.",
+    "reason": "No patched 3.x release exists (3.2.2 is the last 3.x; the fix is 4.1.0+, a breaking major). Only reached via react-native-svg@15.16.0 > css-select@^5.1.0 for react-native-svg's deprecated SvgCss/inlineStyles XML helpers. PawPawCare only imports Svg and Path for a static hardcoded Google icon in SocialAuthButtons.js and never parses user-supplied SVG/HTML/XML.",
     "review_by": "2027-03-27"
   },
   {
     "id": "GHSA-67qx-9g9r-35qr",
     "package": "domutils",
-    "reason": "No patched 3.x release exists (3.2.2 is the last 3.x; the fix is 4.1.0+, a breaking major). Only reached via react-native-svg@15.15.4 > css-select@^5.1.0; this advisory affects domutils.getFeed() (RSS/Atom feed parsing), which neither css-select, react-native-svg, nor PawPawCare ever calls.",
+    "reason": "No patched 3.x release exists (3.2.2 is the last 3.x; the fix is 4.1.0+, a breaking major). Only reached via react-native-svg@15.16.0 > css-select@^5.1.0; this advisory affects domutils.getFeed() (RSS/Atom feed parsing), which neither css-select, react-native-svg, nor PawPawCare ever calls.",
     "review_by": "2027-03-27"
-  },
-  {
-    "id": "GHSA-mrhx-c7xc-m3w5",
-    "package": "zod",
-    "reason": "No patched 3.x release exists (the fix is 4.6.6, and zod 4 is a breaking API change). Only reached via expo > @expo/cli, which validates our own app config and CLI arguments at build time. Never bundled into the app, and no attacker-supplied input reaches it.",
-    "review_by": "2027-01-23"
   }
 ]

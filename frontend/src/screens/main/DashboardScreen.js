@@ -642,10 +642,9 @@ export default function DashboardScreen({ navigation }) {
                 busy={!!upNext && isBusy(`vax-${upNext.id}`)}
                 onDone={markUpNextDone}
                 onReschedule={() =>
-                  navigation.navigate('Pets', {
-                    screen: 'VaccinationTracker',
-                    initial: false,
-                    params: { petId: upNext.pet.id, rescheduleVaccinationId: upNext.id },
+                  navigation.navigate('VaccinationTracker', {
+                    petId: upNext.pet.id,
+                    rescheduleVaccinationId: upNext.id,
                   })
                 }
               />
@@ -754,7 +753,7 @@ export default function DashboardScreen({ navigation }) {
                     accessibilityRole="button"
                     onPress={() => (
                       item.vaxId && item.pet
-                        ? navigation.navigate('Pets', { screen: 'VaccinationTracker', initial: false, params: { petId: item.pet.id } })
+                        ? navigation.navigate('VaccinationTracker', { petId: item.pet.id })
                         : navigation.navigate('Reminders')
                     )}
                     style={({ pressed }) => [

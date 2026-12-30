@@ -252,3 +252,39 @@ describe('netFetch timeouts and AbortError handling', () => {
     spy.mockRestore();
   });
 });
+
+describe('uploadDocument PDF MIME handling', () => {
+  test('honors explicit file.mimeType and appends .pdf on web when filename lacks an extension', async () => {
+    const { Platform } = require('react-native');
+    const prevOS = Platform.OS;
+    const prevFile = global.File;
+    Platform.OS = 'web';
+    const createdFiles = [];
+    global.File = class MockFile {
+      constructor(parts, name, opts) {
+        this.parts = parts;
+        this.name = name;
+        this.type = opts?.type;
+        createdFiles.push(this);
+      }
+    };
+    global.__DEV__ = false;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ blob: () => Promise.resolve({ type: '' }) })
+      .mockResolvedValueOnce(json(201, { id: 'd1', mime: 'application/pdf' }));
+
+    try {
+      const doc = await uploadDocument(
+        'p1',
+        { uri: 'blob:http://localhost/abc', name: 'Lab report', mimeType: 'application/pdf' },
+        { title: 'Lab report', category: 'lab' },
+      );
+      expect(doc).toEqual({ id: 'd1', mime: 'application/pdf' });
+      expect(createdFiles[0]).toMatchObject({ name: 'Lab report.pdf', type: 'application/pdf' });
+    } finally {
+      Platform.OS = prevOS;
+      global.File = prevFile;
+    }
+  });
+});

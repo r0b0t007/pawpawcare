@@ -196,7 +196,7 @@ export const del  = (path, opts) => request('DELETE', path, undefined, opts);
 
 // ── Image upload (multipart) ──────────────────────────────────────────────────
 
-// Expo SDK 57's global fetch is the WinterCG implementation, whose multipart
+// Expo SDK 57+/58's global fetch is the WinterCG implementation, whose multipart
 // encoder only accepts web-standard Blob/File parts — it rejects React Native's
 // classic { uri, name, type } descriptor with "Unsupported FormDataPart
 // implementation", so every upload has to hand it a real Blob/File.
@@ -255,10 +255,17 @@ export async function uploadImage(localUri) {
 // ── Document upload (multipart: file + metadata in one request) ───────────────
 
 export async function uploadDocument(petId, file, fields = {}) {
-  const name = (file.name || file.uri.split('/').pop() || 'document.jpg').split('?')[0];
-  const ext = (/\.(\w+)$/.exec(name)?.[1] || 'jpg').toLowerCase();
-  const type = ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-  const filePart = await asFormFile(file.uri, name, type);
+  const rawName = (file.name || file.uri.split('/').pop() || 'document.jpg').split('?')[0];
+  const explicitMime = typeof file.mimeType === 'string' && file.mimeType.trim()
+    ? file.mimeType.trim().toLowerCase()
+    : null;
+  const ext = (/\.(\w+)$/.exec(rawName)?.[1] || '').toLowerCase();
+  const type = explicitMime
+    || (ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' || !ext ? 'jpeg' : ext}`);
+  const name = type === 'application/pdf' && ext !== 'pdf' ? `${rawName}.pdf` : rawName;
+  const filePart = Platform.OS === 'web' && file.file
+    ? file.file
+    : await asFormFile(file.uri, name, type);
 
   const send = (token) => {
     const form = new FormData();

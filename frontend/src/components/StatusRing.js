@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Image } from 'react-native';
+import { View, Text } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { motion, PET_COLOR_PAIRS } from '../theme';
+import AppImage from './AppImage';
 import { EASE_OUT_CSS } from './motion';
 import { PET_STATUS } from './petStatus';
 
@@ -52,7 +53,12 @@ export default function StatusRing({
       }}
     >
       {showPhoto ? (
-        <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} onError={() => setImgError(true)} />
+        <AppImage
+          source={{ uri: photo }}
+          recyclingKey={photo}
+          style={{ width: '100%', height: '100%' }}
+          onError={() => setImgError(true)}
+        />
       ) : icon ? (
         <MaterialCommunityIcons name={icon} size={Math.round(size * 0.54)} color={safeText} />
       ) : (

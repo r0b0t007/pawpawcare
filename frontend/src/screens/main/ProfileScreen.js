@@ -13,7 +13,7 @@ import { isAnalyticsEnabled, setAnalyticsEnabled } from '../../services/analytic
 import { usePlan } from '../../hooks/useSubscription';
 import { useInFlight } from '../../hooks/useInFlight';
 import { planStatus, planTitle } from '../../utils/subscription';
-import { useTranslation, LANGUAGE_CHOICES, languageChoice, setLanguageChoice } from '../../i18n';
+import { useTranslation, LANGUAGE_CHOICES, languageChoice, setLanguageChoice, subscribeLanguageChoice } from '../../i18n';
 import { ui, type, motion } from '../../theme';
 import { Card, ListRow, ConfirmDialog, Sheet, Chip, Button, PetFaceStack, Toggle, showToast, NotificationsBanner } from '../../components';
 
@@ -161,6 +161,13 @@ export default function ProfileScreen({ navigation }) {
   // updateUser never throws, and the device setting stands either way.
   const [language, setLanguage] = useState(languageChoice);
   const [languageOpen, setLanguageOpen] = useState(false);
+  // A change of the phone's language ends a fixed choice (i18n
+  // noteDeviceLanguage) while this tab stays mounted — including when the new
+  // phone language matches the old fixed choice so i18n.language stays put.
+  useEffect(() => {
+    setLanguage(languageChoice());
+    return subscribeLanguageChoice(setLanguage);
+  }, []);
   const chooseLanguage = async (next) => {
     setLanguageOpen(false);
     setLanguage(next);
@@ -191,7 +198,7 @@ export default function ProfileScreen({ navigation }) {
               <Text style={styles.userName} numberOfLines={1}>
                 {firstName ? t('profile.greeting', { name: firstName }) : user?.name}
               </Text>
-              <Text style={styles.userEmail} numberOfLines={1} selectable>{user?.email}</Text>
+              <Text style={styles.userEmail} numberOfLines={2} selectable>{user?.email}</Text>
             </View>
             <Pressable
               onPress={() => navigation.navigate('AccountDetails')}
@@ -434,11 +441,13 @@ const styles = StyleSheet.create({
   userName: { ...type.cardTitle, color: ui.ink },
   userEmail: { ...type.secondary, color: ui.sub, marginTop: 1 },
   editBtn: {
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: ui.controlBorder,
+    justifyContent: 'center',
   },
   editLink: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
   careRow: {

@@ -45,13 +45,15 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
 
 import { AuthProvider, useAuth } from '../AuthContext';
 import {
-  post, get, request, getTokens, storeTokens, clearTokens,
+  post, get, patch, request, getTokens, storeTokens, clearTokens,
   storePendingLogout, getPendingLogout, clearPendingLogout,
 } from '../../services/api';
+import i18n, { subscribeExternalLocaleChange } from '../../i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { track } from '../../services/analytics';
 import { clearSentryUser, setSentryUser } from '../../services/sentry';
 import { loginPurchases, logoutPurchases } from '../../services/purchases';
+import { Image as ExpoImage } from 'expo-image';
 
 // A probe that surfaces the latest context value to the test.
 let auth;
@@ -496,6 +498,8 @@ describe('AuthContext refresh (review fixes)', () => {
     expect(auth.user).toBeNull();
     expect(clearTokens).toHaveBeenCalled();
     expect(clearSentryUser).toHaveBeenCalled();
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalled();
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalled();
   });
 
   it('switching subscriptions off again logs the account out of RevenueCat', async () => {
@@ -548,6 +552,69 @@ describe('AuthContext refresh (review fixes)', () => {
     });
 
     expect(snapshots[snapshots.length - 1]).toBe(settled);
+  });
+
+  it('syncs account locale when an external OS language change fires while signed in', async () => {
+    let externalListener;
+    jest.spyOn(require('../../i18n'), 'subscribeExternalLocaleChange').mockImplementation((fn) => {
+      externalListener = fn;
+      return () => { externalListener = null; };
+    });
+
+    await mount();
+    await signIn({ id: 'A', name: 'Sam', locale: 'en' });
+    patch.mockClear();
+
+    const prevLng = i18n.language;
+    await i18n.changeLanguage('es');
+    patch.mockResolvedValueOnce({ id: 'A', name: 'Sam', locale: 'es' });
+
+    await act(async () => {
+      externalListener('es');
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(patch).toHaveBeenCalledWith('/users/me', { locale: 'es' });
+    expect(auth.user.locale).toBe('es');
+
+    await i18n.changeLanguage(prevLng);
+    jest.restoreAllMocks();
+  });
+
+  it('clears expo-image disk and memory caches on logout and account deletion', async () => {
+    await mount();
+    await signIn({ id: 'A', name: 'Sam' });
+    ExpoImage.clearDiskCache.mockClear();
+    ExpoImage.clearMemoryCache.mockClear();
+
+    await act(async () => {
+      await auth.logout();
+    });
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
+
+    await signIn({ id: 'B', name: 'Alex' });
+    ExpoImage.clearDiskCache.mockClear();
+    ExpoImage.clearMemoryCache.mockClear();
+    request.mockResolvedValueOnce({ status: 'scheduled', purge_after: '2027-01-01' });
+
+    await act(async () => {
+      await auth.deleteAccount();
+    });
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears expo-image caches when a saved session expires at launch', async () => {
+    getTokens.mockResolvedValueOnce({ access: 'stale', refresh: 'expired' });
+    get.mockRejectedValueOnce(new Error('SESSION_EXPIRED'));
+
+    await mount();
+
+    expect(clearTokens).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
+    expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
   });
 });
 

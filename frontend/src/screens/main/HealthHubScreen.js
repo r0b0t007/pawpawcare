@@ -9,7 +9,7 @@ import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
 import { useReminders, useRefreshRemindersOnFocus } from '../../hooks/useReminders';
 import { getPref } from '../../services/prefs';
-import { dayKey, fmtShort, fmtDay, fmtDate, fmtClock, fmtWeekday, dayDiff, overdueLabel, parseDay, relativeDay } from '../../utils/dates';
+import { dayKey, fmtShort, fmtDay, fmtFull, fmtDate, fmtClock, fmtWeekday, dayDiff, overdueLabel, parseDay, relativeDay, RELATIVE_DAY_LIMIT_DAYS } from '../../utils/dates';
 import i18n, { useLocale, useTranslation } from '../../i18n';
 import { petById } from '../../utils/pets';
 import { reminderKind } from '../../utils/reminders';
@@ -176,7 +176,7 @@ export default function HealthHubScreen({ navigation }) {
             key: `vax-${v.pet.id}-${v.id}`,
             date,
             title: v.name,
-            sub: `${v.pet.name} · ${fmtDay(date)}`,
+            sub: `${v.pet.name} · ${date.getFullYear() !== today.getFullYear() ? fmtFull(date) : fmtDay(date)}`,
             pet: v.pet,
             dueSoon: v.status === 'due_soon',
             onPress: () => navigation.navigate('VaccinationTracker', { petId: v.pet.id }),
@@ -326,7 +326,7 @@ export default function HealthHubScreen({ navigation }) {
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
+            <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
             <Text style={styles.rowSub} numberOfLines={1}>{item.sub}</Text>
             {v ? (
               <StatusPill
@@ -360,10 +360,14 @@ export default function HealthHubScreen({ navigation }) {
           </View>
           {v ? (
             <Button small variant="soft" icon="check" label={t('health.done')} disabled={isBusy(v.id)} onPress={() => markDone(v)} />
-          ) : item.dueSoon ? (
+          ) : item.dueSoon || (!item.isReminder && dayDiff(item.date, today) >= RELATIVE_DAY_LIMIT_DAYS) ? (
             <MaterialCommunityIcons name="chevron-right" size={20} color={ui.faint} />
           ) : (
-            <Text style={styles.rowWhen}>{relativeDay(item.date, today)}</Text>
+            <Text style={styles.rowWhen}>
+              {dayDiff(item.date, today) >= RELATIVE_DAY_LIMIT_DAYS && item.date.getFullYear() !== today.getFullYear()
+                ? fmtFull(item.date)
+                : relativeDay(item.date, today)}
+            </Text>
           )}
         </Pressable>
       </Animated.View>
