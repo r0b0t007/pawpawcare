@@ -11,7 +11,6 @@ import { emptyPhotoFor } from '../../utils/pets';
 import { Card, Button, Sheet, ConfirmDialog, EmptyState, PetFace, StatusPill, showToast, ScreenHeader, DeleteButton, TextField } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 import { useInFlight } from '../../hooks/useInFlight';
-import { useCompletedPulse } from '../../hooks/useCompletedPulse';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useToday } from '../../hooks/useToday';
 import { dayDiff, dayKey, fmtFull, overdueLabel, parseDay, relativeDay, RELATIVE_DAY_LIMIT_DAYS } from '../../utils/dates';
@@ -63,7 +62,6 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   // Hooks above the early return (hook order): one add/save per tap, "today"
   // rolling over at midnight, and the post-schedule notification prompt.
   const { run, isBusy } = useInFlight();
-  const { flash: flashDone, isCompleted: isDone } = useCompletedPulse();
   const today = useToday();
   const { maybeAsk, prompt: notificationsPrompt } = useNotificationsPrompt();
 
@@ -183,12 +181,8 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
       confirmLabel: t('vaccines.confirmDone.confirm'),
       action: async () => {
         const saved = await markVaccinationComplete(petId, vax.id);
-        if (saved) {
-          flashDone(vax.id);
-          showToast(t('vaccines.toast.done', { name: vax.name }), { celebrate: true, actionType: 'vaccination_done' });
-        } else {
-          showToast(t('vaccines.toast.doneFailed', { name: vax.name }));
-        }
+        if (saved) showToast(t('vaccines.toast.done', { name: vax.name }), { celebrate: true, actionType: 'vaccination_done' });
+        else showToast(t('vaccines.toast.doneFailed', { name: vax.name }));
       },
     });
 
@@ -235,7 +229,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           <Text style={styles.rowWhen}>{relativeDay(date, today)}</Text>
         )}
         <View style={[styles.rowActions, largeText && styles.rowActionsLarge]}>
-          <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} completed={isDone(vax.id)} onPress={() => confirmComplete(vax)} />
+          <Button small variant="soft" icon="check" label={t('vaccines.done')} accessibilityLabel={t('vaccines.markDoneA11y', { name: vax.name })} onPress={() => confirmComplete(vax)} />
           <Pressable
             onPress={() => openRescheduleSheet(vax)}
             accessibilityRole="button"

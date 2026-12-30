@@ -85,8 +85,9 @@ You are **read-only**: review and report. Never edit code. Recommend fixes in pr
   or `entering={}` layout proxies on lists/views (`CHW-236`, `listMotion.guard.test.js`),
   durations ≤ 300ms, respect `useReducedMotion()` (no spring overshoot or lateral
   travel when reduced), and haptics only at sanctioned moments (`SegmentedControl`,
-  `Toast`, `Sheet`, `ConfirmDialog`, subtle selection detents on `WeightSparkline` /
-  `WeightRuler`, and confirmed care-action checkmarks).
+  `Toast`, `Sheet`, `ConfirmDialog`, plus subtle selection detents on
+  `WeightSparkline` / `WeightRuler` — never duplicate `Toast`'s success haptic on
+  action buttons).
 - **Interaction & gesture quality (Open UI rubric):**
   - Separate live drag/scrub preview from committed state; announce only committed
     state to screen readers (`accessibilityLiveRegion`), never per-frame drag updates.

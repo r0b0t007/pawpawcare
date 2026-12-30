@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { AccessibilityInfo, View, Text, Pressable } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -39,10 +39,10 @@ export function sparklineLabels(entries) {
 }
 
 // Interactive bar sparkline (adapted from Open UI 1715803092 / 1039069603):
-// horizontal pan scrubs smoothly across weigh-ins with a snapping tooltip and
-// active date pill, while each bar stays tappable for VoiceOver/TalkBack and
-// single-tap inspection. Drag preview stays silent; committed selection is
-// announced once.
+// horizontal pan activates only after activeOffsetX (never hijacking plain
+// taps or vertical page scrolls), while each bar stays tappable for
+// VoiceOver/TalkBack and single-tap inspection. Drag preview stays silent;
+// committed selection is announced once via AccessibilityInfo.
 export default function WeightSparkline({ weights, unit = '' }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -60,6 +60,7 @@ export default function WeightSparkline({ weights, unit = '' }) {
   const plotWidth = useSharedValue(0);
   const activeCount = useSharedValue(data.length);
   const lastScrubIdx = useSharedValue(-1);
+  const gestureActivated = useSharedValue(0);
   const tooltipX = useSharedValue(0);
   const tooltipOpacity = useSharedValue(0);
   const plotWidthStateRef = useRef(0);
@@ -74,7 +75,17 @@ export default function WeightSparkline({ weights, unit = '' }) {
 
   const activeIndex = previewIndex !== null ? previewIndex : committedIndex;
   const inspected = activeIndex !== null ? data[activeIndex] : null;
-  const committed = committedIndex !== null ? data[committedIndex] : null;
+
+  const formatEntry = useCallback(
+    (entry) => {
+      if (!entry) return '';
+      const valText = unit ? `${formatDecimal(entry.value, 1)} ${unit}` : formatDecimal(entry.value, 1);
+      const date = entry.loggedAt ? parseDay(entry.loggedAt) : null;
+      const dateText = date ? fmtFull(date) : '';
+      return dateText ? `${valText} · ${dateText}` : valText;
+    },
+    [unit],
+  );
 
   useEffect(() => {
     if (activeIndex === null || plotWidthStateRef.current <= 0 || data.length === 0) {
@@ -98,25 +109,40 @@ export default function WeightSparkline({ weights, unit = '' }) {
     Haptics.selectionAsync?.()?.catch?.(() => {});
   }, []);
 
-  const onScrubCommit = useCallback((idx) => {
+  const onScrubCommit = useCallback(
+    (idx) => {
+      setPreviewIndex(null);
+      if (idx >= 0 && idx < data.length) {
+        setCommittedIndex(idx);
+        const text = formatEntry(data[idx]);
+        if (text) AccessibilityInfo.announceForAccessibility?.(text);
+      }
+    },
+    [data, formatEntry],
+  );
+
+  const onScrubCancel = useCallback(() => {
     setPreviewIndex(null);
-    if (idx >= 0) setCommittedIndex(idx);
   }, []);
 
+  // Only start tracking in onStart (after activeOffsetX is crossed) so plain
+  // taps and vertical page scrolls never fire haptics or conflict with Pressable.
   const pan = useMemo(
     () =>
       Gesture.Pan()
         .activeOffsetX([-6, 6])
         .failOffsetY([-12, 12])
-        .onBegin((e) => {
+        .onStart((e) => {
           const w = plotWidth.get();
           const count = activeCount.get();
           if (w <= 0 || count <= 0) return;
+          gestureActivated.set(1);
           const idx = Math.max(0, Math.min(count - 1, Math.floor((e.x / w) * count)));
           lastScrubIdx.set(idx);
           scheduleOnRN(onScrubIndex, idx);
         })
         .onUpdate((e) => {
+          if (gestureActivated.get() !== 1) return;
           const w = plotWidth.get();
           const count = activeCount.get();
           if (w <= 0 || count <= 0) return;
@@ -126,12 +152,25 @@ export default function WeightSparkline({ weights, unit = '' }) {
             scheduleOnRN(onScrubIndex, idx);
           }
         })
-        .onFinalize(() => {
+        .onEnd((_e, success) => {
+          if (gestureActivated.get() !== 1) return;
           const idx = lastScrubIdx.get();
+          gestureActivated.set(0);
           lastScrubIdx.set(-1);
-          scheduleOnRN(onScrubCommit, idx);
+          if (success && idx >= 0) {
+            scheduleOnRN(onScrubCommit, idx);
+          } else {
+            scheduleOnRN(onScrubCancel);
+          }
+        })
+        .onFinalize(() => {
+          if (gestureActivated.get() === 1) {
+            gestureActivated.set(0);
+            lastScrubIdx.set(-1);
+            scheduleOnRN(onScrubCancel);
+          }
         }),
-    [plotWidth, activeCount, lastScrubIdx, onScrubIndex, onScrubCommit],
+    [plotWidth, activeCount, lastScrubIdx, gestureActivated, onScrubIndex, onScrubCommit, onScrubCancel],
   );
 
   const tooltipStyle = useAnimatedStyle(() => ({
@@ -139,23 +178,21 @@ export default function WeightSparkline({ weights, unit = '' }) {
     transform: [{ translateX: tooltipX.get() }],
   }));
 
-  const formatEntry = (entry) => {
-    if (!entry) return '';
-    const valText = unit ? `${formatDecimal(entry.value, 1)} ${unit}` : formatDecimal(entry.value, 1);
-    const date = entry.loggedAt ? parseDay(entry.loggedAt) : null;
-    const dateText = date ? fmtFull(date) : '';
-    return dateText ? `${valText} · ${dateText}` : valText;
-  };
-
   const handleBarPress = (i) => {
     Haptics.selectionAsync?.()?.catch?.(() => {});
     setPreviewIndex(null);
-    setCommittedIndex((prev) => (prev === i ? null : i));
+    setCommittedIndex((prev) => {
+      const next = prev === i ? null : i;
+      if (next !== null && data[next]) {
+        const text = formatEntry(data[next]);
+        if (text) AccessibilityInfo.announceForAccessibility?.(text);
+      }
+      return next;
+    });
   };
 
   return (
     <View
-      accessibilityLabel={t('petProfile.weight.sparklineA11y', { count: data.length })}
       onLayout={(e) => {
         const w = e.nativeEvent.layout.width;
         plotWidthStateRef.current = w;
@@ -163,7 +200,15 @@ export default function WeightSparkline({ weights, unit = '' }) {
       }}
     >
       {/* Floating snapping tooltip above the bars; quiet scrub hint when idle. */}
-      <View style={styles.sparkTooltipTrack}>
+      <View
+        style={styles.sparkTooltipTrack}
+        accessible
+        accessibilityLabel={
+          inspected
+            ? formatEntry(inspected)
+            : t('petProfile.weight.sparklineA11y', { count: data.length })
+        }
+      >
         {inspected ? (
           <Animated.View
             pointerEvents="none"
@@ -179,17 +224,6 @@ export default function WeightSparkline({ weights, unit = '' }) {
             {t('petProfile.weight.scrubHint')}
           </Text>
         ) : null}
-      </View>
-
-      {/* Screen-reader live region announces only the committed selection, never drag frames. */}
-      <View
-        accessible
-        accessibilityLiveRegion="polite"
-        style={styles.sparkA11yRegion}
-      >
-        <Text style={styles.sparkA11yText}>
-          {committed ? formatEntry(committed) : ''}
-        </Text>
       </View>
 
       <GestureDetector gesture={pan}>
@@ -229,7 +263,7 @@ export default function WeightSparkline({ weights, unit = '' }) {
         </View>
       </GestureDetector>
 
-      <View style={styles.sparkLabels}>
+      <View style={styles.sparkLabels} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {data.map((d, i) => {
           const isSelected = activeIndex === i;
           return (

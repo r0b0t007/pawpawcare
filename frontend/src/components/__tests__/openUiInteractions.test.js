@@ -4,8 +4,19 @@ jest.mock('@expo/vector-icons', () => {
     MaterialCommunityIcons: (props) => React.createElement('Icon', props),
   };
 });
+const capturedPanHandlers = {};
 jest.mock('react-native-gesture-handler', () => {
-  const chain = new Proxy({}, { get: () => () => chain });
+  const chain = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        return (fn) => {
+          if (typeof fn === 'function') capturedPanHandlers[prop] = fn;
+          return chain;
+        };
+      },
+    },
+  );
   return {
     Gesture: { Pan: () => chain },
     GestureDetector: ({ children }) => children,
@@ -24,7 +35,7 @@ jest.mock('expo-haptics', () => ({
 }));
 
 import React from 'react';
-import { Text } from 'react-native';
+import { AccessibilityInfo, ScrollView, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import WeightSparkline from '../../screens/main/petProfile/WeightSparkline';
 import WeightRuler, { clampWeight, rulerWindow } from '../WeightRuler';
@@ -48,6 +59,7 @@ const buttons = (tree) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  Object.keys(capturedPanHandlers).forEach((k) => delete capturedPanHandlers[k]);
 });
 
 describe('WeightSparkline interactive inspection', () => {
@@ -57,7 +69,8 @@ describe('WeightSparkline interactive inspection', () => {
     { id: 'w3', value: 12.1, loggedAt: '2026-10-15' },
   ];
 
-  test('exposes each bar as an accessible button, toggles tooltip on tap, and clamps on deletion', () => {
+  test('exposes each bar as an accessible button, toggles tooltip on tap, announces commit, and clamps on deletion', () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
     let tree;
     act(() => {
       tree = TestRenderer.create(<WeightSparkline weights={weights} unit="kg" />);
@@ -72,6 +85,7 @@ describe('WeightSparkline interactive inspection', () => {
     // Tap first bar -> shows formatted tooltip and commits selection.
     act(() => { barButtons[0].props.onPress(); });
     expect(mockSelectionAsync).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(expect.stringContaining('11.4 kg'));
     expect(texts(tree).some((t) => t.includes('11.4 kg'))).toBe(true);
     expect(buttons(tree)[0].props.accessibilityState).toEqual({ selected: true });
 
@@ -79,19 +93,25 @@ describe('WeightSparkline interactive inspection', () => {
     act(() => { buttons(tree)[0].props.onPress(); });
     expect(texts(tree)).toContain('Drag or tap a bar to inspect');
 
+    // Pan gesture registers onStart (not onBegin) so plain taps/scrolls never trigger scrub.
+    expect(capturedPanHandlers.onBegin).toBeUndefined();
+    expect(typeof capturedPanHandlers.onStart).toBe('function');
+    expect(typeof capturedPanHandlers.onEnd).toBe('function');
+
     // Selecting last bar then deleting entries underneath never crashes.
     act(() => { buttons(tree)[2].props.onPress(); });
     act(() => {
       tree.update(<WeightSparkline weights={[weights[0]]} unit="kg" />);
     });
     expect(buttons(tree)).toHaveLength(1);
+    announce.mockRestore();
     act(() => tree.unmount());
   });
 });
 
 describe('WeightRuler horizontal picker', () => {
-  test('clamps and windows kg and lbs weights accurately', () => {
-    expect(clampWeight(0.1, 'kg')).toBe(0.5);
+  test('clamps needle range and supports small-pet weights accurately', () => {
+    expect(clampWeight(0.02, 'kg')).toBe(0.1);
     expect(clampWeight(150, 'kg')).toBe(100);
     expect(clampWeight(12.34, 'kg')).toBe(12.3);
     expect(clampWeight(20.3, 'lbs')).toBe(20.4);
@@ -100,6 +120,68 @@ describe('WeightRuler horizontal picker', () => {
     expect(kgWin.end).toBeGreaterThanOrEqual(14.2);
     const lbWin = rulerWindow(30, 'lbs');
     expect(lbWin.step).toBe(0.2);
+  });
+
+  test('shows placeholder when empty and displays unclamped typed weights (small pets & heavy breeds)', () => {
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(<WeightRuler value="" unit="kg" onChange={jest.fn()} />);
+    });
+    expect(texts(tree)).toContain('—');
+
+    act(() => {
+      tree.update(<WeightRuler value="0.03" unit="kg" onChange={jest.fn()} />);
+    });
+    expect(texts(tree)).toContain('0.03');
+
+    act(() => {
+      tree.update(<WeightRuler value="120.5" unit="kg" onChange={jest.fn()} />);
+    });
+    expect(texts(tree)).toContain('120.5');
+    act(() => tree.unmount());
+  });
+
+  test('flick momentum commits the final resting weight under the needle, not the lift-off offset', () => {
+    jest.useFakeTimers();
+    const onChange = jest.fn();
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(<WeightRuler value="14.2" unit="kg" seedValue={14.2} onChange={onChange} />);
+    });
+    const win = rulerWindow(14.2, 'kg'); // start = 8.0, step = 0.1
+    const scroll = tree.root.findByType(ScrollView);
+
+    // Begin drag, cross ticks (preview only — parent onChange NOT spammed), lift finger at 14.4,
+    // momentum starts and coasts to 15.6 -> only 15.6 is committed on momentum end!
+    act(() => { scroll.props.onScrollBeginDrag(); });
+    act(() => { scroll.props.onScroll({ nativeEvent: { contentOffset: { x: Math.round((14.4 - win.start) / win.step) * 10 } } }); });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(texts(tree)).toContain('14.4');
+
+    act(() => { scroll.props.onScrollEndDrag({ nativeEvent: { contentOffset: { x: Math.round((14.4 - win.start) / win.step) * 10 } } }); });
+    act(() => { scroll.props.onMomentumScrollBegin(); });
+    act(() => { jest.advanceTimersByTime(100); });
+    // Drag-end fallback timer was cancelled by momentum start.
+    expect(onChange).not.toHaveBeenCalled();
+
+    const restingOffset = Math.round((15.6 - win.start) / win.step) * 10;
+    act(() => { scroll.props.onScroll({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
+    act(() => { scroll.props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith('15.6');
+
+    // Drag without momentum commits cleanly once the settle timer elapses.
+    onChange.mockClear();
+    const slowOffset = Math.round((14.8 - win.start) / win.step) * 10;
+    act(() => { scroll.props.onScrollBeginDrag(); });
+    act(() => { scroll.props.onScroll({ nativeEvent: { contentOffset: { x: slowOffset } } }); });
+    act(() => { scroll.props.onScrollEndDrag({ nativeEvent: { contentOffset: { x: slowOffset } } }); });
+    act(() => { jest.advanceTimersByTime(60); });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith('14.8');
+
+    act(() => tree.unmount());
+    jest.useRealTimers();
   });
 
   test('stepper buttons adjust by unit step with haptics and stay accessible', () => {
@@ -134,26 +216,32 @@ describe('WeightRuler horizontal picker', () => {
 });
 
 describe('Button completed checkmark micro-feedback and useCompletedPulse', () => {
-  test('completed switches Button to ui.success, disables double-taps, and fires success haptic', () => {
+  test('completed overrides caller tinted background with ui.success, disables double-taps, and avoids double haptic', () => {
     const onPress = jest.fn();
     let tree;
     act(() => {
-      tree = TestRenderer.create(<Button label="Log" onPress={onPress} completed={false} />);
+      tree = TestRenderer.create(
+        <Button label="Done" onPress={onPress} completed={false} style={{ backgroundColor: ui.accentTint }} />,
+      );
     });
-    expect(mockNotificationAsync).not.toHaveBeenCalled();
 
     act(() => {
-      tree.update(<Button label="Given" onPress={onPress} completed />);
+      tree.update(
+        <Button label="Given" onPress={onPress} completed style={{ backgroundColor: ui.accentTint }} />,
+      );
     });
-    expect(mockNotificationAsync).toHaveBeenCalledWith('success');
+    // Toast owns the canonical success haptic — Button stays visual-only so it never double-buzzes.
+    expect(mockNotificationAsync).not.toHaveBeenCalled();
 
     const btnNodes = tree.root.findAll((n) => n.props.accessibilityRole === 'button' && n.props.accessibilityState?.disabled === true);
     expect(btnNodes.length).toBeGreaterThan(0);
-    const hasSuccessBg = btnNodes.some((n) => {
+    // Final backgroundColor in style array must be ui.success (never overridden by caller's ui.accentTint).
+    const finalBgWins = btnNodes.some((n) => {
       const flatStyle = [].concat(...(Array.isArray(n.props.style) ? n.props.style : [n.props.style]).flat(3)).filter(Boolean);
-      return flatStyle.some((s) => s.backgroundColor === ui.success);
+      const bgs = flatStyle.map((s) => s.backgroundColor).filter(Boolean);
+      return bgs[bgs.length - 1] === ui.success;
     });
-    expect(hasSuccessBg).toBe(true);
+    expect(finalBgWins).toBe(true);
     act(() => tree.unmount());
   });
 
@@ -196,7 +284,7 @@ describe('NotificationPreviewCard and ConfirmDialog children slot', () => {
     act(() => tree.unmount());
   });
 
-  test('ConfirmDialog renders children preview inside the dialog body', () => {
+  test('ConfirmDialog wraps body + children preview in a ScrollView with pinned actions', () => {
     let tree;
     act(() => {
       tree = TestRenderer.create(
@@ -212,17 +300,20 @@ describe('NotificationPreviewCard and ConfirmDialog children slot', () => {
       );
     });
     expect(texts(tree)).toContain('Rabies booster due in 7 days');
+    expect(tree.root.findAllByType(ScrollView).length).toBeGreaterThan(0);
     act(() => tree.unmount());
   });
 });
 
 describe('DocumentReadProgress stepped AI reading state', () => {
-  test('advances reading phases over time and cleans up timers on unmount', () => {
+  test('exposes accessible progressbar role, advances phases over time, and cleans up timers on unmount', () => {
     jest.useFakeTimers();
     let tree;
     act(() => { tree = TestRenderer.create(<DocumentReadProgress />); });
     expect(texts(tree)).toContain('Reading vet document…');
     expect(texts(tree).some((t) => t.includes('Nothing is saved until you tap Apply'))).toBe(true);
+    const bars = tree.root.findAll((n) => n.props.accessible === true && n.props.accessibilityRole === 'progressbar');
+    expect(bars.length).toBeGreaterThan(0);
 
     act(() => { jest.advanceTimersByTime(3600); });
     expect(texts(tree)).toContain('Checking vaccines, meds and weight…');

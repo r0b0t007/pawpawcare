@@ -8,7 +8,6 @@ import Animated, {
   withSpring,
   useReducedMotion,
 } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ui, radii, motion } from '../theme';
 import { EASE_OUT, EASE_OUT_CSS } from './motion';
@@ -72,7 +71,8 @@ export default function Button({
       checkScale.set(1);
       return;
     }
-    Haptics.notificationAsync?.(Haptics.NotificationFeedbackType?.Success)?.catch?.(() => {});
+    // Visual pulse only — Toast.js owns the single canonical success haptic so
+    // confirmed actions never double-buzz.
     if (reduced) {
       checkScale.set(1);
     } else {
@@ -121,6 +121,9 @@ export default function Button({
         disabled && !completed && { opacity: motion.disabledOpacity },
         pressed && !isDisabled && { opacity: motion.pressOpacitySoft },
         style,
+        // Ensure caller style overrides (e.g. tinted pill backgrounds) can never
+        // degrade the white-on-success contrast while `completed` is active.
+        completed && VARIANTS.success.container,
       ]}
     >
       {effectiveIcon ? (

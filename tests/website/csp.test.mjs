@@ -270,7 +270,7 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     }
   });
 
-  test("hero scenario switcher has localized accessible tablists and non-color + reduced-motion CSS", () => {
+  test("hero scenario switcher has localized accessible tablists, linked tabpanel, safe centering, and no-JS/reduced-motion CSS", () => {
     const expected = [
       { file: "index.html", tabs: ["Today", "Vaccines", "Weight", "Community"] },
       { file: "fr/index.html", tabs: ["Aujourd'hui", "Vaccins", "Poids", "Communauté"] },
@@ -278,6 +278,7 @@ describe("mobile nav CSS scoping and hero image loading", () => {
     ];
     for (const { file, tabs } of expected) {
       const html = readFileSync(`${SITE}${file}`, "utf8");
+      assert.match(html, /class="phone-frame" id="hero-phone-panel" role="tabpanel" aria-labelledby="hero-tab-today"/);
       const block = html.match(/<div class="hero-scenes"[\s\S]*?<\/div>/);
       assert.ok(block, `${file} missing .hero-scenes tablist`);
       assert.match(block[0], /role="tablist"/);
@@ -285,6 +286,7 @@ describe("mobile nav CSS scoping and hero image loading", () => {
       const buttons = [...block[0].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
       assert.equal(buttons.length, 4);
       assert.deepEqual(buttons.map((m) => m[2].trim()), tabs);
+      assert.match(buttons[0][1], /id="hero-tab-today"/);
       assert.match(buttons[0][1], /aria-selected="true"/);
       assert.match(buttons[0][1], /tabindex="0"/);
       for (const b of buttons.slice(1)) {
@@ -293,7 +295,10 @@ describe("mobile nav CSS scoping and hero image loading", () => {
       }
     }
     const css = readFileSync(`${SITE}style.css`, "utf8");
+    assert.match(css, /\.hero-scenes\s+\[role="tab"\]:first-child\s*\{\s*margin-inline-start:\s*auto/);
+    assert.match(css, /\.hero-scenes\s+\[role="tab"\]:last-child\s*\{\s*margin-inline-end:\s*auto/);
     assert.match(css, /\.hero-scenes\s+\[role="tab"\]\[aria-selected="true"\]::after\s*\{[^}]*border-bottom:/);
+    assert.match(css, /@media\s*\(scripting:\s*none\)\s*\{\s*\.hero-scenes\s*\{\s*display:\s*none/);
     assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*::view-transition-group\(\*\)/);
   });
 });
@@ -391,72 +396,97 @@ describe("script.js defensive guards and bfcache restore", () => {
     assert.equal(togglePath.getAttribute("d"), "M3 6h18M3 12h18M3 18h18");
   });
 
-  test("hero scenario switcher updates phone image, roving tabindex, arrow keys, and View Transitions fallback", () => {
-    const switcher = makeElement("div");
-    const img = makeElement("img");
-    img.setAttribute("src", "/images/dashboard.ef1b5bd3.webp");
-    img.setAttribute("srcset", "/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w");
+  test("hero scenario switcher handles non-ViewTransitions fallback, deferred rapid-tab races, and phone-frame transition scoping", () => {
+    const buildHarness = ({ withViewTransitions }) => {
+      const switcher = makeElement("div");
+      const panel = makeElement("div");
+      const img = makeElement("img");
+      img.setAttribute("src", "/images/dashboard.ef1b5bd3.webp");
+      img.setAttribute("srcset", "/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w");
 
-    const makeTab = (selected, src, srcset, alt) => {
-      const b = makeElement("button");
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", selected ? "true" : "false");
-      b.setAttribute("tabindex", selected ? "0" : "-1");
-      b.setAttribute("data-hero-src", src);
-      if (srcset) b.setAttribute("data-hero-srcset", srcset);
-      b.setAttribute("data-hero-alt", alt);
-      return b;
+      const makeTab = (id, selected, src, srcset, alt) => {
+        const b = makeElement("button");
+        b.setAttribute("id", id);
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", selected ? "true" : "false");
+        b.setAttribute("tabindex", selected ? "0" : "-1");
+        b.setAttribute("data-hero-src", src);
+        if (srcset) b.setAttribute("data-hero-srcset", srcset);
+        b.setAttribute("data-hero-alt", alt);
+        return b;
+      };
+      const tabs = [
+        makeTab("hero-tab-today", true, "/images/dashboard.ef1b5bd3.webp", "/images/dashboard-480.webp 480w", "Home"),
+        makeTab("hero-tab-vaccines", false, "/images/vaccinations.cb9f0ca4.webp", null, "Vaccines"),
+        makeTab("hero-tab-weight", false, "/images/health.0c40cbca.webp", null, "Weight"),
+      ];
+      switcher.querySelectorAll = (sel) => (sel === '[role="tab"]' ? tabs : []);
+
+      const pendingVts = [];
+      const document = {
+        documentElement: Object.assign(makeElement("html"), { lang: "en" }),
+        getElementById: (id) => (id === "hero-phone-img" ? img : id === "hero-phone-panel" ? panel : null),
+        querySelector: (sel) => (sel === "[data-hero-switcher]" ? switcher : null),
+        querySelectorAll: () => [],
+        addEventListener() {},
+      };
+      if (withViewTransitions) {
+        document.startViewTransition = (cb) => {
+          const entry = { cb, finallyFns: [] };
+          pendingVts.push(entry);
+          return {
+            finished: {
+              finally(fn) { entry.finallyFns.push(fn); },
+            },
+          };
+        };
+      }
+      const window = { scrollY: 0, addEventListener() {} };
+      vm.runInNewContext(scriptSource, { window, document, setTimeout, clearTimeout });
+      return { tabs, panel, img, pendingVts };
     };
-    const tabs = [
-      makeTab(true, "/images/dashboard.ef1b5bd3.webp", "/images/dashboard-480.webp 480w", "Home"),
-      makeTab(false, "/images/vaccinations.cb9f0ca4.webp", null, "Vaccines"),
-      makeTab(false, "/images/health.0c40cbca.webp", null, "Weight"),
-    ];
-    switcher.querySelectorAll = (sel) => (sel === '[role="tab"]' ? tabs : []);
 
-    let vtCalls = 0;
-    let vtCallbackRan = false;
-    const document = {
-      documentElement: Object.assign(makeElement("html"), { lang: "en" }),
-      getElementById: (id) => (id === "hero-phone-img" ? img : null),
-      querySelector: (sel) => (sel === "[data-hero-switcher]" ? switcher : null),
-      querySelectorAll: () => [],
-      addEventListener() {},
-      startViewTransition(cb) {
-        vtCalls += 1;
-        cb();
-        vtCallbackRan = true;
-        return { finished: { finally: (fn) => fn() } };
-      },
-    };
-    const window = { scrollY: 0, addEventListener() {} };
+    // 1. Without View Transitions API: updates DOM, ARIA, panel aria-labelledby, and srcset immediately.
+    const plain = buildHarness({ withViewTransitions: false });
+    plain.tabs[1].dispatch("click");
+    assert.equal(plain.img.getAttribute("src"), "/images/vaccinations.cb9f0ca4.webp");
+    assert.equal(plain.img.getAttribute("srcset"), null);
+    assert.equal(plain.img.getAttribute("alt"), "Vaccines");
+    assert.equal(plain.panel.getAttribute("aria-labelledby"), "hero-tab-vaccines");
+    assert.equal(plain.tabs[1].getAttribute("aria-selected"), "true");
+    assert.equal(plain.tabs[0].getAttribute("tabindex"), "-1");
 
-    vm.runInNewContext(scriptSource, { window, document, setTimeout });
-
-    // Click second tab -> uses startViewTransition, swaps src/alt, removes stale srcset, clears viewTransitionName.
-    tabs[1].dispatch("click");
-    assert.equal(vtCalls, 1);
-    assert.equal(vtCallbackRan, true);
-    assert.equal(img.getAttribute("src"), "/images/vaccinations.cb9f0ca4.webp");
-    assert.equal(img.getAttribute("srcset"), null);
-    assert.equal(img.getAttribute("alt"), "Vaccines");
-    assert.equal(img.style.viewTransitionName, "");
-    assert.equal(tabs[0].getAttribute("aria-selected"), "false");
-    assert.equal(tabs[0].getAttribute("tabindex"), "-1");
-    assert.equal(tabs[1].getAttribute("aria-selected"), "true");
-    assert.equal(tabs[1].getAttribute("tabindex"), "0");
-
-    // ArrowRight wraps to third tab with focus + selection following focus.
+    // 2. With deferred async View Transitions: rapid ArrowRight then ArrowLeft updates ARIA synchronously,
+    // puts viewTransitionName on the phone frame (keeping Dynamic Island intact), and never lets stale
+    // transition callbacks overwrite the latest selection or clear the newer transition's name.
+    const vt = buildHarness({ withViewTransitions: true });
     let prevented = false;
-    tabs[1].dispatch("keydown", { key: "ArrowRight", preventDefault: () => { prevented = true; } });
+    vt.tabs[0].dispatch("keydown", { key: "ArrowRight", preventDefault: () => { prevented = true; } });
     assert.equal(prevented, true);
-    assert.equal(tabs[2]._focused, true);
-    assert.equal(tabs[2].getAttribute("aria-selected"), "true");
-    assert.equal(img.getAttribute("src"), "/images/health.0c40cbca.webp");
+    assert.equal(vt.tabs[1]._focused, true);
+    assert.equal(vt.tabs[1].getAttribute("aria-selected"), "true");
+    assert.equal(vt.panel.style.viewTransitionName, "hero-phone");
+    assert.equal(vt.pendingVts.length, 1);
 
-    // Home jumps back to first tab and restores srcset.
-    tabs[2].dispatch("keydown", { key: "Home", preventDefault() {} });
-    assert.equal(tabs[0].getAttribute("aria-selected"), "true");
-    assert.equal(img.getAttribute("srcset"), "/images/dashboard-480.webp 480w");
+    // Before first VT callback runs, user immediately presses ArrowLeft back to tab 0.
+    vt.tabs[1].dispatch("keydown", { key: "ArrowLeft", preventDefault() {} });
+    assert.equal(vt.tabs[0]._focused, true);
+    assert.equal(vt.tabs[0].getAttribute("aria-selected"), "true");
+    assert.equal(vt.tabs[0].getAttribute("tabindex"), "0");
+    assert.equal(vt.panel.getAttribute("aria-labelledby"), "hero-tab-today");
+    assert.equal(vt.pendingVts.length, 2);
+
+    // Stale first VT finishes -> must NOT overwrite image to Vaccines or clear active VT name.
+    vt.pendingVts[0].cb();
+    vt.pendingVts[0].finallyFns.forEach((fn) => fn());
+    assert.equal(vt.img.getAttribute("src"), "/images/dashboard.ef1b5bd3.webp");
+    assert.equal(vt.panel.style.viewTransitionName, "hero-phone");
+
+    // Latest VT runs and finishes -> keeps Home + srcset and cleans up viewTransitionName.
+    vt.pendingVts[1].cb();
+    vt.pendingVts[1].finallyFns.forEach((fn) => fn());
+    assert.equal(vt.img.getAttribute("src"), "/images/dashboard.ef1b5bd3.webp");
+    assert.equal(vt.img.getAttribute("srcset"), "/images/dashboard-480.webp 480w");
+    assert.equal(vt.panel.style.viewTransitionName, "");
   });
 });

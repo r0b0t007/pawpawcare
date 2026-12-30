@@ -124,17 +124,6 @@ export const petProfileStyles = StyleSheet.create({
     fontSize: 11.5,
     color: ui.sub,
   },
-  sparkA11yRegion: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    overflow: 'hidden',
-    opacity: 0,
-  },
-  sparkA11yText: {
-    fontSize: 1,
-    color: ui.ink,
-  },
   sparkRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 48 },
   sparkBarSlot: {
     flex: 1,

@@ -229,6 +229,24 @@ function PetProfileScreenBody({ navigation, route }) {
   const { flash: flashDone, isCompleted: isDone } = useCompletedPulse();
   const askConfirm = (cfg) => setConfirm(cfg);
 
+  // Pre-seed the Log weight sheet with the pet's latest weight when opened so
+  // logging an unchanged weight or a ±0.1 nudge works right away.
+  const latestWeightSeed = useMemo(() => {
+    const entries = pet?.weights || [];
+    if (!entries.length) return null;
+    const unit = pet?.weightUnit || 'kg';
+    const sorted = [...entries].sort((a, b) => (a.loggedAt || '').localeCompare(b.loggedAt || ''));
+    const last = sorted[sorted.length - 1];
+    const v = convertWeight(last.weight, last.unit, unit);
+    return Number.isFinite(v) && v > 0 ? v : null;
+  }, [pet?.weights, pet?.weightUnit]);
+
+  useEffect(() => {
+    if (weightSheet && latestWeightSeed !== null) {
+      setNewWeight((prev) => (prev.value ? prev : { value: latestWeightSeed.toFixed(1) }));
+    }
+  }, [weightSheet, latestWeightSeed]);
+
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
@@ -665,7 +683,7 @@ function PetProfileScreenBody({ navigation, route }) {
                       small
                       variant="soft"
                       label={isDone(med.id) ? t('petProfile.overview.given') : t('petProfile.overview.done')}
-                      accessibilityLabel={t('petProfile.overview.markDoneA11y', { med: med.name })}
+                      accessibilityLabel={isDone(med.id) ? t('petProfile.overview.given') : t('petProfile.overview.markDoneA11y', { med: med.name })}
                       onPress={() => handleLogDose(med)}
                       disabled={isBusy(med.id)}
                       completed={isDone(med.id)}

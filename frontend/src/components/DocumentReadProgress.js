@@ -62,7 +62,7 @@ export default function DocumentReadProgress({ style }) {
       : t('records.doc.readingPhase3');
 
   return (
-    <View style={[styles.wrap, style]} accessibilityRole="progressbar" accessibilityLabel={phaseText}>
+    <View style={[styles.wrap, style]}>
       <View style={styles.header}>
         <MaterialCommunityIcons name="creation" size={14} color={ui.accent} />
         <Text style={styles.phase} accessibilityLiveRegion="polite">
@@ -70,6 +70,9 @@ export default function DocumentReadProgress({ style }) {
         </Text>
       </View>
       <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={phaseText}
         style={styles.track}
         onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
       >

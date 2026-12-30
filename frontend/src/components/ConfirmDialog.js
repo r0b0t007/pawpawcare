@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Keyboard, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Keyboard, useWindowDimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -30,7 +30,7 @@ export default function ConfirmDialog({
   children,
 }) {
   const { t } = useTranslation();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height: windowHeight } = useWindowDimensions();
   const reduced = useReducedMotion();
   const stackButtons = fontScale >= 1.3;
   const progress = useSharedValue(visible ? 1 : 0);
@@ -108,34 +108,43 @@ export default function ConfirmDialog({
             {
               width: '100%',
               maxWidth: 320,
+              maxHeight: Math.round(windowHeight * 0.85),
               backgroundColor: ui.surface,
               borderRadius: radii.dialog,
               borderCurve: 'continuous',
               padding: 24,
-              gap: 8,
+              gap: 12,
             },
             cardStyle,
           ]}
         >
-          <Text
-            style={{ fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 17, color: ui.ink }}
+          {/* Scrollable body with pinned action buttons so 200% font scale +
+              preview cards never push Confirm/Cancel off a compact screen. */}
+          <ScrollView
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ gap: 8 }}
+            showsVerticalScrollIndicator={false}
           >
-            {shown.title}
-          </Text>
-          {shown.message ? (
             <Text
-              style={{
-                fontFamily: 'PlusJakartaSans_400Regular',
-                fontSize: 13,
-                lineHeight: 19,
-                color: ui.sub,
-              }}
+              style={{ fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 17, color: ui.ink }}
             >
-              {shown.message}
+              {shown.title}
             </Text>
-          ) : null}
-          {shown.children || null}
-          <View style={{ flexDirection: stackButtons ? 'column-reverse' : 'row', gap: 10, marginTop: 12 }}>
+            {shown.message ? (
+              <Text
+                style={{
+                  fontFamily: 'PlusJakartaSans_400Regular',
+                  fontSize: 13,
+                  lineHeight: 19,
+                  color: ui.sub,
+                }}
+              >
+                {shown.message}
+              </Text>
+            ) : null}
+            {shown.children || null}
+          </ScrollView>
+          <View style={{ flexDirection: stackButtons ? 'column-reverse' : 'row', gap: 10 }}>
             <Button
               small
               variant="soft"

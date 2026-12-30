@@ -40,8 +40,8 @@
   <link rel="preload" href="/fonts/plus-jakarta-sans-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/baloo2-var-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/images/hero-puppy.webp" as="image" imagesrcset="/images/hero-puppy-560.webp 560w, /images/hero-puppy.webp 960w" imagesizes="320px" media="(min-width: 821px)" fetchpriority="high">
-  <link rel="stylesheet" href="/style.css?v=863c607165">
-  <script src="/script.js?v=d1b358ab1e" defer></script>
+  <link rel="stylesheet" href="/style.css?v=8f4cfa5da5">
+  <script src="/script.js?v=1a850f4f7b" defer></script>
   <script src="/analytics.js?v=7250edbaf3" defer></script>
 
   <!-- Structured data. TODO(owner): once the brand's own LinkedIn / Product Hunt /
@@ -200,17 +200,17 @@
             </div>
             <div class="hero-ground" aria-hidden="true"></div>
             <div class="phone phone-hero">
-              <div class="phone-frame">
+              <div class="phone-frame" id="hero-phone-panel" role="tabpanel" aria-labelledby="hero-tab-today">
                 <span class="phone-island" aria-hidden="true"></span>
                 <img id="hero-phone-img" src="/images/dashboard.ef1b5bd3.webp" srcset="/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w" sizes="(max-width: 820px) min(194px, calc(44vw - 18px)), 210px" alt="Pantalla de inicio de PawPawCare: el próximo recordatorio de vacuna, los perfiles de las mascotas y la agenda de esta semana" width="780" height="1688" decoding="async">
               </div>
             </div>
           </div>
           <div class="hero-scenes" role="tablist" aria-label="Vista previa de pantallas de PawPawCare" data-hero-switcher>
-            <button type="button" role="tab" aria-selected="true" tabindex="0" data-hero-src="/images/dashboard.ef1b5bd3.webp" data-hero-srcset="/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w" data-hero-alt="Pantalla de inicio de PawPawCare: el próximo recordatorio de vacuna, los perfiles de las mascotas y la agenda de esta semana">Hoy</button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/vaccinations.cb9f0ca4.webp" data-hero-alt="Centro de salud de PawPawCare con recordatorios de vacunas programados y refuerzos pendientes">Vacunas</button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/health.0c40cbca.webp" data-hero-alt="Perfil de mascota en PawPawCare con evolución mensual del peso, microchip y cuidados compartidos">Peso</button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/community.6bfb4b4b.webp" data-hero-alt="Comunidad de PawPawCare con publicaciones de dueños y alertas de mascotas perdidas">Comunidad</button>
+            <button type="button" id="hero-tab-today" role="tab" aria-selected="true" tabindex="0" data-hero-src="/images/dashboard.ef1b5bd3.webp" data-hero-srcset="/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w" data-hero-alt="Pantalla de inicio de PawPawCare: el próximo recordatorio de vacuna, los perfiles de las mascotas y la agenda de esta semana">Hoy</button>
+            <button type="button" id="hero-tab-vaccines" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/vaccinations.cb9f0ca4.webp" data-hero-alt="Centro de salud de PawPawCare con recordatorios de vacunas programados y refuerzos pendientes">Vacunas</button>
+            <button type="button" id="hero-tab-weight" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/health.0c40cbca.webp" data-hero-alt="Perfil de mascota en PawPawCare con evolución mensual del peso, microchip y cuidados compartidos">Peso</button>
+            <button type="button" id="hero-tab-community" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/community.6bfb4b4b.webp" data-hero-alt="Comunidad de PawPawCare con publicaciones de dueños y pestañas de grupos y mascotas perdidas">Comunidad</button>
           </div>
         </div>
       </div>

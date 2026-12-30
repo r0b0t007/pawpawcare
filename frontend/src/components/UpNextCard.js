@@ -26,7 +26,7 @@ import { useTranslation } from '../i18n';
 //
 // item: { title, subtitle, note?, status: 'overdue'|'due', statusLabel,
 //         avatarColor, avatarTextColor, initial, photo }
-export default function UpNextCard({ item, onDone, onReschedule, busy, completed = false, style }) {
+export default function UpNextCard({ item, onDone, onReschedule, busy, style }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const reduced = useReducedMotion();
@@ -106,8 +106,8 @@ export default function UpNextCard({ item, onDone, onReschedule, busy, completed
             </View>
           </View>
           <View style={{ flexDirection: stackButtons ? 'column' : 'row', gap: 10 }}>
-            <Button label={t('home.upNext.markDone')} icon="check" onPress={onDone} disabled={busy} completed={completed} style={!stackButtons && { flex: 1.3 }} />
-            <Button label={t('home.upNext.reschedule')} variant="ghost" onPress={onReschedule} disabled={completed} style={!stackButtons && { flex: 1 }} />
+            <Button label={t('home.upNext.markDone')} icon="check" onPress={onDone} disabled={busy} style={!stackButtons && { flex: 1.3 }} />
+            <Button label={t('home.upNext.reschedule')} variant="ghost" onPress={onReschedule} style={!stackButtons && { flex: 1 }} />
           </View>
         </Card>
       )}
