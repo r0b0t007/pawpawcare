@@ -15,7 +15,7 @@ import {
 } from '../../utils/subscription';
 import { useTranslation } from '../../i18n';
 import { ui, type, radii, motion } from '../../theme';
-import { Card, ListRow, SegmentedControl, StatusPill, Button, Skeleton, showToast } from '../../components';
+import { Card, ListRow, SegmentedControl, StatusPill, Button, Skeleton, FadeInView, showToast } from '../../components';
 
 // PawPawCare Plus paywall — a modal on the root stack:
 // navigation.navigate('Paywall', { feature }). Prices come from the store via
@@ -230,15 +230,17 @@ export default function PaywallScreen({ navigation, route }) {
             }}
           />
         )}
-        <View style={styles.priceRow}>
-          <Text style={[type.cardTitle, styles.ink]}>
-            {renewing ? priceWithPeriod(selected.product) : t('paywall.oneTimePrice', { price: selected.product.priceString })}
-          </Text>
-          {selected.packageType === 'ANNUAL' && savings ? <StatusPill status="ok" label={t('paywall.save', { percent: savings })} /> : null}
-        </View>
-        {renewing && intro ? (
-          <Text style={[type.secondary, styles.sub]}>{t('paywall.introThen', { intro, price: priceWithPeriod(selected.product) })}</Text>
-        ) : null}
+        <FadeInView trigger={selected.packageType} duration={180} style={styles.priceBlock}>
+          <View style={styles.priceRow}>
+            <Text style={[type.cardTitle, styles.ink]}>
+              {renewing ? priceWithPeriod(selected.product) : t('paywall.oneTimePrice', { price: selected.product.priceString })}
+            </Text>
+            {selected.packageType === 'ANNUAL' && savings ? <StatusPill status="ok" label={t('paywall.save', { percent: savings })} /> : null}
+          </View>
+          {renewing && intro ? (
+            <Text style={[type.secondary, styles.sub]}>{t('paywall.introThen', { intro, price: priceWithPeriod(selected.product) })}</Text>
+          ) : null}
+        </FadeInView>
         <Button
           label={
             purchase.isPending
@@ -333,8 +335,8 @@ const styles = StyleSheet.create({
   scroll: { paddingTop: 12, paddingBottom: 32, paddingHorizontal: 24, gap: 16 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 6 },
   closeBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: radii.full,
     backgroundColor: ui.surface,
     borderWidth: 1,
@@ -350,6 +352,7 @@ const styles = StyleSheet.create({
   stateCard: { padding: 18, gap: 12 },
   loading: { gap: 12 },
   purchase: { gap: 12 },
+  priceBlock: { gap: 6 },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   restore: { alignSelf: 'center', paddingVertical: 6 },
   link: { color: ui.accent },

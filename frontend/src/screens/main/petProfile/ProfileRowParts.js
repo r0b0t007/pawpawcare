@@ -31,7 +31,7 @@ export function AddRow({ label, onPress }) {
   );
 }
 
-export function MedicationRow({ med, pair, streakLabel, onLog, onDelete }) {
+export function MedicationRow({ med, pair, streakLabel, onLog, onDelete, busy = false, completed = false }) {
   const { t } = useTranslation();
   const freqName = t(`petProfile.frequency.${freqKey(med.frequency)}`, { defaultValue: '' });
   const times = med.frequency === 'as_needed' ? [] : (med.times || []).map((time) => fmtTime(time) || time);
@@ -62,7 +62,14 @@ export function MedicationRow({ med, pair, streakLabel, onLog, onDelete }) {
           </Text>
         )}
       </View>
-      <Button pill small label={t('petProfile.medication.log')} onPress={onLog} />
+      <Button
+        pill
+        small
+        label={completed ? t('petProfile.overview.given') : t('petProfile.medication.log')}
+        onPress={onLog}
+        disabled={busy}
+        completed={completed}
+      />
       <Pressable
         onPress={onDelete}
         hitSlop={DELETE_HIT}

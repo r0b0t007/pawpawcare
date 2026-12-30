@@ -23,6 +23,7 @@ import { useGamificationSummary, milestoneLabel } from '../../hooks/useGamificat
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
 import { useToday } from '../../hooks/useToday';
 import { useInFlight } from '../../hooks/useInFlight';
+import { useCompletedPulse } from '../../hooks/useCompletedPulse';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useMyLostReportsQuery } from '../../hooks/useLostPets';
 import { formatDecimal, parseDecimal, pluralCount } from '../../utils/numbers';
@@ -30,9 +31,10 @@ import { track } from '../../services/analytics';
 import { ui, type, motion, petPair, scrim } from '../../theme';
 import {
   AppImage, Card, ListRow, StatusPill, Chip, SegmentedControl, StepProgress,
-  Button, Sheet, ConfirmDialog, MilestoneRow, FadeInView, showToast, speciesIcon, petHealthStatus,
+  Button, Sheet, ConfirmDialog, MilestoneRow, FadeInView, WeightRuler, showToast, speciesIcon, petHealthStatus,
 } from '../../components';
 import { petProfileStyles as styles } from './petProfile/petProfileStyles';
+import { formatWeightValue } from '../../components/WeightRuler';
 import WeightSparkline from './petProfile/WeightSparkline';
 import { MedicationRow, ActivityRow, IconChip, AddRow } from './petProfile/ProfileRowParts';
 import VetShareSheet from './petProfile/VetShareSheet';
@@ -193,6 +195,7 @@ function PetProfileScreenBody({ navigation, route }) {
   const [newMed, setNewMed] = useState({ name: '', dosage: '', frequency: 'daily', times: ['08:00'], notes: '' });
   const [lostForm, setLostForm] = useState({ lastSeenLocation: '', description: '', contactPhone: '' });
   const [newWeight, setNewWeight] = useState({ value: '' });
+  const [weightScrubbing, setWeightScrubbing] = useState(false);
   const [newExpense, setNewExpense] = useState({ category: 'vet', amount: '', notes: '' });
   const [share, setShare] = useState(null); // { owner, members, invites }
   const [shareStatus, setShareStatus] = useState('loading'); // 'loading' | 'loaded' | 'error'
@@ -225,7 +228,42 @@ function PetProfileScreenBody({ navigation, route }) {
     };
   }, [hasHeroPhoto]);
   const { run, isBusy } = useInFlight();
+  const { flash: flashDone, isCompleted: isDone } = useCompletedPulse();
   const askConfirm = (cfg) => setConfirm(cfg);
+
+  // Pre-seed the Log weight sheet with the pet's latest weight when opened so
+  // logging an unchanged weight or a ±0.1 nudge works right away.
+  const latestWeightSeed = useMemo(() => {
+    const entries = pet?.weights || [];
+    if (!entries.length) return null;
+    const unit = pet?.weightUnit || 'kg';
+    const sorted = [...entries].sort((a, b) => (a.loggedAt || '').localeCompare(b.loggedAt || ''));
+    const last = sorted[sorted.length - 1];
+    const v = convertWeight(last.weight, last.unit, unit);
+    return Number.isFinite(v) && v > 0 ? v : null;
+  }, [pet?.weights, pet?.weightUnit]);
+
+  // Re-seed ONLY when the sheet opens (false -> true) or when the pet's weight
+  // unit changes while open, so a background reload never clobbers what the user
+  // is typing, and the sheet never shrinks or clears mid-exit.
+  const petWeightUnit = pet?.weightUnit || 'kg';
+  const latestWeightSeedRef = useRef(latestWeightSeed);
+  latestWeightSeedRef.current = latestWeightSeed;
+  const prevWeightOpenRef = useRef(false);
+  const prevWeightUnitRef = useRef(petWeightUnit);
+  useEffect(() => {
+    const justOpened = weightSheet && !prevWeightOpenRef.current;
+    const unitChanged = prevWeightUnitRef.current !== petWeightUnit;
+    prevWeightOpenRef.current = weightSheet;
+    prevWeightUnitRef.current = petWeightUnit;
+    if (justOpened || (weightSheet && unitChanged)) {
+      setWeightScrubbing(false);
+      const seed = latestWeightSeedRef.current;
+      setNewWeight({ value: seed !== null ? formatWeightValue(seed) : '' });
+    } else if (!weightSheet) {
+      setWeightScrubbing(false);
+    }
+  }, [weightSheet, petWeightUnit]);
 
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -367,8 +405,12 @@ function PetProfileScreenBody({ navigation, route }) {
   const handleLogDose = (med) =>
     run(med.id, async () => {
       const saved = await logMedicationDose(petId, med.id);
-      if (saved) showToast(t('petProfile.toast.doseLogged'), { celebrate: true, actionType: 'dose_logged' });
-      else showToast(t('petProfile.toast.doseLogFailed', { med: med.name }));
+      if (saved) {
+        flashDone(med.id);
+        showToast(t('petProfile.toast.doseLogged'), { celebrate: true, actionType: 'dose_logged' });
+      } else {
+        showToast(t('petProfile.toast.doseLogFailed', { med: med.name }));
+      }
     });
 
   const handleDeleteMedication = (med) => askConfirm({
@@ -652,23 +694,19 @@ function PetProfileScreenBody({ navigation, route }) {
                       </Text>
                     ) : null}
                   </View>
-                  {done ? (
+                  {done && !isDone(med.id) ? (
                     <Text style={[type.secondary, { color: ui.success, fontFamily: 'PlusJakartaSans_600SemiBold' }]}>{t('petProfile.overview.given')}</Text>
                   ) : (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('petProfile.overview.markDoneA11y', { med: med.name })}
+                    <Button
+                      small
+                      variant="soft"
+                      label={isDone(med.id) ? t('petProfile.overview.given') : t('petProfile.overview.done')}
+                      accessibilityLabel={isDone(med.id) ? t('petProfile.overview.given') : t('petProfile.overview.markDoneA11y', { med: med.name })}
                       onPress={() => handleLogDose(med)}
                       disabled={isBusy(med.id)}
-                      accessibilityState={{ disabled: isBusy(med.id) }}
-                      hitSlop={8}
-                      style={({ pressed }) => [
-                        styles.doneBtn,
-                        (pressed || isBusy(med.id)) && { opacity: motion.pressOpacitySoft },
-                      ]}
-                    >
-                      <Text style={styles.doneBtnText}>{t('petProfile.overview.done')}</Text>
-                    </Pressable>
+                      completed={isDone(med.id)}
+                      style={styles.doneBtn}
+                    />
                   )}
                 </View>
               );
@@ -765,7 +803,7 @@ function PetProfileScreenBody({ navigation, route }) {
         </View>
         {normWeights.length > 0 ? (
           <>
-            <WeightSparkline weights={normWeights} />
+            <WeightSparkline weights={normWeights} unit={wUnit} />
             {wInsight && <Text style={styles.insightText}>{wInsight.summary}</Text>}
             {wInsight?.notable && (
               <View style={styles.notableFlag}>
@@ -930,6 +968,8 @@ function PetProfileScreenBody({ navigation, route }) {
               streakLabel={medicationStreakLabel(medicationStreak(medDoseDays?.[med.id], med))}
               onLog={() => handleLogDose(med)}
               onDelete={() => handleDeleteMedication(med)}
+              busy={isBusy(med.id)}
+              completed={isDone(med.id)}
             />
           </Animated.View>
         ))}
@@ -1299,6 +1339,13 @@ function PetProfileScreenBody({ navigation, route }) {
 
       {/* Log weight */}
       <Sheet scrollable visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
+        <WeightRuler
+          value={newWeight.value}
+          unit={wUnit}
+          seedValue={latestWeight?.value}
+          onChange={(v) => setNewWeight({ value: v })}
+          onScrubbingChange={setWeightScrubbing}
+        />
         <View style={styles.inlineAddRow}>
           <TextInput
             style={[styles.input, { flex: 1 }]}
@@ -1308,13 +1355,14 @@ function PetProfileScreenBody({ navigation, route }) {
             value={newWeight.value}
             onChangeText={(v) => setNewWeight({ value: v })}
             keyboardType="decimal-pad"
+            selectTextOnFocus
           />
           <View style={styles.unitBox}>
             <Text style={styles.unitText}>{wUnit}</Text>
           </View>
         </View>
         <Text style={styles.sheetHint}>{t('petProfile.weight.hint', { unit: wUnit })}</Text>
-        <Button label={t('petProfile.weight.submit')} onPress={handleAddWeight} disabled={!(parseDecimal(newWeight.value) > 0) || isBusy('weight')} />
+        <Button label={t('petProfile.weight.submit')} onPress={handleAddWeight} disabled={weightScrubbing || !(parseDecimal(newWeight.value) > 0) || isBusy('weight')} />
       </Sheet>
 
       {/* Add expense */}

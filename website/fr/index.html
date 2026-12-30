@@ -40,8 +40,8 @@
   <link rel="preload" href="/fonts/plus-jakarta-sans-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/baloo2-var-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/images/hero-puppy.webp" as="image" imagesrcset="/images/hero-puppy-560.webp 560w, /images/hero-puppy.webp 960w" imagesizes="320px" media="(min-width: 821px)" fetchpriority="high">
-  <link rel="stylesheet" href="/style.css?v=386d271652">
-  <script src="/script.js?v=f5455b3e87" defer></script>
+  <link rel="stylesheet" href="/style.css?v=21a3472942">
+  <script src="/script.js?v=1fbb0e54fc" defer></script>
   <script src="/analytics.js?v=7250edbaf3" defer></script>
 
   <!-- Structured data. TODO(owner): once the brand's own LinkedIn / Product Hunt /
@@ -192,17 +192,25 @@
           </form>
         </div>
 
-        <div class="hero-visual">
-          <!-- Photo: Taylor Sondgeroth on Unsplash (Unsplash License). -->
-          <div class="hero-photo">
-            <img src="/images/hero-puppy.webp" srcset="/images/hero-puppy-560.webp 560w, /images/hero-puppy.webp 960w" sizes="(max-width: 820px) min(312px, calc(71vw - 28px)), 320px" alt="Un chiot golden retriever, le menton posé sur un canapé, un œil fermé" width="960" height="1200" decoding="async">
-          </div>
-          <div class="hero-ground" aria-hidden="true"></div>
-          <div class="phone phone-hero">
-            <div class="phone-frame">
-              <span class="phone-island" aria-hidden="true"></span>
-              <img src="/images/dashboard.ef1b5bd3.webp" srcset="/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w" sizes="(max-width: 820px) min(194px, calc(44vw - 18px)), 210px" alt="Écran d'accueil de PawPawCare : un rappel de vaccin à venir, les profils des animaux et le programme de la semaine" width="780" height="1688" decoding="async">
+        <div class="hero-stage">
+          <div class="hero-visual">
+            <!-- Photo: Taylor Sondgeroth on Unsplash (Unsplash License). -->
+            <div class="hero-photo">
+              <img src="/images/hero-puppy.webp" srcset="/images/hero-puppy-560.webp 560w, /images/hero-puppy.webp 960w" sizes="(max-width: 820px) min(312px, calc(71vw - 28px)), 320px" alt="Un chiot golden retriever, le menton posé sur un canapé, un œil fermé" width="960" height="1200" decoding="async">
             </div>
+            <div class="hero-ground" aria-hidden="true"></div>
+            <div class="phone phone-hero">
+              <div class="phone-frame" id="hero-phone-panel" role="tabpanel" aria-labelledby="hero-tab-today">
+                <span class="phone-island" aria-hidden="true"></span>
+                <img id="hero-phone-img" src="/images/dashboard.ef1b5bd3.webp" srcset="/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w" sizes="(max-width: 820px) min(194px, calc(44vw - 18px)), 210px" alt="Écran d'accueil de PawPawCare : un rappel de vaccin à venir, les profils des animaux et le programme de la semaine" width="780" height="1688" decoding="async">
+              </div>
+            </div>
+          </div>
+          <div class="hero-scenes" role="tablist" aria-label="Aperçu des écrans PawPawCare" data-hero-switcher>
+            <button type="button" id="hero-tab-today" role="tab" aria-selected="true" tabindex="0" data-hero-src="/images/dashboard.ef1b5bd3.webp" data-hero-srcset="/images/dashboard-480.webp 480w, /images/dashboard.ef1b5bd3.webp 780w" data-hero-alt="Écran d'accueil de PawPawCare : un rappel de vaccin à venir, les profils des animaux et le programme de la semaine">Aujourd'hui</button>
+            <button type="button" id="hero-tab-vaccines" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/vaccinations.cb9f0ca4.webp" data-hero-alt="Espace santé de PawPawCare : rappels de vaccins programmés et rappels en retard à marquer comme faits">Vaccins</button>
+            <button type="button" id="hero-tab-weight" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/health.0c40cbca.webp" data-hero-alt="Fiche animal de PawPawCare : courbe de poids mensuelle, puce électronique et équipe de soin partagée">Poids</button>
+            <button type="button" id="hero-tab-community" role="tab" aria-selected="false" tabindex="-1" data-hero-src="/images/community.6bfb4b4b.webp" data-hero-alt="Fil communautaire de PawPawCare : publications de propriétaires et onglets groupes et animaux perdus">Communauté</button>
           </div>
         </div>
       </div>

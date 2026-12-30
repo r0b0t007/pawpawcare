@@ -46,9 +46,14 @@ You are **read-only**: review and report. Never edit code. Recommend fixes in pr
   bounds, honeypot + `Origin`/`Sec-Fetch-Site` abuse guards, error localization,
   and secret handling. Remember `wrangler pages deploy` requires
   `wrangler pages functions build` when deploying via CLI.
-- **Performance, SEO & i18n:** Never put `loading="lazy"` on above-the-fold
-  hero images; verify EN/FR/ES parity (`lang`, `canonical`, `hreflang`, sitemap),
-  bfcache form state restoration (`pageshow`), and WCAG AA contrast (≥ 4.5:1).
+- **Performance, SEO, Interactions & i18n:** Never put `loading="lazy"` on
+  above-the-fold hero images; verify EN/FR/ES parity (`lang`, `canonical`,
+  `hreflang`, sitemap), bfcache form state restoration (`pageshow`), and WCAG AA
+  contrast (≥ 4.5:1). For interactive controls (tabs, switches, drawers), verify
+  roving `tabindex` + `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard support,
+  non-color selected indicators (WCAG 1.4.1 / forced-colors), feature-detected
+  `document.startViewTransition` with instant DOM fallback, and
+  `@media (prefers-reduced-motion: reduce)` guards.
 
 ### 2. Public Medical Views (`backend/resources/views/{share,care,export}.blade.php`)
 - Medical share/care/export responses must carry privacy & security headers

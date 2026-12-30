@@ -863,7 +863,13 @@
       "notNow": "Ahora no",
       "dialogTitle": "¿Recibir recordatorios en este teléfono?",
       "dialogMessage": "Le avisaremos antes de que venzan las vacunas y las tomas. Puede cambiarlo cuando quiera en los ajustes de su teléfono.",
-      "blockedToast": "Las notificaciones de PawPawCare están bloqueadas. Use «Abrir ajustes» para activarlas."
+      "blockedToast": "Las notificaciones de PawPawCare están bloqueadas. Use «Abrir ajustes» para activarlas.",
+      "previewApp": "PawPawCare",
+      "previewBadge": "Ejemplo",
+      "previewTime": "9:00",
+      "previewTitle": "Refuerzo de rabia en 7 días",
+      "previewBody": "Toque para marcar como hecho o reprogramar, en el momento justo.",
+      "previewA11y": "Ejemplo de notificación de recordatorio: Refuerzo de rabia en 7 días a las 9:00"
     },
     "exactAlarms": {
       "dialogTitle": "¿Recordatorios a su hora?",
@@ -998,7 +1004,12 @@
       "title": "Título",
       "titlePlaceholder": "p. ej. certificado de la rabia",
       "titleA11y": "Título del documento",
-      "category": "Categoría"
+      "category": "Categoría",
+      "reading": "Leyendo…",
+      "readingPhase1": "Leyendo el documento veterinario…",
+      "readingPhase2": "Buscando vacunas, medicamentos y peso…",
+      "readingPhase3": "Preparando los datos para su revisión…",
+      "readingHint": "Suele tardar entre 5 y 15 segundos. No se guarda nada hasta que toque Aplicar."
     },
     "clinic": {
       "fallback": "Clínica veterinaria",
@@ -1069,7 +1080,16 @@
       "renameA11y": "Renombrar el documento como {{title}}",
       "rename": "Renombrar el documento como «{{title}}»",
       "setCategory": "Establecer la categoría {{category}}",
-      "datePlaceholder": "AAAA-MM-DD"
+      "datePlaceholder": "AAAA-MM-DD",
+      "foundVaccines_one": "{{count}} vacuna",
+      "foundVaccines_many": "{{count}} vacunas",
+      "foundVaccines_other": "{{count}} vacunas",
+      "foundMeds_one": "{{count}} medicamento",
+      "foundMeds_many": "{{count}} medicamentos",
+      "foundMeds_other": "{{count}} medicamentos",
+      "foundWeight": "Peso",
+      "foundExpense": "Gasto",
+      "foundClinic": "Clínica"
     },
     "export": {
       "failed": "Error al exportar ({{status}})",
@@ -1150,9 +1170,9 @@
       "male": "Macho",
       "female": "Hembra"
     },
-    "ageShort_one": "{{age}}\u00a0año",
-    "ageShort_many": "{{age}}\u00a0años",
-    "ageShort_other": "{{age}}\u00a0años",
+    "ageShort_one": "{{age}} año",
+    "ageShort_many": "{{age}} años",
+    "ageShort_other": "{{age}} años",
     "colors": {
       "peach": "Melocotón",
       "skyBlue": "Azul cielo",
@@ -1426,7 +1446,13 @@
       "submit": "Registrar peso",
       "sparklineA11y_one": "Tendencia de peso en {{count}} registro",
       "sparklineA11y_other": "Tendencia de peso en {{count}} registros",
-      "sparklineA11y_many": "Tendencia de peso en {{count}} registros"
+      "sparklineA11y_many": "Tendencia de peso en {{count}} registros",
+      "scrubHint": "Deslice o toque una barra para ver el detalle",
+      "barA11y": "{{value}} {{unit}} el {{date}}",
+      "rulerA11y": "Regla de peso en {{unit}}",
+      "decreaseStepA11y": "Reducir el peso en {{step}} {{unit}}",
+      "increaseStepA11y": "Aumentar el peso en {{step}} {{unit}}",
+      "rulerHint": "Deslice la regla o escriba un peso exacto."
     },
     "expense": {
       "title": "Añadir gasto para {{name}}",

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, TextInput,
-  RefreshControl, ActivityIndicator, Linking, useWindowDimensions,
+  RefreshControl, Linking, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -19,7 +19,7 @@ import { useVaultQuery } from '../../hooks/useVault';
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
 import { ui, type, radii, motion, photos, vaultColors } from '../../theme';
 import {
-  Card, Chip, Button, Sheet, ConfirmDialog, DeleteButton, EmptyState, PetFace, Skeleton, showToast, ScreenHeader, TextField,
+  Card, Chip, Button, Sheet, ConfirmDialog, DeleteButton, EmptyState, PetFace, Skeleton, DocumentReadProgress, showToast, ScreenHeader, TextField,
 } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
@@ -205,62 +205,68 @@ export default function MedicalRecordsScreen({ navigation, route }) {
   const renderDocument = (d, last) => {
     const m = docMeta(d.category);
     const applied = !!d.extraction?._applied_at;
+    const isReading = extractingId === d.id;
     return (
-      <Pressable
-        key={d.id}
-        style={({ pressed }) => [styles.row, !last && styles.rowDivider, pressed && { backgroundColor: ui.pressTint }]}
-        onPress={() => openDocument(d)}
-        accessibilityRole="button"
-        accessibilityLabel={`${d.title}. ${[m.label, fmtStamp(d.createdAt)].filter(Boolean).join(', ')}`}
-        accessibilityHint={t('records.doc.openHint')}
-        // One element for screen readers, so the Read and Delete buttons
-        // inside can't be focused on their own — expose them as actions.
-        accessibilityActions={[
-          { name: 'activate', label: t('records.doc.open') },
-          { name: 'read', label: applied ? t('records.doc.review') : t('records.doc.readWithAi') },
-          { name: 'delete', label: t('records.delete.confirm') },
-        ]}
-        onAccessibilityAction={({ nativeEvent }) => {
-          if (nativeEvent.actionName === 'activate') openDocument(d);
-          else if (nativeEvent.actionName === 'read') startExtraction(d);
-          else if (nativeEvent.actionName === 'delete') confirmDelete('document', () => deleteDocument(petId, d.id));
-        }}
-      >
-        <View style={styles.rowIcon}>
-          <MaterialCommunityIcons name={d.mime === 'application/pdf' ? 'file-pdf-box' : m.icon} size={18} color={VAULT.fg} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.rowTitle} numberOfLines={1}>{d.title}</Text>
-          <Text style={styles.rowSub} numberOfLines={1}>
-            {[m.label, fmtSize(d.sizeBytes), fmtStamp(d.createdAt)].filter(Boolean).join(' · ')}
-          </Text>
-        </View>
-        {extractingId === d.id ? (
-          <ActivityIndicator size="small" color={ui.accent} style={styles.rowAction} />
-        ) : applied ? (
-          <Pressable
-            onPress={() => startExtraction(d)}
-            hitSlop={hit}
-            style={styles.rowAction}
-            accessibilityRole="button"
-            accessibilityLabel={t('records.doc.reviewA11y', { title: d.title })}
-          >
-            <MaterialCommunityIcons name="check-decagram" size={20} color={ui.success} />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={() => startExtraction(d)}
-            hitSlop={hit}
-            style={({ pressed }) => [styles.readPill, pressed && { opacity: motion.pressOpacitySoft }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('records.doc.readA11y', { title: d.title })}
-          >
-            <MaterialCommunityIcons name="creation" size={14} color={ui.accent} />
-            <Text style={styles.readPillText}>{t('records.doc.read')}</Text>
-          </Pressable>
-        )}
-        <DeleteButton label={t('records.deleteA11y', { name: d.title })} onPress={() => confirmDelete('document', () => deleteDocument(petId, d.id))} />
-      </Pressable>
+      <View key={d.id} style={!last && styles.rowDivider}>
+        <Pressable
+          style={({ pressed }) => [styles.row, pressed && { backgroundColor: ui.pressTint }]}
+          onPress={() => openDocument(d)}
+          accessibilityRole="button"
+          accessibilityLabel={`${d.title}. ${[m.label, fmtStamp(d.createdAt)].filter(Boolean).join(', ')}`}
+          accessibilityHint={t('records.doc.openHint')}
+          // One element for screen readers, so the Read and Delete buttons
+          // inside can't be focused on their own — expose them as actions.
+          accessibilityActions={[
+            { name: 'activate', label: t('records.doc.open') },
+            { name: 'read', label: applied ? t('records.doc.review') : t('records.doc.readWithAi') },
+            { name: 'delete', label: t('records.delete.confirm') },
+          ]}
+          onAccessibilityAction={({ nativeEvent }) => {
+            if (nativeEvent.actionName === 'activate') openDocument(d);
+            else if (nativeEvent.actionName === 'read') startExtraction(d);
+            else if (nativeEvent.actionName === 'delete') confirmDelete('document', () => deleteDocument(petId, d.id));
+          }}
+        >
+          <View style={styles.rowIcon}>
+            <MaterialCommunityIcons name={d.mime === 'application/pdf' ? 'file-pdf-box' : m.icon} size={18} color={VAULT.fg} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.rowTitle} numberOfLines={1}>{d.title}</Text>
+            <Text style={styles.rowSub} numberOfLines={1}>
+              {[m.label, fmtSize(d.sizeBytes), fmtStamp(d.createdAt)].filter(Boolean).join(' · ')}
+            </Text>
+          </View>
+          {isReading ? (
+            <View style={styles.readingPill}>
+              <MaterialCommunityIcons name="creation" size={13} color={ui.accent} />
+              <Text style={styles.readPillText}>{t('records.doc.reading')}</Text>
+            </View>
+          ) : applied ? (
+            <Pressable
+              onPress={() => startExtraction(d)}
+              hitSlop={hit}
+              style={styles.rowAction}
+              accessibilityRole="button"
+              accessibilityLabel={t('records.doc.reviewA11y', { title: d.title })}
+            >
+              <MaterialCommunityIcons name="check-decagram" size={20} color={ui.success} />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => startExtraction(d)}
+              hitSlop={hit}
+              style={({ pressed }) => [styles.readPill, pressed && { opacity: motion.pressOpacitySoft }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('records.doc.readA11y', { title: d.title })}
+            >
+              <MaterialCommunityIcons name="creation" size={14} color={ui.accent} />
+              <Text style={styles.readPillText}>{t('records.doc.read')}</Text>
+            </Pressable>
+          )}
+          <DeleteButton label={t('records.deleteA11y', { name: d.title })} onPress={() => confirmDelete('document', () => deleteDocument(petId, d.id))} />
+        </Pressable>
+        {isReading ? <DocumentReadProgress /> : null}
+      </View>
     );
   };
 
@@ -961,6 +967,38 @@ function ExtractionSheet({ visible, doc, petName, onClose, onApply, onDone }) {
         <Text style={styles.exEmpty}>{t('records.extract.nothingFound')}</Text>
       ) : (
         <>
+          <View style={styles.exSummaryChips}>
+            {sel.vaccinations.length > 0 ? (
+              <View style={styles.exSummaryChip}>
+                <MaterialCommunityIcons name="needle" size={13} color={VAULT.fg} />
+                <Text style={styles.exSummaryText}>{t('records.extract.foundVaccines', { count: sel.vaccinations.length })}</Text>
+              </View>
+            ) : null}
+            {sel.medications.length > 0 ? (
+              <View style={styles.exSummaryChip}>
+                <MaterialCommunityIcons name="pill" size={13} color={VAULT.fg} />
+                <Text style={styles.exSummaryText}>{t('records.extract.foundMeds', { count: sel.medications.length })}</Text>
+              </View>
+            ) : null}
+            {sel.weight ? (
+              <View style={styles.exSummaryChip}>
+                <MaterialCommunityIcons name="scale-bathroom" size={13} color={VAULT.fg} />
+                <Text style={styles.exSummaryText}>{t('records.extract.foundWeight')}</Text>
+              </View>
+            ) : null}
+            {sel.expense ? (
+              <View style={styles.exSummaryChip}>
+                <MaterialCommunityIcons name="cash" size={13} color={VAULT.fg} />
+                <Text style={styles.exSummaryText}>{t('records.extract.foundExpense')}</Text>
+              </View>
+            ) : null}
+            {sel.clinic ? (
+              <View style={styles.exSummaryChip}>
+                <MaterialCommunityIcons name="hospital-building" size={13} color={VAULT.fg} />
+                <Text style={styles.exSummaryText}>{t('records.extract.foundClinic')}</Text>
+              </View>
+            ) : null}
+          </View>
           {sel.vaccinations.length > 0 && <ExGroup icon="needle" label={t('records.extract.vaccinations')} />}
           {sel.vaccinations.map((v, i) => (
             <PickRow key={`vax-${i}`} label={t('records.extract.includeVaccine', { name: v.name || i + 1 })} included={v.included} onToggle={() => setVax(i, { included: !v.included })}>
@@ -1179,6 +1217,15 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: ui.accentTint,
   },
+  readingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: ui.selectedTint,
+  },
   readPillText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12, color: ui.accent },
   statusTag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 8, paddingRight: 10, paddingVertical: 3, borderRadius: 999 },
   statusText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 11 },
@@ -1248,6 +1295,26 @@ const styles = StyleSheet.create({
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 
   // AI extraction review sheet
+  exSummaryChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 4,
+  },
+  exSummaryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: VAULT.bg,
+  },
+  exSummaryText: {
+    fontFamily: 'PlusJakartaSans_700Bold',
+    fontSize: 12,
+    color: VAULT.fg,
+  },
   exBanner: {
     flexDirection: 'row',
     alignItems: 'center',

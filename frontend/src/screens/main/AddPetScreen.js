@@ -17,7 +17,7 @@ import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue } from '../../utils/pets';
 import { resolveAsset } from '../../config';
 import { ui, radii, type, motion, petPair, photos, scrim, PET_COLOR_PAIRS } from '../../theme';
-import { AppImage, Button, Card, Chip, FadeInView, StepProgress, Toggle, showToast, speciesIcon } from '../../components';
+import { AppImage, Button, Card, Chip, FadeInView, StepProgress, Toggle, WeightRuler, showToast, speciesIcon } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
 
 // Add pet = three small questions, one per screen (species → name + photo →
@@ -106,6 +106,7 @@ export default function AddPetScreen({ navigation }) {
   // Which date field the picker edits: null | 'birthday' | 'adoptedOn'.
   const [datePickerField, setDatePickerField] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [weightScrubbing, setWeightScrubbing] = useState(false);
   // Local uri of a picked photo whose upload failed — keep showing the chosen
   // image (never saved as avatarUrl) so the user can just tap again to retry.
   const [localPreview, setLocalPreview] = useState(null);
@@ -381,6 +382,14 @@ export default function AddPetScreen({ navigation }) {
         </View>
       </View>
 
+      <WeightRuler
+        value={form.weight}
+        unit={form.weightUnit}
+        onChange={(v) => set('weight', v)}
+        onScrubbingChange={setWeightScrubbing}
+        style={{ marginBottom: 18 }}
+      />
+
       <View style={styles.field}>
         <Text style={styles.fieldLabel}>{t('addPet.gender')}</Text>
         <View style={styles.genderRow}>
@@ -626,7 +635,7 @@ export default function AddPetScreen({ navigation }) {
                 label={saving ? t('addPet.adding') : form.name.trim() ? t('addPet.addNamed', { name: form.name.trim() }) : t('addPet.addUnnamed')}
                 icon="paw"
                 onPress={() => handleCreate(false)}
-                disabled={uploading || saving}
+                disabled={uploading || saving || weightScrubbing}
                 style={styles.bigBtn}
               />
               <Pressable
