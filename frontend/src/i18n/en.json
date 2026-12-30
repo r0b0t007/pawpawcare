@@ -836,6 +836,7 @@
       "dialogMessage": "We'll notify you before vaccines and doses are due. You can change this anytime in your phone's settings.",
       "blockedToast": "Notifications are blocked for PawPawCare. Use “Open settings” to turn them on.",
       "previewApp": "PawPawCare",
+      "previewBadge": "Example",
       "previewTime": "9:00 AM",
       "previewTitle": "Rabies booster due in 7 days",
       "previewBody": "Tap to mark done or reschedule — quiet, on-time reminders.",

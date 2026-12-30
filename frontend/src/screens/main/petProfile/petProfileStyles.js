@@ -129,9 +129,10 @@ export const petProfileStyles = StyleSheet.create({
     height: '100%',
     justifyContent: 'flex-end',
   },
+  // ui.inputBorder (#ad8550) hits 3.1:1 on ui.surface (#ffffff) — WCAG 1.4.11 AA non-text.
   sparkBar: {
     width: '100%',
-    backgroundColor: ui.track,
+    backgroundColor: ui.inputBorder,
     borderTopLeftRadius: 3,
     borderTopRightRadius: 3,
   },

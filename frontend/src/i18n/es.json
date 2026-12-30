@@ -865,6 +865,7 @@
       "dialogMessage": "Le avisaremos antes de que venzan las vacunas y las tomas. Puede cambiarlo cuando quiera en los ajustes de su teléfono.",
       "blockedToast": "Las notificaciones de PawPawCare están bloqueadas. Use «Abrir ajustes» para activarlas.",
       "previewApp": "PawPawCare",
+      "previewBadge": "Ejemplo",
       "previewTime": "9:00",
       "previewTitle": "Refuerzo de rabia en 7 días",
       "previewBody": "Toque para marcar como hecho o reprogramar, en el momento justo.",

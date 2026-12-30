@@ -43,9 +43,16 @@ export default function NotificationPreviewCard({ compact = false, style }) {
       </View>
       <View style={styles.content}>
         <View style={styles.topRow}>
-          <Text style={styles.appName} numberOfLines={1}>
-            {t('notifications.permission.previewApp')}
-          </Text>
+          <View style={styles.appGroup}>
+            <Text style={styles.appName} numberOfLines={1}>
+              {t('notifications.permission.previewApp')}
+            </Text>
+            <View style={styles.exampleBadge}>
+              <Text style={styles.exampleText} numberOfLines={1}>
+                {t('notifications.permission.previewBadge')}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.time} numberOfLines={1}>
             {t('notifications.permission.previewTime')}
           </Text>
@@ -100,12 +107,31 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  appGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+    minWidth: 0,
+  },
   appName: {
     ...type.sectionLabel,
     fontSize: 10,
     letterSpacing: 0.9,
     color: ui.subtle,
     flexShrink: 1,
+  },
+  exampleBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: ui.track,
+  },
+  exampleText: {
+    fontFamily: 'PlusJakartaSans_600SemiBold',
+    fontSize: 10,
+    lineHeight: 13,
+    color: ui.sub,
   },
   time: {
     fontFamily: 'PlusJakartaSans_600SemiBold',

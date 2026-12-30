@@ -865,6 +865,7 @@
       "dialogMessage": "Nous vous préviendrons avant l'échéance des vaccins et des prises. Vous pourrez changer d'avis à tout moment dans les réglages de votre téléphone.",
       "blockedToast": "Les notifications sont bloquées pour PawPawCare. Utilisez « Ouvrir les réglages » pour les activer.",
       "previewApp": "PawPawCare",
+      "previewBadge": "Exemple",
       "previewTime": "9 h 00",
       "previewTitle": "Rappel rage dans 7 jours",
       "previewBody": "Touchez pour marquer comme fait ou reprogrammer, au bon moment.",

@@ -171,7 +171,7 @@ export default function WeightRuler({
 
   // Programmatically align the ruler when mounted, re-anchored, unit-switched, or edited externally.
   useEffect(() => {
-    if (isDraggingRef.current || isMomentumRef.current || viewportWidth <= 0) return;
+    if (isDraggingRef.current || isMomentumRef.current || dragEndTimerRef.current || viewportWidth <= 0) return;
     const alignKey = `${win.start}:${win.step}:${activeIndex}:${viewportWidth}`;
     if (lastAlignedKeyRef.current === alignKey) return;
     lastAlignedKeyRef.current = alignKey;
@@ -194,9 +194,10 @@ export default function WeightRuler({
       setDragPreview(null);
       setScrubbing(false);
 
-      // If a brush settled right back on its starting tick, do not overwrite a
-      // fine small-pet value (e.g. 0.03 kg) with the ruler's minimum tick.
+      // If a brush settled right back on the committed tick where the drag
+      // started, keep a fine small-pet value (e.g. 0.03 kg) untouched.
       if (hasTypedValue && startTick !== null && clamped === startTick) {
+        lastAlignedKeyRef.current = null;
         return;
       }
 
@@ -231,10 +232,12 @@ export default function WeightRuler({
     }
     isDraggingRef.current = true;
     isMomentumRef.current = false;
-    dragStartTickRef.current = clampWeight(needleValue, unit);
+    // Anchor the no-op brush guard to the committed value, never dragPreview,
+    // so catching a coasting flick on a new tick always commits that tick.
+    dragStartTickRef.current = clampedForNeedle;
     setScrubbing(true);
     lastMajorRef.current = Math.floor(needleValue);
-  }, [needleValue, unit, setScrubbing]);
+  }, [clampedForNeedle, needleValue, setScrubbing]);
 
   const handleMomentumScrollBegin = useCallback(() => {
     if (!isDraggingRef.current && !isMomentumRef.current && dragEndTimerRef.current === null) return;
@@ -294,17 +297,22 @@ export default function WeightRuler({
   // Stepper buttons work on the real value across the full server range (up to
   // 1000, with 0.01 fine step for tiny pets < 0.5). Tapping ± mid-coast cancels
   // momentum and steps from the live preview so a late momentum-end never clobbers it.
-  const activeStep = (dragPreview ?? (hasTypedValue ? parsed : fallbackAnchor)) < 0.5 ? 0.01 : s.step;
+  const stepBase = dragPreview !== null ? dragPreview : hasTypedValue ? parsed : fallbackAnchor;
+  const stepFor = useCallback(
+    (base, direction) => (base < 0.5 || (direction < 0 && base <= 0.5) ? 0.01 : s.step),
+    [s.step],
+  );
+  const decStep = stepFor(stepBase, -1);
+  const incStep = stepFor(stepBase, 1);
+
   const nudge = useCallback(
     (direction) => {
       const base = dragPreview !== null ? dragPreview : hasTypedValue ? parsed : fallbackAnchor;
       cancelScrollInteraction();
-      const step = base < 0.5 || (direction < 0 && base <= 0.5) ? 0.01 : s.step;
+      const step = stepFor(base, direction);
+      const decimals = step < 0.1 ? 2 : 1;
       const rawNext = base + direction * step;
-      const next = roundToStep(
-        Math.min(SERVER_MAX_WEIGHT, Math.max(SERVER_MIN_WEIGHT, rawNext)),
-        step,
-      );
+      const next = Number(Math.min(SERVER_MAX_WEIGHT, Math.max(SERVER_MIN_WEIGHT, rawNext)).toFixed(decimals));
       Haptics.selectionAsync?.()?.catch?.(() => {});
       lastAlignedKeyRef.current = null;
       const needleNext = clampWeight(next, unit);
@@ -319,11 +327,12 @@ export default function WeightRuler({
       onChange?.(formatted);
       AccessibilityInfo.announceForAccessibility?.(`${formatted} ${unit}`);
     },
-    [dragPreview, hasTypedValue, parsed, fallbackAnchor, cancelScrollInteraction, s.step, unit, win.start, win.end, win.count, win.step, onChange],
+    [dragPreview, hasTypedValue, parsed, fallbackAnchor, cancelScrollInteraction, stepFor, unit, win.start, win.end, win.count, win.step, onChange],
   );
 
   const sidePad = Math.max(0, Math.floor((viewportWidth - TICK_GAP) / 2));
-  const stepLabel = formatDecimal(activeStep, activeStep < 0.1 ? 2 : 1);
+  const decLabel = formatDecimal(decStep, decStep < 0.1 ? 2 : 1);
+  const incLabel = formatDecimal(incStep, incStep < 0.1 ? 2 : 1);
   // Show live drag preview, or unclamped typed weight, or a quiet placeholder until entered.
   const displayNumber = dragPreview !== null ? dragPreview : hasTypedValue ? parsed : null;
 
@@ -333,7 +342,7 @@ export default function WeightRuler({
         <Pressable
           onPress={() => nudge(-1)}
           accessibilityRole="button"
-          accessibilityLabel={t('petProfile.weight.decreaseStepA11y', { step: stepLabel, unit })}
+          accessibilityLabel={t('petProfile.weight.decreaseStepA11y', { step: decLabel, unit })}
           hitSlop={4}
           style={({ pressed }) => [styles.stepBtn, pressed && { backgroundColor: ui.pressTint, opacity: motion.pressOpacitySoft }]}
         >
@@ -355,7 +364,7 @@ export default function WeightRuler({
         <Pressable
           onPress={() => nudge(1)}
           accessibilityRole="button"
-          accessibilityLabel={t('petProfile.weight.increaseStepA11y', { step: stepLabel, unit })}
+          accessibilityLabel={t('petProfile.weight.increaseStepA11y', { step: incLabel, unit })}
           hitSlop={4}
           style={({ pressed }) => [styles.stepBtn, pressed && { backgroundColor: ui.pressTint, opacity: motion.pressOpacitySoft }]}
         >

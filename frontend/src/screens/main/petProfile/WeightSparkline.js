@@ -245,7 +245,6 @@ export default function WeightSparkline({ weights, unit = '' }) {
             const ratio = range > 0 ? (d.value - min) / range : 0.5;
             const h = Math.round(14 + ratio * 28); // 14–42px
             const isHighlighted = activeIndex !== null ? i === activeIndex : i === data.length - 1;
-            const isDimmed = activeIndex !== null && i !== activeIndex;
             const date = d.loggedAt ? parseDay(d.loggedAt) : null;
             const barA11y = t('petProfile.weight.barA11y', {
               value: formatWeightValue(d.value),
@@ -267,7 +266,6 @@ export default function WeightSparkline({ weights, unit = '' }) {
                     styles.sparkBar,
                     { height: h },
                     isHighlighted && { backgroundColor: ui.accent },
-                    isDimmed && { opacity: 0.55 },
                   ]}
                 />
               </Pressable>

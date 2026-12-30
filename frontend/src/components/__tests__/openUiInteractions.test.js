@@ -205,6 +205,19 @@ describe('WeightRuler horizontal picker', () => {
     act(() => { scroll.props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
     expect(onChange).toHaveBeenCalledTimes(1);
 
+    // Catching a coasting ruler at 15.6 and releasing on that same tick commits 15.6 (not 14.2).
+    onChange.mockClear();
+    act(() => { scroll.props.onScrollBeginDrag(); });
+    act(() => { scroll.props.onScroll({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
+    act(() => { scroll.props.onScrollEndDrag({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
+    act(() => { scroll.props.onMomentumScrollBegin(); });
+    // User touches ruler mid-momentum to stop it on 15.6 and lifts finger on 15.6.
+    act(() => { scroll.props.onScrollBeginDrag(); });
+    act(() => { scroll.props.onScrollEndDrag({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
+    act(() => { jest.advanceTimersByTime(60); });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith('15.6');
+
     act(() => tree.unmount());
     jest.useRealTimers();
   });
@@ -310,14 +323,16 @@ describe('Button completed checkmark micro-feedback and useCompletedPulse', () =
 });
 
 describe('NotificationPreviewCard and ConfirmDialog children slot', () => {
-  test('renders full preview by default and hides body in compact mode', () => {
+  test('renders visible Example badge, full preview by default, and hides body in compact mode', () => {
     let tree;
     act(() => { tree = TestRenderer.create(<NotificationPreviewCard />); });
     expect(texts(tree)).toContain('PawPawCare');
+    expect(texts(tree)).toContain('Example');
     expect(texts(tree)).toContain('Rabies booster due in 7 days');
     expect(texts(tree).some((t) => t.includes('quiet, on-time reminders'))).toBe(true);
 
     act(() => { tree.update(<NotificationPreviewCard compact />); });
+    expect(texts(tree)).toContain('Example');
     expect(texts(tree)).toContain('Rabies booster due in 7 days');
     expect(texts(tree).some((t) => t.includes('quiet, on-time reminders'))).toBe(false);
     act(() => tree.unmount());
