@@ -38,9 +38,9 @@ export default function ScreenHeader({ title, subtitle, onBack, avatar, right, f
           accessibilityLabel={t('common.back')}
           style={({ pressed }) => [
             {
-              width: 42,
-              height: 42,
-              borderRadius: 21,
+              width: 44,
+              height: 44,
+              borderRadius: 22,
               backgroundColor: ui.surface,
               borderWidth: 1,
               borderColor: ui.border,

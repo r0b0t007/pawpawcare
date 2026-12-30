@@ -577,6 +577,7 @@ function PetProfileScreenBody({ navigation, route }) {
   // after breakfast, never done.
   const todayKey = dayKey(today);
   const dailyMeds = (pet.medications || []).filter((m) => m.active && m.frequency === 'daily');
+  const hasOtherActiveMeds = (pet.medications || []).some((m) => m.active && m.frequency !== 'daily');
   const takenToday = (m) => dosesTakenOn(m, { doseCounts: medDoseCounts, doseDays: medDoseDays }, todayKey);
   const dosesTotal = dailyMeds.reduce((sum, m) => sum + dosesPerDay(m), 0);
   const dailyDone = dailyMeds.reduce((sum, m) => sum + takenToday(m), 0);
@@ -680,9 +681,15 @@ function PetProfileScreenBody({ navigation, route }) {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[type.rowTitle, { color: ui.ink }]}>{t('petProfile.overview.nothingToday')}</Text>
-            <Text style={[type.secondary, { color: ui.sub }]}>{t('petProfile.overview.nothingTodaySub')}</Text>
+            <Text style={[type.secondary, { color: ui.sub }]}>
+              {hasOtherActiveMeds ? t('petProfile.overview.scheduledMedsInHealth') : t('petProfile.overview.nothingTodaySub')}
+            </Text>
           </View>
-          <Button pill small label={t('petProfile.overview.add')} icon="plus" variant="soft" onPress={() => setMedSheet(true)} />
+          {hasOtherActiveMeds ? (
+            <Button pill small label={t('petProfile.segments.health')} variant="soft" onPress={() => setSegment('health')} />
+          ) : (
+            <Button pill small label={t('petProfile.overview.add')} icon="plus" variant="soft" onPress={() => setMedSheet(true)} />
+          )}
         </Card>
       )}
 

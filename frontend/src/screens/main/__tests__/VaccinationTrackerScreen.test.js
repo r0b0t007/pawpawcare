@@ -147,3 +147,26 @@ test('auto-opens reschedule sheet when navigated from Dashboard with rescheduleV
   expect(texts(tree)).toContain('Reschedule vaccine');
   act(() => tree.unmount());
 });
+
+test('omits redundant right-hand relative date when a vaccine is 56+ days away', () => {
+  mockPets = [{
+    id: 'p1',
+    name: 'Milo',
+    type: 'dog',
+    color: '#ffddb8',
+    vaccinations: [
+      { id: 'v-far', name: 'Rabies Booster', dueDate: '2029-12-25', status: 'upcoming' },
+    ],
+  }];
+  let tree;
+  act(() => {
+    tree = TestRenderer.create(
+      <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
+    );
+  });
+
+  const shown = texts(tree);
+  expect(shown.some((s) => /Due.*2029/.test(s))).toBe(true);
+  expect(shown.some((s) => /^on Dec 25$/i.test(s))).toBe(false);
+  act(() => tree.unmount());
+});

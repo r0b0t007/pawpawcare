@@ -13,7 +13,7 @@ import { resolveAsset } from '../../config';
 import { useLocale, useTranslation } from '../../i18n';
 import { breedLabel, breedValue, isPetOwner } from '../../utils/pets';
 import { dayKey, fmtFull, parseDay } from '../../utils/dates';
-import { parseDecimal } from '../../utils/numbers';
+import { formatDecimal, parseDecimal } from '../../utils/numbers';
 import { ui, radii, type, PET_COLOR_PAIRS, petPair } from '../../theme';
 import { AppImage, Button, ConfirmDialog, Toggle, showToast, ScreenHeader, FormScrollView } from '../../components';
 import DateTimePickerModal from '../../components/DateTimePickerModal';
@@ -59,7 +59,9 @@ export default function EditPetScreen({ navigation, route }) {
   const pet = pets.find((p) => p.id === petId);
   const isOwner = isPetOwner(pet, user);
 
-  const initialWeight = pet?.weight != null && pet.weight !== '' ? String(pet.weight) : '';
+  const initialWeight = pet?.weight != null && pet.weight !== ''
+    ? formatDecimal(pet.weight, { min: 0, max: 2 })
+    : '';
   const [form, setForm] = useState({
     name: pet?.name || '',
     type: pet?.type || 'dog',

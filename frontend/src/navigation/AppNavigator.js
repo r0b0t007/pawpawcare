@@ -57,6 +57,8 @@ function DashboardStack() {
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="Reminders" component={RemindersScreen} />
       <Stack.Screen name="Invites" component={InvitesScreen} />
+      {/* Opened from Home's Up Next / Coming Up cards, so Back returns to Home. */}
+      <Stack.Screen name="VaccinationTracker" component={VaccinationTrackerScreen} />
     </Stack.Navigator>
   );
 }

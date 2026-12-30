@@ -123,9 +123,9 @@ export const petProfileStyles = StyleSheet.create({
   weightRowVal: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 14, color: ui.ink, minWidth: 76 },
   weightRowDate: { ...type.secondary, color: ui.sub, flex: 1 },
   iconAction: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

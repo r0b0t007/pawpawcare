@@ -79,15 +79,16 @@ export function MedicationRow({ med, pair, streakLabel, onLog, onDelete }) {
 export function ActivityRow({ activity, pair }) {
   const { t } = useTranslation();
   const timeIcons = { morning: 'weather-sunny', afternoon: 'weather-partly-cloudy', evening: 'weather-night' };
+  const tod = activity.timeOfDay ? String(activity.timeOfDay).trim().toLowerCase() : '';
   return (
     <View style={styles.itemRow}>
-      <IconChip icon={timeIcons[activity.timeOfDay] || 'run'} pair={pair} />
+      <IconChip icon={timeIcons[tod] || 'run'} pair={pair} />
       <View style={{ flex: 1 }}>
         <Text style={[type.rowTitle, { color: ui.ink }]}>{activity.name}</Text>
-        <Text style={[type.secondary, { color: ui.sub, marginTop: 1, textTransform: 'capitalize' }]}>
+        <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>
           {t('petProfile.activity.meta', {
             duration: activity.duration,
-            time: activity.timeOfDay ? t(`petProfile.activityTime.${activity.timeOfDay}`, { defaultValue: activity.timeOfDay }) : '',
+            time: tod ? t(`petProfile.activityTime.${tod}`, { defaultValue: activity.timeOfDay }) : '',
           })}
         </Text>
       </View>

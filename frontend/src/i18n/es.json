@@ -1315,6 +1315,7 @@
       "done": "Hecho",
       "nothingToday": "Nada que dar hoy",
       "nothingTodaySub": "Añada un medicamento diario y le avisaremos a tiempo.",
+      "scheduledMedsInHealth": "Los medicamentos programados están en Salud.",
       "add": "Añadir",
       "couldntLoadVaccines": "No se han podido cargar las vacunas",
       "vaccinesOnRecord_one": "{{count}} vacuna registrada",
