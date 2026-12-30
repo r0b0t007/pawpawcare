@@ -13,8 +13,8 @@ import { useTranslation } from '../i18n';
 // moving (onScrubbingChange) so submit never posts a stale weight mid-flick,
 // re-anchors near window edges, and keeps ± buttons + TextInput for a11y/exact entry.
 const TICK_GAP = 10;
-const KG_SPEC = { step: 0.1, majorEvery: 10, halfEvery: 5, min: 0.1, max: 100, halfSpan: 6, edgeMargin: 1.0, defaultSeed: 10 };
-const LB_SPEC = { step: 0.2, majorEvery: 5, halfEvery: 5, min: 0.2, max: 220, halfSpan: 12, edgeMargin: 2.0, defaultSeed: 22 };
+const KG_SPEC = { step: 0.1, majorEvery: 10, halfEvery: 5, min: 0.1, max: 1000, halfSpan: 6, edgeMargin: 1.0, defaultSeed: 10 };
+const LB_SPEC = { step: 0.2, majorEvery: 5, halfEvery: 5, min: 0.2, max: 1000, halfSpan: 12, edgeMargin: 2.0, defaultSeed: 22 };
 const DRAG_END_SETTLE_MS = 40;
 const SERVER_MIN_WEIGHT = 0.01;
 const SERVER_MAX_WEIGHT = 1000;
@@ -102,8 +102,10 @@ export default function WeightRuler({
   const isMomentumRef = useRef(false);
   const scrubbingRef = useRef(false);
   const dragEndTimerRef = useRef(null);
+  const dragStartTickRef = useRef(null);
   const lastMajorRef = useRef(null);
   const lastAlignedKeyRef = useRef(null);
+  const lastExternalValueRef = useRef(value);
 
   const setScrubbing = useCallback(
     (next) => {
@@ -114,10 +116,34 @@ export default function WeightRuler({
     [onScrubbingChange],
   );
 
+  const cancelScrollInteraction = useCallback(() => {
+    if (dragEndTimerRef.current) {
+      clearTimeout(dragEndTimerRef.current);
+      dragEndTimerRef.current = null;
+    }
+    isDraggingRef.current = false;
+    isMomentumRef.current = false;
+    dragStartTickRef.current = null;
+    setDragPreview(null);
+    setScrubbing(false);
+  }, [setScrubbing]);
+
   useEffect(() => () => {
     if (dragEndTimerRef.current) clearTimeout(dragEndTimerRef.current);
     setScrubbing(false);
   }, [setScrubbing]);
+
+  // If the user types into the companion TextInput while the ruler is coasting,
+  // cancel momentum so a late momentum-end event cannot overwrite what they typed.
+  useEffect(() => {
+    if (lastExternalValueRef.current !== value) {
+      lastExternalValueRef.current = value;
+      if (isDraggingRef.current || isMomentumRef.current || dragEndTimerRef.current) {
+        cancelScrollInteraction();
+        lastAlignedKeyRef.current = null;
+      }
+    }
+  }, [value, cancelScrollInteraction]);
 
   const win = useMemo(() => rulerWindow(anchor, unit), [anchor, unit]);
 
@@ -134,18 +160,11 @@ export default function WeightRuler({
   useEffect(() => {
     if (prevUnitRef.current !== unit) {
       prevUnitRef.current = unit;
-      if (dragEndTimerRef.current) {
-        clearTimeout(dragEndTimerRef.current);
-        dragEndTimerRef.current = null;
-      }
-      isDraggingRef.current = false;
-      isMomentumRef.current = false;
-      setScrubbing(false);
+      cancelScrollInteraction();
       lastAlignedKeyRef.current = null;
-      setDragPreview(null);
       setAnchor(clampedForNeedle ?? fallbackAnchor);
     }
-  }, [unit, clampedForNeedle, fallbackAnchor, setScrubbing]);
+  }, [unit, clampedForNeedle, fallbackAnchor, cancelScrollInteraction]);
 
   const needleValue = dragPreview ?? clampedForNeedle ?? fallbackAnchor;
   const activeIndex = Math.max(0, Math.min(win.count - 1, Math.round((needleValue - win.start) / win.step)));
@@ -170,8 +189,16 @@ export default function WeightRuler({
   const commitValue = useCallback(
     (nextVal, { announce = false, recenterNearEdge = false } = {}) => {
       const clamped = clampWeight(nextVal, unit);
+      const startTick = dragStartTickRef.current;
+      dragStartTickRef.current = null;
       setDragPreview(null);
       setScrubbing(false);
+
+      // If a brush settled right back on its starting tick, do not overwrite a
+      // fine small-pet value (e.g. 0.03 kg) with the ruler's minimum tick.
+      if (hasTypedValue && startTick !== null && clamped === startTick) {
+        return;
+      }
 
       // Re-anchor window if the settled value sits near a non-boundary edge so
       // dragging can reach any weight beyond the initial ±6 kg / ±12 lb window.
@@ -187,6 +214,7 @@ export default function WeightRuler({
 
       const formatted = formatWeightValue(clamped);
       if (!hasTypedValue || Math.abs(parsed - clamped) > 0.001) {
+        lastExternalValueRef.current = formatted;
         onChange?.(formatted);
       }
       if (announce) {
@@ -203,11 +231,13 @@ export default function WeightRuler({
     }
     isDraggingRef.current = true;
     isMomentumRef.current = false;
+    dragStartTickRef.current = clampWeight(needleValue, unit);
     setScrubbing(true);
     lastMajorRef.current = Math.floor(needleValue);
-  }, [needleValue, setScrubbing]);
+  }, [needleValue, unit, setScrubbing]);
 
   const handleMomentumScrollBegin = useCallback(() => {
+    if (!isDraggingRef.current && !isMomentumRef.current && dragEndTimerRef.current === null) return;
     if (dragEndTimerRef.current) {
       clearTimeout(dragEndTimerRef.current);
       dragEndTimerRef.current = null;
@@ -232,6 +262,7 @@ export default function WeightRuler({
 
   const handleScrollEndDrag = useCallback(
     (e) => {
+      if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
       const offsetX = e.nativeEvent.contentOffset.x;
       // Wait briefly to see if a momentum flick follows; if not, commit right here.
@@ -248,6 +279,7 @@ export default function WeightRuler({
 
   const handleMomentumScrollEnd = useCallback(
     (e) => {
+      if (!isMomentumRef.current && !isDraggingRef.current) return;
       if (dragEndTimerRef.current) {
         clearTimeout(dragEndTimerRef.current);
         dragEndTimerRef.current = null;
@@ -260,12 +292,13 @@ export default function WeightRuler({
   );
 
   // Stepper buttons work on the real value across the full server range (up to
-  // 1000, with 0.01 fine step for tiny pets < 0.5) so out-of-ruler values never
-  // jump back into the ruler's clamp window.
-  const activeStep = hasTypedValue && parsed < 0.5 ? 0.01 : s.step;
+  // 1000, with 0.01 fine step for tiny pets < 0.5). Tapping ± mid-coast cancels
+  // momentum and steps from the live preview so a late momentum-end never clobbers it.
+  const activeStep = (dragPreview ?? (hasTypedValue ? parsed : fallbackAnchor)) < 0.5 ? 0.01 : s.step;
   const nudge = useCallback(
     (direction) => {
-      const base = hasTypedValue ? parsed : fallbackAnchor;
+      const base = dragPreview !== null ? dragPreview : hasTypedValue ? parsed : fallbackAnchor;
+      cancelScrollInteraction();
       const step = base < 0.5 || (direction < 0 && base <= 0.5) ? 0.01 : s.step;
       const rawNext = base + direction * step;
       const next = roundToStep(
@@ -275,12 +308,18 @@ export default function WeightRuler({
       Haptics.selectionAsync?.()?.catch?.(() => {});
       lastAlignedKeyRef.current = null;
       const needleNext = clampWeight(next, unit);
-      if (needleNext < win.start || needleNext > win.end) setAnchor(needleNext);
+      if (needleNext < win.start || needleNext > win.end) {
+        setAnchor(needleNext);
+      } else {
+        const idx = Math.max(0, Math.min(win.count - 1, Math.round((needleNext - win.start) / win.step)));
+        scrollRef.current?.scrollTo({ x: idx * TICK_GAP, animated: false });
+      }
       const formatted = formatWeightValue(next);
+      lastExternalValueRef.current = formatted;
       onChange?.(formatted);
       AccessibilityInfo.announceForAccessibility?.(`${formatted} ${unit}`);
     },
-    [hasTypedValue, parsed, fallbackAnchor, s.step, unit, win.start, win.end, onChange],
+    [dragPreview, hasTypedValue, parsed, fallbackAnchor, cancelScrollInteraction, s.step, unit, win.start, win.end, win.count, win.step, onChange],
   );
 
   const sidePad = Math.max(0, Math.floor((viewportWidth - TICK_GAP) / 2));

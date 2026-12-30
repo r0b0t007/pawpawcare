@@ -110,9 +110,9 @@ describe('WeightSparkline interactive inspection', () => {
 });
 
 describe('WeightRuler horizontal picker', () => {
-  test('clamps needle range and supports small-pet weights accurately', () => {
+  test('clamps needle range to server bounds and supports small-pet weights accurately', () => {
     expect(clampWeight(0.02, 'kg')).toBe(0.1);
-    expect(clampWeight(150, 'kg')).toBe(100);
+    expect(clampWeight(1500, 'kg')).toBe(1000);
     expect(clampWeight(12.34, 'kg')).toBe(12.3);
     expect(clampWeight(20.3, 'lbs')).toBe(20.4);
     const kgWin = rulerWindow(14.2, 'kg');
@@ -191,6 +191,19 @@ describe('WeightRuler horizontal picker', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith('14.8');
     expect(onScrubbingChange).toHaveBeenLastCalledWith(false);
+
+    // Stepper mid-coast cancels momentum and steps from live preview so late momentum-end cannot clobber it.
+    onChange.mockClear();
+    act(() => { scroll.props.onScrollBeginDrag(); });
+    act(() => { scroll.props.onScroll({ nativeEvent: { contentOffset: { x: Math.round((15.0 - win.start) / win.step) * 10 } } }); });
+    act(() => { scroll.props.onScrollEndDrag({ nativeEvent: { contentOffset: { x: Math.round((15.0 - win.start) / win.step) * 10 } } }); });
+    act(() => { scroll.props.onMomentumScrollBegin(); });
+    act(() => { buttons(tree)[1].props.onPress(); });
+    expect(onChange).toHaveBeenLastCalledWith('15.1');
+    expect(onScrubbingChange).toHaveBeenLastCalledWith(false);
+    // Late momentum-end after stepper cancellation is ignored.
+    act(() => { scroll.props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: restingOffset } } }); });
+    expect(onChange).toHaveBeenCalledTimes(1);
 
     act(() => tree.unmount());
     jest.useRealTimers();

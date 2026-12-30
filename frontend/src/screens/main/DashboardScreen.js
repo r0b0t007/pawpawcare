@@ -702,13 +702,13 @@ export default function DashboardScreen({ navigation }) {
                         </Text>
                       </View>
                     </View>
-                    {row.done ? (
+                    {row.done && !isDone(`dose-${row.med.id}`) ? (
                       <StatusPill status="ok" label={t('home.today.done')} style={[styles.rowPill, largeText && { alignSelf: 'flex-start' }]} />
                     ) : (
                       <Button
                         small
                         variant="soft"
-                        label={t('home.today.log')}
+                        label={isDone(`dose-${row.med.id}`) ? t('home.today.done') : t('home.today.log')}
                         icon="check"
                         disabled={isBusy(`dose-${row.med.id}`)}
                         completed={isDone(`dose-${row.med.id}`)}

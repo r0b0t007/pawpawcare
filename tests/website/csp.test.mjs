@@ -461,6 +461,12 @@ describe("script.js defensive guards and bfcache restore", () => {
     // puts viewTransitionName on the phone frame (keeping Dynamic Island intact), and never lets stale
     // transition callbacks overwrite the latest selection or clear the newer transition's name.
     const vt = buildHarness({ withViewTransitions: true });
+    // Modifier shortcuts like Alt+ArrowLeft (browser Back) must never be intercepted.
+    let altPrevented = false;
+    vt.tabs[0].dispatch("keydown", { key: "ArrowLeft", altKey: true, preventDefault: () => { altPrevented = true; } });
+    assert.equal(altPrevented, false);
+    assert.equal(vt.tabs[0].getAttribute("aria-selected"), "true");
+
     let prevented = false;
     vt.tabs[0].dispatch("keydown", { key: "ArrowRight", preventDefault: () => { prevented = true; } });
     assert.equal(prevented, true);
@@ -561,5 +567,14 @@ describe("script.js defensive guards and bfcache restore", () => {
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(transitions, ["/images/health.0c40cbca.webp"]);
     assert.equal(img.getAttribute("src"), "/images/health.0c40cbca.webp");
+
+    // Switching back to Today with a stalled decode falls back cleanly after the 180ms timeout.
+    tabs[0].dispatch("click");
+    await new Promise((r) => setTimeout(r, 220));
+    assert.deepEqual(transitions, ["/images/health.0c40cbca.webp", "/images/dashboard.ef1b5bd3.webp"]);
+    // Late decode resolution after timeout does not double-commit.
+    decoders.get("/images/dashboard.ef1b5bd3.webp")?.();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(transitions.length, 2);
   });
 });

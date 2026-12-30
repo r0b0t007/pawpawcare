@@ -12,9 +12,9 @@ import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { ui, motion } from '../../../theme';
 import { fmtFull, fmtMonth, fmtShort, parseDay } from '../../../utils/dates';
-import { formatDecimal } from '../../../utils/numbers';
 import { intlLocale, useLocale, useTranslation } from '../../../i18n';
 import { EASE_OUT } from '../../../components/motion';
+import { formatWeightValue } from '../../../components/WeightRuler';
 import { petProfileStyles as styles } from './petProfileStyles';
 
 // Month label when distinct across bars ('OCT', 'NOV'); when multiple logs fall
@@ -85,7 +85,7 @@ export default function WeightSparkline({ weights, unit = '' }) {
   const formatEntry = useCallback(
     (entry) => {
       if (!entry) return '';
-      const valText = unit ? `${formatDecimal(entry.value, 1)} ${unit}` : formatDecimal(entry.value, 1);
+      const valText = unit ? `${formatWeightValue(entry.value)} ${unit}` : formatWeightValue(entry.value);
       const date = entry.loggedAt ? parseDay(entry.loggedAt) : null;
       const dateText = date ? fmtFull(date) : '';
       return dateText ? `${valText} · ${dateText}` : valText;
@@ -206,7 +206,8 @@ export default function WeightSparkline({ weights, unit = '' }) {
         plotWidth.set(w);
       }}
     >
-      {/* Floating snapping tooltip above the bars; quiet scrub hint when idle. */}
+      {/* Floating snapping tooltip above the bars; keep the idle hint in layout
+          (invisible while inspecting) so the bars never jump vertically on wrap. */}
       <View
         style={styles.sparkTooltipTrack}
         accessible
@@ -216,6 +217,15 @@ export default function WeightSparkline({ weights, unit = '' }) {
             : t('petProfile.weight.sparklineA11y', { count: data.length })
         }
       >
+        {data.length > 1 ? (
+          <Text
+            style={[styles.sparkHint, inspected && { opacity: 0 }]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.25}
+          >
+            {t('petProfile.weight.scrubHint')}
+          </Text>
+        ) : null}
         {inspected ? (
           <Animated.View
             pointerEvents="none"
@@ -226,10 +236,6 @@ export default function WeightSparkline({ weights, unit = '' }) {
               {formatEntry(inspected)}
             </Text>
           </Animated.View>
-        ) : data.length > 1 ? (
-          <Text style={styles.sparkHint} maxFontSizeMultiplier={1.25}>
-            {t('petProfile.weight.scrubHint')}
-          </Text>
         ) : null}
       </View>
 
@@ -242,7 +248,7 @@ export default function WeightSparkline({ weights, unit = '' }) {
             const isDimmed = activeIndex !== null && i !== activeIndex;
             const date = d.loggedAt ? parseDay(d.loggedAt) : null;
             const barA11y = t('petProfile.weight.barA11y', {
-              value: formatDecimal(d.value, 1),
+              value: formatWeightValue(d.value),
               unit: unit || '',
               date: date ? fmtFull(date) : labels[i] || '',
             }).replace(/\s{2,}/g, ' ').trim();

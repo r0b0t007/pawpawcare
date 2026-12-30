@@ -236,6 +236,7 @@ if (heroSwitcher && heroPhoneImg) {
       selectHeroTab(tab);
     });
     tab.addEventListener('keydown', function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       var next = null;
       if (e.key === 'ArrowRight') next = heroTabs[(index + 1) % heroTabs.length];
       else if (e.key === 'ArrowLeft') next = heroTabs[(index - 1 + heroTabs.length) % heroTabs.length];

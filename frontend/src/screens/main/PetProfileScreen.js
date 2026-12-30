@@ -243,19 +243,27 @@ function PetProfileScreenBody({ navigation, route }) {
     return Number.isFinite(v) && v > 0 ? v : null;
   }, [pet?.weights, pet?.weightUnit]);
 
-  // Re-seed cleanly whenever the sheet opens or the pet's weight unit changes
-  // (e.g. after switching kg <-> lbs in Edit Pet) at stored precision up to 2
-  // decimals, and reset on close so stale drafts never carry across sessions.
+  // Re-seed ONLY when the sheet opens (false -> true) or when the pet's weight
+  // unit changes while open, so a background reload never clobbers what the user
+  // is typing, and the sheet never shrinks or clears mid-exit.
   const petWeightUnit = pet?.weightUnit || 'kg';
+  const latestWeightSeedRef = useRef(latestWeightSeed);
+  latestWeightSeedRef.current = latestWeightSeed;
+  const prevWeightOpenRef = useRef(false);
+  const prevWeightUnitRef = useRef(petWeightUnit);
   useEffect(() => {
-    if (weightSheet) {
+    const justOpened = weightSheet && !prevWeightOpenRef.current;
+    const unitChanged = prevWeightUnitRef.current !== petWeightUnit;
+    prevWeightOpenRef.current = weightSheet;
+    prevWeightUnitRef.current = petWeightUnit;
+    if (justOpened || (weightSheet && unitChanged)) {
       setWeightScrubbing(false);
-      setNewWeight({ value: latestWeightSeed !== null ? formatWeightValue(latestWeightSeed) : '' });
-    } else {
+      const seed = latestWeightSeedRef.current;
+      setNewWeight({ value: seed !== null ? formatWeightValue(seed) : '' });
+    } else if (!weightSheet) {
       setWeightScrubbing(false);
-      setNewWeight({ value: '' });
     }
-  }, [weightSheet, latestWeightSeed, petWeightUnit]);
+  }, [weightSheet, petWeightUnit]);
 
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -686,7 +694,7 @@ function PetProfileScreenBody({ navigation, route }) {
                       </Text>
                     ) : null}
                   </View>
-                  {done ? (
+                  {done && !isDone(med.id) ? (
                     <Text style={[type.secondary, { color: ui.success, fontFamily: 'PlusJakartaSans_600SemiBold' }]}>{t('petProfile.overview.given')}</Text>
                   ) : (
                     <Button
@@ -1331,15 +1339,13 @@ function PetProfileScreenBody({ navigation, route }) {
 
       {/* Log weight */}
       <Sheet scrollable visible={weightSheet} onClose={() => setWeightSheet(false)} title={t('petProfile.weight.title', { name: pet.name })}>
-        {weightSheet ? (
-          <WeightRuler
-            value={newWeight.value}
-            unit={wUnit}
-            seedValue={latestWeight?.value}
-            onChange={(v) => setNewWeight({ value: v })}
-            onScrubbingChange={setWeightScrubbing}
-          />
-        ) : null}
+        <WeightRuler
+          value={newWeight.value}
+          unit={wUnit}
+          seedValue={latestWeight?.value}
+          onChange={(v) => setNewWeight({ value: v })}
+          onScrubbingChange={setWeightScrubbing}
+        />
         <View style={styles.inlineAddRow}>
           <TextInput
             style={[styles.input, { flex: 1 }]}
@@ -1349,6 +1355,7 @@ function PetProfileScreenBody({ navigation, route }) {
             value={newWeight.value}
             onChangeText={(v) => setNewWeight({ value: v })}
             keyboardType="decimal-pad"
+            selectTextOnFocus
           />
           <View style={styles.unitBox}>
             <Text style={styles.unitText}>{wUnit}</Text>
