@@ -15,6 +15,7 @@ import { petById } from '../../utils/pets';
 import { reminderKind } from '../../utils/reminders';
 import { useToday } from '../../hooks/useToday';
 import { useInFlight } from '../../hooks/useInFlight';
+import { useNotificationPermission } from '../../hooks/useNotificationPermission';
 import { useNotificationsPrompt } from '../../hooks/useNotificationsPrompt';
 import { useTickAt } from '../../hooks/useTickAt';
 import { ui, type, radii, motion, elevation, photos, vaultColors } from '../../theme';
@@ -107,15 +108,36 @@ export default function HealthHubScreen({ navigation }) {
   const [filter, setFilter] = useState('all');
   // The Health tab stays mounted — "today" must roll over at midnight.
   const today = useToday();
+  const { status: notifPermission } = useNotificationPermission();
   // Whether local reminder notifications are on (Profile → "Care reminders").
   // null while loading — no delivery pill is shown until we know the truth.
+  // Refresh on focus too: Health stays mounted under the tab bar while the
+  // user toggles Care reminders on Profile.
   const [remindersPrefOn, setRemindersPrefOn] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    getPref('careReminders', true).then((v) => { if (alive) setRemindersPrefOn(!!v); });
-    return () => { alive = false; };
-  }, []);
+    const loadPref = () => {
+      getPref('careReminders', true).then((v) => { if (alive) setRemindersPrefOn(!!v); });
+    };
+    loadPref();
+    const unsub = navigation?.addListener?.('focus', loadPref);
+    return () => {
+      alive = false;
+      unsub?.();
+    };
+  }, [navigation]);
+
+  // Honest delivery state: local notifications can fire only when BOTH the
+  // in-app Care reminders toggle is on AND the OS has granted notification
+  // permission. Stay null while either value is still loading so we never
+  // flash a false "Scheduled" or "Notifications off" badge.
+  const remindersScheduled =
+    remindersPrefOn === false
+      ? false
+      : remindersPrefOn === null || notifPermission === 'unknown'
+        ? null
+        : notifPermission === 'granted';
   const [sheetOpen, setSheetOpen] = useState(false);
   const [recType, setRecType] = useState('vaccine');
   const [recPetId, setRecPetId] = useState(null);
@@ -347,8 +369,8 @@ export default function HealthHubScreen({ navigation }) {
               ) : item.dueSoon ? (
                 <StatusPill status="due" label={t('health.dueWhen', { when: relativeDay(item.date, today) })} style={{ marginTop: 6 }} />
               ) : null}
-              {item.isReminder && remindersPrefOn !== null && (
-                remindersPrefOn ? (
+              {item.isReminder && remindersScheduled !== null && (
+                remindersScheduled ? (
                   <View style={[styles.deliveryPill, { backgroundColor: ui.successTint }]}>
                     <MaterialCommunityIcons name="bell-check-outline" size={11} color={ui.success} />
                     <Text style={[styles.deliveryPillText, { color: ui.success }]}>
@@ -356,7 +378,8 @@ export default function HealthHubScreen({ navigation }) {
                     </Text>
                   </View>
                 ) : (
-                  // Honest state: local scheduling is off, so no notification
+                  // Honest state: either Care reminders is off or OS
+                  // notification permission isn't granted, so no notification
                   // will fire — never fake reassurance.
                   <View style={[styles.deliveryPill, { backgroundColor: ui.track }]}>
                     {/* sub, not subtle: subtle on track is under 4.5:1 */}
@@ -471,7 +494,7 @@ export default function HealthHubScreen({ navigation }) {
             <View key={sec.id}>
               <View style={[styles.sectionHeadRow, largeText && styles.sectionHeadRowLarge]}>
                 <Text style={[type.sectionLabel, { color: ui.subtle }]}>{sec.label}</Text>
-                {si === firstReminderSectionIdx && remindersPrefOn === true && (
+                {si === firstReminderSectionIdx && remindersScheduled === true && (
                   <View style={styles.deviceCaption}>
                     <MaterialCommunityIcons name="cellphone-check" size={12} color={ui.sub} />
                     <Text style={styles.deviceCaptionText}>{t('health.scheduledOnDevice')}</Text>
