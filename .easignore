@@ -31,6 +31,7 @@ node_modules/
 /frontend/dist/
 /frontend/dist-ci/
 /frontend/web-build/
+/frontend/fastlane/
 /frontend/modules/*/android/build/
 
 # Signing credentials & secrets — NEVER upload

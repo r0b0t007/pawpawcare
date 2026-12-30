@@ -87,3 +87,47 @@ test('Latin American Spanish is the Spain copy with Spain-only words swapped', (
   expect(latam).not.toMatch(/\bcoste\b/);
   expect(latam).toBe(spain.replace('el coste', 'el costo'));
 });
+
+function readPngHeader(filePath) {
+  const buf = fs.readFileSync(filePath);
+  expect(buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+  return {
+    width: buf.readUInt32BE(16),
+    height: buf.readUInt32BE(20),
+    colorType: buf.readUInt8(25), // 2 = RGB (no alpha), 6 = RGBA
+    bytes: buf.length,
+  };
+}
+
+test('Google Play graphics meet exact Console pixel, format, and size specs', () => {
+  const imagesDir = path.join(FRONTEND, 'fastlane', 'metadata', 'android', 'en-US', 'images');
+
+  const icon = readPngHeader(path.join(imagesDir, 'icon.png'));
+  expect(icon.width).toBe(512);
+  expect(icon.height).toBe(512);
+  expect(icon.colorType).toBe(6); // 32-bit PNG (Play Console spec)
+  expect(icon.bytes).toBeLessThanOrEqual(1024 * 1024);
+
+  const feature = readPngHeader(path.join(imagesDir, 'featureGraphic.png'));
+  expect(feature.width).toBe(1024);
+  expect(feature.height).toBe(500);
+  expect(feature.colorType).toBe(2); // 24-bit PNG without alpha
+  expect(feature.bytes).toBeLessThanOrEqual(15 * 1024 * 1024);
+
+  const shotsDir = path.join(imagesDir, 'phoneScreenshots');
+  const allEntries = fs.readdirSync(shotsDir).filter((f) => !f.startsWith('.')).sort();
+  expect(allEntries.every((f) => f.endsWith('.png'))).toBe(true);
+  const shots = allEntries;
+  expect(shots.length).toBeGreaterThanOrEqual(2);
+  expect(shots.length).toBeLessThanOrEqual(8);
+  for (const shot of shots) {
+    const info = readPngHeader(path.join(shotsDir, shot));
+    const shortest = Math.min(info.width, info.height);
+    const longest = Math.max(info.width, info.height);
+    expect(info.colorType).toBe(2); // 24-bit PNG without alpha
+    expect(shortest).toBeGreaterThanOrEqual(1080);
+    expect(longest).toBeLessThanOrEqual(3840);
+    expect(longest / shortest).toBeLessThanOrEqual(2.0);
+    expect(info.bytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+  }
+});
