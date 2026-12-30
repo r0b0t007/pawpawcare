@@ -1315,7 +1315,7 @@
       "done": "Fait",
       "nothingToday": "Rien à donner aujourd'hui",
       "nothingTodaySub": "Ajoutez un médicament quotidien et nous vous le rappellerons à l'heure.",
-      "scheduledMedsInHealth": "Les traitements planifiés sont dans Santé.",
+      "scheduledMedsInHealth": "Les autres médicaments sont dans Santé.",
       "add": "Ajouter",
       "couldntLoadVaccines": "Impossible de charger les vaccins",
       "vaccinesOnRecord_one": "{{count}} vaccin enregistré",

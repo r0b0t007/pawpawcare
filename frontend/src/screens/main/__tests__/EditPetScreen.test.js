@@ -271,4 +271,22 @@ describe('extended pet profile fields', () => {
     expect(weightInput.props.value).toBe('28,4');
     act(() => tree.unmount());
   });
+
+  test('does not send weight when switching language between mount and save without editing weight', async () => {
+    mockPets = [{ id: 'p1', name: 'Milo', type: 'dog', weight: '28.4', weightUnit: 'kg', color: '#ffddb8', ownerId: 'u1' }];
+    const tree = render();
+
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+
+    const saveBtn = tree.root.find((n) => n.props.label === i18n.t('editPet.saveChanges') && typeof n.props.onPress === 'function');
+    await act(async () => {
+      await saveBtn.props.onPress();
+    });
+
+    expect(mockUpdatePet).toHaveBeenCalledTimes(1);
+    expect(mockUpdatePet.mock.calls[0][1]).not.toHaveProperty('weight');
+    act(() => tree.unmount());
+  });
 });

@@ -339,7 +339,7 @@ describe('deep-linked add sheets and weight chart labels', () => {
         );
       });
       const shown = texts(tree);
-      expect(shown).toContain('Scheduled meds are in Health.');
+      expect(shown).toContain('Other meds are in Health.');
       expect(shown).not.toContain("Add a daily med and we'll nudge you on time.");
     } finally {
       act(() => tree?.unmount());

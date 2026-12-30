@@ -99,6 +99,10 @@ export const daysOverdue = (dueDate, today = new Date()) => Math.max(1, -dayDiff
 export const overdueLabel = (dueDate, today = new Date()) =>
   t('dates.overdue', { count: daysOverdue(dueDate, today) });
 
+// Upper bound (in days) where relativeDay() returns a relative phrase
+// ("in 3 weeks") rather than a calendar date ("on Dec 25").
+export const RELATIVE_DAY_LIMIT_DAYS = 56;
+
 // "yesterday" / "today" / "tomorrow" / "in 8 days" / "in 3 weeks" / "on Dec 3":
 // relative first; the exact date lives in the row's secondary line. Past
 // dates say so — never "today" for something that already happened.
@@ -110,7 +114,7 @@ export const relativeDay = (date, today = new Date()) => {
   if (n === 0) return t('dates.today');
   if (n === 1) return t('dates.tomorrow');
   if (n < 14) return t('dates.inDays', { count: n });
-  if (n < 56) return t('dates.inWeeks', { count: Math.round(n / 7) });
+  if (n < RELATIVE_DAY_LIMIT_DAYS) return t('dates.inWeeks', { count: Math.round(n / 7) });
   return t('dates.onDayMonth', { day: date.getDate(), month: monthName(date) });
 };
 

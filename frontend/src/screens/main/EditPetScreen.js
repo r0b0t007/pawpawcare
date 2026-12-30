@@ -59,8 +59,9 @@ export default function EditPetScreen({ navigation, route }) {
   const pet = pets.find((p) => p.id === petId);
   const isOwner = isPetOwner(pet, user);
 
-  const initialWeight = pet?.weight != null && pet.weight !== ''
-    ? formatDecimal(pet.weight, { min: 0, max: 2 })
+  const initialWeightNum = pet?.weight != null && pet.weight !== '' ? parseDecimal(pet.weight) : null;
+  const initialWeight = initialWeightNum != null && Number.isFinite(initialWeightNum)
+    ? formatDecimal(initialWeightNum, { min: 0, max: 2 })
     : '';
   const [form, setForm] = useState({
     name: pet?.name || '',
@@ -144,9 +145,13 @@ export default function EditPetScreen({ navigation, route }) {
         color: form.color,
         avatarUrl: form.avatarUrl,
       };
-      // Only send weight when edited so saving name/breed doesn't create a
+      // Only send weight when numerically changed so saving name/breed (or
+      // switching language while this screen stays mounted) never creates a
       // duplicate server-side weight log entry.
-      if (trimmedWeight !== initialWeight) {
+      const weightChanged = trimmedWeight === ''
+        ? initialWeightNum !== null
+        : initialWeightNum === null || parseDecimal(trimmedWeight) !== initialWeightNum;
+      if (weightChanged) {
         updates.weight = trimmedWeight;
       }
       const saved = await updatePet(petId, updates);

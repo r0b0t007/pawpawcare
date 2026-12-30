@@ -1268,7 +1268,7 @@
       "done": "Done",
       "nothingToday": "Nothing to give today",
       "nothingTodaySub": "Add a daily med and we'll nudge you on time.",
-      "scheduledMedsInHealth": "Scheduled meds are in Health.",
+      "scheduledMedsInHealth": "Other meds are in Health.",
       "add": "Add",
       "couldntLoadVaccines": "Couldn't load vaccines",
       "vaccinesOnRecord_one": "{{count}} vaccine on record",

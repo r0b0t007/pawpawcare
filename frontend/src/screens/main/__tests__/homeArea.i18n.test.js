@@ -171,6 +171,21 @@ test('Health pet filter shows reminders for the selected pet', async () => {
   expect(shownMilo).not.toContain('Order pet food');
 });
 
+test('Health keeps calendar date visible on far-off one-off reminders while omitting duplicate date on vaccines', async () => {
+  mockStore.pets = [{
+    ...BISCUIT,
+    vaccinations: [{ id: 'v-far', name: 'Annual Rabies', dueDate: '2027-12-25', status: 'upcoming' }],
+  }];
+  mockStore.reminders = [
+    { id: 'r-far', pet_id: 'p1', title: 'Dental checkup reminder', enabled: true, type: 'custom', schedule_type: 'once', next_fire_at: '2027-03-12T09:00:00' },
+  ];
+  const shown = await render(<HealthHubScreen navigation={navigation} />);
+  expect(shown).toContain('Dental checkup reminder');
+  expect(shown.some((s) => /Mar 12, 2027/.test(s))).toBe(true);
+  expect(shown.some((s) => /Dec 25, 2027/.test(s))).toBe(true);
+  expect(shown.some((s) => /^on Dec 25$/i.test(s))).toBe(false);
+});
+
 test('Vaccines', async () => {
   const shown = await render(<VaccinationTrackerScreen navigation={navigation} route={{ params: { petId: 'p1' } }} />);
   expect(shown).toContain('Rabies needs booking');
