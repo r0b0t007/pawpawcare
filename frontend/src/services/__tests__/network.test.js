@@ -91,21 +91,24 @@ describe('network reachability & OfflineBanner', () => {
   });
 
   test('degrades cleanly to online when NetInfo native module is unavailable', async () => {
+    const missingFactory = jest.fn(() => {
+      throw new Error('Cannot find native module RNCNetInfo');
+    });
+    jest.resetModules();
     let isolatedReact;
     let IsolatedRenderer;
     let isolatedWire;
     let IsolatedBanner;
 
     jest.isolateModules(() => {
-      jest.doMock('@react-native-community/netinfo', () => {
-        throw new Error('Cannot find native module RNCNetInfo');
-      });
+      jest.doMock('@react-native-community/netinfo', missingFactory);
       isolatedReact = require('react');
       IsolatedRenderer = require('react-test-renderer');
       ({ wireQueryOnlineManager: isolatedWire } = require('../network'));
       IsolatedBanner = require('../../components/OfflineBanner').default;
     });
 
+    expect(missingFactory).toHaveBeenCalledTimes(1);
     expect(() => isolatedWire()).not.toThrow();
     let tree;
     await IsolatedRenderer.act(async () => {

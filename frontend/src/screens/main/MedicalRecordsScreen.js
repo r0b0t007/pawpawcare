@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, TextInput,
-  RefreshControl, ActivityIndicator, Linking,
+  RefreshControl, ActivityIndicator, Linking, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
-import { pickRecordImage } from '../../services/imagePicker';
+import { pickRecordDocument, pickRecordImage } from '../../services/imagePicker';
 import { track } from '../../services/analytics';
 import { appliedToastText, buildExtractionPayload, extractionCount } from '../../utils/extraction';
 import { fmtClock, fmtDay, fmtFull, relativeDay } from '../../utils/dates';
@@ -685,8 +685,14 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
   );
 }
 
+function isPdfFile(file) {
+  return file?.mimeType === 'application/pdf' || /\.pdf$/i.test(file?.name || '');
+}
+
 function DocumentModal({ visible, onClose, onSave }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const stackPickers = fontScale >= 1.3;
   const [file, setFile] = useState(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('lab');
@@ -701,14 +707,28 @@ function DocumentModal({ visible, onClose, onSave }) {
   const reset = () => { setFile(null); setTitle(''); setCategory('lab'); setError(null); setFailed(false); };
   const close = () => { reset(); onClose(); };
 
-  const pick = async () => {
-    setError(null);
-    const res = await pickRecordImage();
-    if (res.error) { setError(res.error === 'permission' ? t('records.doc.permission') : t('records.doc.pickFailed')); return; }
+  const applyPickResult = (res) => {
+    if (res.error) {
+      if (res.error === 'permission') setError(t('records.doc.permission'));
+      else if (res.error === 'too_large') setError(t('records.doc.tooLarge'));
+      else if (res.error === 'unavailable') setError(t('records.doc.filePickerUnavailable'));
+      else setError(t('records.doc.pickFailed'));
+      return;
+    }
     if (res.canceled) return;
     setFile(res);
     setFailed(false); // a new file is a fresh attempt, not a retry
     if (!title) setTitle(t('records.doc.defaultTitle', { category: docMeta(category).label }));
+  };
+
+  const pickPhoto = async () => {
+    setError(null);
+    applyPickResult(await pickRecordImage());
+  };
+
+  const pickFile = async () => {
+    setError(null);
+    applyPickResult(await pickRecordDocument());
   };
 
   const save = () => {
@@ -729,6 +749,8 @@ function DocumentModal({ visible, onClose, onSave }) {
     });
   };
 
+  const pdfPicked = isPdfFile(file);
+
   return (
     <FormSheet
       visible={visible}
@@ -744,15 +766,50 @@ function DocumentModal({ visible, onClose, onSave }) {
       {failed && !busy && (
         <Banner icon="alert-circle-outline" tone="danger" text={t('records.doc.uploadFailed')} />
       )}
-      <Pressable
-        style={({ pressed }) => [styles.fileBtn, file && styles.fileBtnPicked, pressed && { backgroundColor: ui.pressTint }]}
-        onPress={pick}
-        accessibilityRole="button"
-        accessibilityLabel={file ? t('records.doc.chosenA11y', { name: file.name }) : t('records.doc.choose')}
-      >
-        <MaterialCommunityIcons name={file ? 'check-circle' : 'image-plus'} size={22} color={file ? ui.success : ui.accent} />
-        <Text style={styles.fileBtnText} numberOfLines={1}>{file ? file.name : t('records.doc.choose')}</Text>
-      </Pressable>
+      {file ? (
+        <View style={[styles.fileBtn, styles.fileBtnPicked]}>
+          <MaterialCommunityIcons
+            name={pdfPicked ? 'file-pdf-box' : 'check-circle'}
+            size={22}
+            color={ui.success}
+          />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.fileBtnPickedText} numberOfLines={1}>{file.name}</Text>
+            {!!file.size && (
+              <Text style={styles.fileBtnMeta}>{fmtSize(file.size)}</Text>
+            )}
+          </View>
+          <Pressable
+            onPress={() => { setFile(null); setFailed(false); }}
+            hitSlop={hit}
+            accessibilityRole="button"
+            accessibilityLabel={t('records.doc.clearFileA11y')}
+            style={({ pressed }) => [styles.clearFileBtn, pressed && { opacity: motion.pressOpacity }]}
+          >
+            <MaterialCommunityIcons name="close" size={18} color={ui.sub} />
+          </Pressable>
+        </View>
+      ) : null}
+      <View style={[styles.pickRow, stackPickers && { flexDirection: 'column' }, file && { marginTop: 10 }]}>
+        <Pressable
+          style={({ pressed }) => [styles.fileBtn, !stackPickers && { flex: 1 }, pressed && { backgroundColor: ui.pressTint }]}
+          onPress={pickPhoto}
+          accessibilityRole="button"
+          accessibilityLabel={t('records.doc.choosePhoto')}
+        >
+          <MaterialCommunityIcons name="image-plus" size={20} color={ui.accent} />
+          <Text style={styles.fileBtnText} numberOfLines={2}>{t('records.doc.choosePhoto')}</Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.fileBtn, !stackPickers && { flex: 1 }, pressed && { backgroundColor: ui.pressTint }]}
+          onPress={pickFile}
+          accessibilityRole="button"
+          accessibilityLabel={t('records.doc.chooseFile')}
+        >
+          <MaterialCommunityIcons name="file-pdf-box" size={20} color={ui.accent} />
+          <Text style={styles.fileBtnText} numberOfLines={2}>{t('records.doc.chooseFile')}</Text>
+        </Pressable>
+      </View>
       <TextField
         label={t('records.doc.title')}
         style={{ marginTop: 12 }}
@@ -1114,12 +1171,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: ui.ink,
   },
+  pickRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   fileBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 18,
+    paddingVertical: 14,
     paddingHorizontal: 14,
+    minHeight: 52,
     borderRadius: radii.control,
     borderWidth: 1.5,
     borderColor: ui.faint,
@@ -1128,6 +1190,9 @@ const styles = StyleSheet.create({
   },
   fileBtnPicked: { borderStyle: 'solid', borderColor: ui.successBorder, backgroundColor: ui.successTint },
   fileBtnText: { ...type.rowTitle, color: ui.sub, flex: 1 },
+  fileBtnPickedText: { ...type.rowTitle, color: ui.ink },
+  fileBtnMeta: { ...type.secondary, color: ui.sub, marginTop: 1 },
+  clearFileBtn: { padding: 4 },
   fieldLabel: { color: ui.subtle, marginTop: 18, marginBottom: 8 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 
