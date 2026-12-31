@@ -131,7 +131,7 @@ export default function Button({
           <MaterialCommunityIcons name={effectiveIcon} size={16} color={v.text.color} />
         </Animated.View>
       ) : null}
-      <Text style={[{ fontSize, lineHeight: fontSize + 4 }, v.text]}>{label}</Text>
+      <Text style={[{ fontSize, lineHeight: fontSize + 6 }, v.text]}>{label}</Text>
     </AnimatedPressable>
   );
 }

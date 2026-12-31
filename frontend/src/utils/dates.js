@@ -50,6 +50,10 @@ export const parseDay = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T12
 // 'Oct 14' — '—' rather than "Invalid Date" if a malformed date slips through.
 export const fmtShort = (date) => (isValid(date) ? fmtDate(date, { month: 'short', day: 'numeric' }) : '—');
 
+// '10/14' (en-US) or '14/10' (fr-FR, es-ES) — compact single-line chart axis
+// labels that fit 6-bar charts on 360dp screens in every locale without wrapping.
+export const fmtNumericShort = (date) => (isValid(date) ? fmtDate(date, { month: 'numeric', day: 'numeric' }) : '—');
+
 // 'Oct 14, 2026' — when the year matters (birthdays, logs).
 export const fmtFull = (date) =>
   isValid(date) ? fmtDate(date, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';

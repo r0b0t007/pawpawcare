@@ -83,8 +83,8 @@ export const petProfileStyles = StyleSheet.create({
   tileLarge: { flex: 0 },
   tileChip: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   rowChip: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  tileTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, color: ui.ink },
-  tileValue: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, lineHeight: 16, color: ui.sub, marginTop: 1 },
+  tileTitle: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 14, lineHeight: 20, color: ui.ink },
+  tileValue: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, lineHeight: 18, color: ui.sub, marginTop: 1 },
 
   block: { marginHorizontal: 24, marginBottom: 18 },
   sectionLabel: {
@@ -95,8 +95,8 @@ export const petProfileStyles = StyleSheet.create({
   },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardLabel: { ...type.sectionLabel, color: ui.subtle },
-  trendText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12 },
-  insightText: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12.5, color: ui.sub },
+  trendText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 12, lineHeight: 18 },
+  insightText: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12.5, lineHeight: 19, color: ui.sub },
   notableFlag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   notableText: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 12, color: ui.warnText, flex: 1 },
   sparkTooltipTrack: {
@@ -116,11 +116,13 @@ export const petProfileStyles = StyleSheet.create({
   sparkTooltipText: {
     fontFamily: 'PlusJakartaSans_600SemiBold',
     fontSize: 11.5,
+    lineHeight: 16,
     color: ui.background,
   },
   sparkHint: {
     fontFamily: 'PlusJakartaSans_400Regular',
     fontSize: 11.5,
+    lineHeight: 16,
     color: ui.sub,
   },
   sparkRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 48 },
@@ -153,7 +155,7 @@ export const petProfileStyles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: 'PlusJakartaSans_600SemiBold',
     fontSize: 11,
-    lineHeight: 13,
+    lineHeight: 15,
     color: ui.sub,
   },
   sparkLabelTextActive: {

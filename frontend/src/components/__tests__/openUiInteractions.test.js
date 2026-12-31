@@ -37,14 +37,14 @@ jest.mock('expo-haptics', () => ({
 import React from 'react';
 import { AccessibilityInfo, ScrollView, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
-import WeightSparkline from '../../screens/main/petProfile/WeightSparkline';
+import WeightSparkline, { sparklineLabels } from '../../screens/main/petProfile/WeightSparkline';
 import WeightRuler, { clampWeight, rulerWindow } from '../WeightRuler';
 import Button from '../Button';
 import NotificationPreviewCard from '../NotificationPreviewCard';
 import ConfirmDialog from '../ConfirmDialog';
 import DocumentReadProgress from '../DocumentReadProgress';
 import { useCompletedPulse } from '../../hooks/useCompletedPulse';
-import { ui } from '../../theme';
+import { ui, type } from '../../theme';
 
 const flat = (node) =>
   (node.children || []).map((c) => (typeof c === 'string' ? c : flat(c))).join('');
@@ -106,6 +106,46 @@ describe('WeightSparkline interactive inspection', () => {
     expect(buttons(tree)).toHaveLength(1);
     announce.mockRestore();
     act(() => tree.unmount());
+  });
+
+  test('sparklineLabels uses one consistent compact single-line format across EN, FR, and ES', async () => {
+    const i18n = require('../../i18n').default;
+    const prev = i18n.language;
+    const mixedEntries = [
+      { loggedAt: '2026-10-31' },
+      { loggedAt: '2026-12-01' },
+      { loggedAt: '2026-12-28' },
+      { loggedAt: '2026-12-31' },
+    ];
+    const distinctEntries = [
+      { loggedAt: '2026-08-10' },
+      { loggedAt: '2026-09-12' },
+      { loggedAt: '2026-10-15' },
+    ];
+    try {
+      await act(async () => { await i18n.changeLanguage('en'); });
+      expect(sparklineLabels(distinctEntries)).toEqual(['AUG', 'SEP', 'OCT']);
+      expect(sparklineLabels(mixedEntries)).toEqual(['10/31', '12/1', '12/28', '12/31']);
+
+      await act(async () => { await i18n.changeLanguage('fr'); });
+      const frMixed = sparklineLabels(mixedEntries);
+      expect(frMixed).toEqual(['31/10', '01/12', '28/12', '31/12']);
+      expect(frMixed.every((l) => !l.includes('\n') && l.length <= 5)).toBe(true);
+
+      await act(async () => { await i18n.changeLanguage('es'); });
+      const esMixed = sparklineLabels(mixedEntries);
+      expect(esMixed).toEqual(['31/10', '1/12', '28/12', '31/12']);
+      expect(esMixed.every((l) => !l.includes('\n') && l.length <= 5)).toBe(true);
+    } finally {
+      await act(async () => { await i18n.changeLanguage(prev); });
+    }
+  });
+
+  test('typography scale keeps descender-safe lineHeight ratios for 200% font scaling', () => {
+    const tightTokens = Object.entries(type)
+      .filter(([, style]) => style.lineHeight / style.fontSize < 1.29)
+      .map(([token, style]) => `${token} (${style.lineHeight}/${style.fontSize})`);
+    expect(tightTokens).toEqual([]);
   });
 });
 
