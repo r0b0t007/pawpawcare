@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet, useWindowDimensions,
+  Platform, View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeOut } from 'react-native-reanimated';
+import Animated, { FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
@@ -144,6 +144,11 @@ export default function HealthHubScreen({ navigation }) {
   const [recName, setRecName] = useState('');
   const [recDate, setRecDate] = useState(defaultDueDate);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const reduced = useReducedMotion();
+  const sheetScrollRef = useRef(null);
+  const dueDateBottomRef = useRef(0);
+  const pendingPickerScrollRef = useRef(false);
+  const lastScrolledHeightRef = useRef(0);
 
   // Memoised: a fresh filtered array every render would rerun the grouping
   // below on every keystroke and busy toggle.
@@ -273,8 +278,24 @@ export default function HealthHubScreen({ navigation }) {
     setRecPetId(filter !== 'all' ? filter : pets[0].id);
     setRecName('');
     setRecDate(defaultDueDate());
+    pendingPickerScrollRef.current = false;
+    lastScrolledHeightRef.current = 0;
     setShowDatePicker(false);
     setSheetOpen(true);
+  };
+
+  const openDatePicker = () => {
+    if (showDatePicker) {
+      if (Platform.OS === 'ios') {
+        sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
+      }
+      return;
+    }
+    if (Platform.OS === 'ios') {
+      lastScrolledHeightRef.current = 0;
+      pendingPickerScrollRef.current = true;
+    }
+    setShowDatePicker(true);
   };
 
   // One record per tap: the in-flight guard is a ref, so two taps in one
@@ -583,9 +604,23 @@ export default function HealthHubScreen({ navigation }) {
         <Button pill icon="plus" label={t('health.addRecord')} onPress={openSheet} style={styles.fab} />
       )}
 
+      {(() => {
+        const scrollAction = largeText || (Platform.OS === 'ios' && showDatePicker);
+        const sheetAction = recType === 'vaccine' ? (
+          <Button
+            label={t('health.sheet.saveOn', { date: fmtShort(recDate) })}
+            onPress={saveVaccine}
+            disabled={!recName.trim() || isBusy('record')}
+          />
+        ) : (
+          <Button label={t('health.sheet.continue')} onPress={continueElsewhere} />
+        );
+        return (
       <Sheet
         visible={sheetOpen}
         onClose={() => {
+          pendingPickerScrollRef.current = false;
+          lastScrolledHeightRef.current = 0;
           setShowDatePicker(false);
           setSheetOpen(false);
         }}
@@ -593,10 +628,25 @@ export default function HealthHubScreen({ navigation }) {
         style={{ maxHeight: '88%' }}
       >
         <ScrollView
+          ref={sheetScrollRef}
           style={{ flexShrink: 1 }}
           contentContainerStyle={{ gap: 14 }}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator
+          onScrollBeginDrag={() => {
+            pendingPickerScrollRef.current = false;
+          }}
+          onContentSizeChange={(_w, contentHeight) => {
+            if (
+              Platform.OS === 'ios'
+              && pendingPickerScrollRef.current
+              && showDatePicker
+              && contentHeight !== lastScrolledHeightRef.current
+            ) {
+              lastScrolledHeightRef.current = contentHeight;
+              sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
+            }
+          }}
         >
         <View>
           <Text style={[type.sectionLabel, styles.fieldLabel, { color: ui.subtle }]}>{t('health.sheet.type')}</Text>
@@ -640,7 +690,12 @@ export default function HealthHubScreen({ navigation }) {
                 onChangeText={setRecName}
               />
             </View>
-            <Pressable accessibilityRole="button" style={styles.dateRow} onPress={() => setShowDatePicker(true)}>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.dateRow}
+              onPress={openDatePicker}
+              onLayout={(e) => { dueDateBottomRef.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}
+            >
               <MaterialCommunityIcons name="calendar-blank-outline" size={18} color={ui.accent} />
               <Text style={styles.dateText}>
                 {t('health.sheet.dueDate', { date: fmtDate(recDate, { weekday: 'short', month: 'short', day: 'numeric' }) })}
@@ -654,7 +709,10 @@ export default function HealthHubScreen({ navigation }) {
               inline
               minimumDate={new Date()}
               onConfirm={setRecDate}
-              onClose={() => setShowDatePicker(false)}
+              onClose={() => {
+                pendingPickerScrollRef.current = false;
+                setShowDatePicker(false);
+              }}
             />
           </>
         ) : (
@@ -666,18 +724,13 @@ export default function HealthHubScreen({ navigation }) {
                 : t('health.sheet.weightHint', { name: recPet?.name ?? t('health.sheet.thePet') })}
           </Text>
         )}
-        </ScrollView>
 
-        {recType === 'vaccine' ? (
-          <Button
-            label={t('health.sheet.saveOn', { date: fmtShort(recDate) })}
-            onPress={saveVaccine}
-            disabled={!recName.trim() || isBusy('record')}
-          />
-        ) : (
-          <Button label={t('health.sheet.continue')} onPress={continueElsewhere} />
-        )}
+        {scrollAction ? sheetAction : null}
+        </ScrollView>
+        {!scrollAction ? sheetAction : null}
       </Sheet>
+        );
+      })()}
       {notificationsPrompt}
     </SafeAreaView>
   );

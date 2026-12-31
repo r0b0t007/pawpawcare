@@ -68,10 +68,9 @@ export const parseDecimal = (input) => {
 
 /**
  * The count to pass to a plural string for a possibly fractional number.
- * Hermes has no Intl.PluralRules, so i18next only knows "1 is one, the rest
- * is other" there; this picks the same form on every engine: in French a
- * value below 2 is singular ("1,5 an"), elsewhere a fraction is plural
- * ("1,5 años", "1.5 years").
+ * Maps fractional counts to an integer representative so every engine picks
+ * the same form: in French a value below 2 is singular ("1,5 an"), elsewhere
+ * a fraction is plural ("1,5 años", "1.5 years").
  */
 export const pluralCount = (n, lng = currentLocale()) => {
   if (Number.isInteger(n)) return n;

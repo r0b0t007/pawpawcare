@@ -42,10 +42,11 @@ jest.mock('../../../context/DataContext', () => ({
 }));
 
 import React from 'react';
-import { Text } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import VaccinationTrackerScreen from '../VaccinationTrackerScreen';
 import { showToast } from '../../../components/Toast';
+import { TextField } from '../../../components';
 
 const navigation = { goBack: jest.fn(), navigate: jest.fn(), setParams: jest.fn() };
 const flat = (node) => (node.children || []).map((c) => (typeof c === 'string' ? c : flat(c))).join('');
@@ -168,5 +169,105 @@ test('omits redundant right-hand relative date when a vaccine is 56+ days away',
   const shown = texts(tree);
   expect(shown.some((s) => /Due.*2029/.test(s))).toBe(true);
   expect(shown.some((s) => /^on Dec 25$/i.test(s))).toBe(false);
+  act(() => tree.unmount());
+});
+
+test('reschedule sheet keeps picker and Save inside a scrollable view, avoids name autoFocus, and scrolls to the inline picker on iOS only', () => {
+  const originalOS = Platform.OS;
+  const setOS = (os) => Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+  let tree;
+  try {
+    setOS('ios');
+    act(() => {
+      tree = TestRenderer.create(
+        <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
+      );
+    });
+
+    const rescheduleBtn = tree.root.find(
+      (n) => n.props.accessibilityLabel === 'Reschedule Rabies' && typeof n.props.onPress === 'function',
+    );
+    act(() => rescheduleBtn.props.onPress());
+
+    const sheet = tree.root.find((n) => n.props.testID === 'sheet');
+    const sheetScroll = sheet.findByType(ScrollView);
+    expect(sheetScroll.props.keyboardShouldPersistTaps).toBe('handled');
+    // Rescheduling should not steal focus / pop the keyboard on the already-filled vaccine name.
+    expect(sheet.findByType(TextField).props.autoFocus).toBe(false);
+
+    // Measure the Due Date container and open the inline picker -> content size change scrolls to it.
+    const dueDateBtn = sheetScroll.find(
+      (n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Due date,'),
+    );
+    let dueDateWrap = dueDateBtn.parent;
+    while (dueDateWrap && typeof dueDateWrap.props?.onLayout !== 'function') {
+      dueDateWrap = dueDateWrap.parent;
+    }
+    act(() => dueDateWrap.props.onLayout({ nativeEvent: { layout: { y: 150, height: 130 } } }));
+    act(() => dueDateBtn.props.onPress());
+    // With the inline iOS picker open, Save moves inside the ScrollView so the picker gets full viewport room.
+    expect(sheet.findByType(ScrollView).find((n) => n.props.label === 'Save date')).toBeTruthy();
+    // First content size change (header + Save before SwiftUI wheel measures) scrolls; second change
+    // (after wheel measures) re-scrolls cleanly, and manual drag cancels further auto-scrolling.
+    act(() => sheet.findByType(ScrollView).props.onContentSizeChange(327, 460));
+    act(() => sheet.findByType(ScrollView).props.onContentSizeChange(327, 680));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 280, animated: true });
+
+    scrollTo.mockClear();
+    act(() => sheet.findByType(ScrollView).props.onScrollBeginDrag());
+    act(() => sheet.findByType(ScrollView).props.onContentSizeChange(327, 720));
+    expect(scrollTo).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+    tree = null;
+
+    // On Android the picker is a native modal dialog, so opening it does not trigger scrollTo.
+    scrollTo.mockClear();
+    setOS('android');
+    act(() => {
+      tree = TestRenderer.create(
+        <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
+      );
+    });
+    const androidReschedule = tree.root.find(
+      (n) => n.props.accessibilityLabel === 'Reschedule Rabies' && typeof n.props.onPress === 'function',
+    );
+    act(() => androidReschedule.props.onPress());
+    const androidScroll = tree.root.find((n) => n.props.testID === 'sheet').findByType(ScrollView);
+    const androidDueBtn = androidScroll.find(
+      (n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Due date,'),
+    );
+    act(() => androidDueBtn.props.onPress());
+    act(() => androidScroll.props.onContentSizeChange(327, 420));
+    expect(scrollTo).not.toHaveBeenCalled();
+  } finally {
+    setOS(originalOS);
+    act(() => tree?.unmount());
+    scrollTo.mockRestore();
+  }
+});
+
+test('completed vaccine row title does not stretch vertically via flex:1 so items stay centered', () => {
+  mockPets = [{
+    id: 'p1',
+    name: 'Milo',
+    type: 'dog',
+    color: '#ffddb8',
+    vaccinations: [
+      { id: 'v-done', name: 'Bordetella', status: 'completed', administeredDate: '2026-07-01' },
+    ],
+  }];
+  let tree;
+  act(() => {
+    tree = TestRenderer.create(
+      <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
+    );
+  });
+
+  const titleNode = tree.root.findAllByType(Text).find((n) => flat(n) === 'Bordetella');
+  expect(titleNode).toBeTruthy();
+  const titleStyle = StyleSheet.flatten(titleNode.props.style);
+  expect(titleStyle.flex).toBeUndefined();
   act(() => tree.unmount());
 });

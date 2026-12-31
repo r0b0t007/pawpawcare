@@ -16,9 +16,77 @@ import es from './es.json';
 // Screens import `useTranslation` from here (not from react-i18next) so the
 // instance is always initialised before the first t() call.
 //
-// Hermes ships Intl.DateTimeFormat but not Intl.PluralRules: there i18next
-// falls back to its built-in one/other rule, which is what en and es use for
-// every count, and fr for every count but 0.
+// Hermes ships Intl.DateTimeFormat but not Intl.PluralRules: without a
+// fallback i18next drops to its built-in `count === 1 ? 'one' : 'other'` rule,
+// which turns French 0 into plural ("0 membres" instead of "0 membre").
+// Provide a minimal CLDR-compliant PluralRules for our supported languages
+// (en, fr, es) whenever the runtime lacks Intl.PluralRules.
+export function createFallbackPluralRules() {
+  return class FallbackPluralRules {
+    constructor(locales = 'en', options = {}) {
+      const raw = Array.isArray(locales) ? locales[0] : locales;
+      const base = String(raw || 'en').toLowerCase().split(/[-_]/)[0];
+      this._locale = base;
+      this._type = options?.type === 'ordinal' ? 'ordinal' : 'cardinal';
+    }
+
+    resolvedOptions() {
+      if (this._type === 'ordinal') {
+        const pluralCategories = this._locale === 'en'
+          ? ['one', 'two', 'few', 'other']
+          : this._locale === 'fr'
+            ? ['one', 'other']
+            : ['other'];
+        return { locale: this._locale, type: this._type, pluralCategories };
+      }
+      const pluralCategories = this._locale === 'fr' || this._locale === 'es'
+        ? ['one', 'many', 'other']
+        : ['one', 'other'];
+      return { locale: this._locale, type: this._type, pluralCategories };
+    }
+
+    select(value) {
+      const n = Math.abs(Number(value));
+      if (!Number.isFinite(n)) return 'other';
+      const i = Math.trunc(n);
+      if (this._type === 'ordinal') {
+        if (this._locale === 'en') {
+          const mod10 = i % 10;
+          const mod100 = i % 100;
+          if (mod10 === 1 && mod100 !== 11) return 'one';
+          if (mod10 === 2 && mod100 !== 12) return 'two';
+          if (mod10 === 3 && mod100 !== 13) return 'few';
+          return 'other';
+        }
+        if (this._locale === 'fr') return i === 1 && n === i ? 'one' : 'other';
+        return 'other';
+      }
+      if (this._locale === 'fr') {
+        if (i === 0 || i === 1) return 'one';
+        if (i !== 0 && i % 1000000 === 0 && n === i) return 'many';
+        return 'other';
+      }
+      if (this._locale === 'es') {
+        if (n === 1) return 'one';
+        if (i !== 0 && i % 1000000 === 0 && n === i) return 'many';
+        return 'other';
+      }
+      return n === 1 ? 'one' : 'other';
+    }
+  };
+}
+
+export function ensurePluralRules(intlObj = typeof Intl !== 'undefined' ? Intl : null) {
+  if (!intlObj || typeof intlObj.PluralRules === 'function') return false;
+  try {
+    intlObj.PluralRules = createFallbackPluralRules();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+ensurePluralRules();
 
 export { useTranslation };
 
@@ -125,6 +193,18 @@ i18n.use(initReactI18next).init({
   initAsync: false, // resources are bundled: init synchronously, before any render
   react: { useSuspense: false },
 });
+
+// Defense in depth if global Intl is absent or non-extensible: wire the same
+// CLDR fallback directly into i18next's pluralResolver.
+if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') {
+  const Fallback = createFallbackPluralRules();
+  const resolver = i18n.services?.pluralResolver;
+  if (resolver) {
+    resolver.clearCache?.();
+    resolver.getRule = (code, options = {}) =>
+      new Fallback(code === 'dev' ? 'en' : code, { type: options?.ordinal ? 'ordinal' : 'cardinal' });
+  }
+}
 
 /** The language the app is showing right now: 'en' | 'fr' | 'es'. */
 export function currentLocale() {

@@ -67,7 +67,7 @@ export default function AccountDetailsScreen({ navigation }) {
 
         <View style={styles.avatarWrap}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{(user?.name || t('account.avatarFallback'))[0].toUpperCase()}</Text>
+            <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>{(user?.name || t('account.avatarFallback'))[0].toUpperCase()}</Text>
           </View>
         </View>
 

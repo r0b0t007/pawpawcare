@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, TextInput,
-  RefreshControl, KeyboardAvoidingView, Platform,
+  RefreshControl, KeyboardAvoidingView, Platform, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeOut } from 'react-native-reanimated';
@@ -51,6 +51,8 @@ export default function RemindersScreen({ navigation }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { addReminder, updateReminder, deleteReminder, refreshReminders } = useData();
   const pets = usePetRecords();
   // Edits from another phone (a co-owner's reminder): re-read once stale.
@@ -112,8 +114,6 @@ export default function RemindersScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title={t('reminders.title')} onBack={() => navigation.goBack()} />
-
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -128,6 +128,8 @@ export default function RemindersScreen({ navigation }) {
           />
         }
       >
+        <ScreenHeader title={t('reminders.title')} onBack={() => navigation.goBack()} flush />
+
         <NotificationsBanner style={styles.banner} />
 
         {/* Add custom reminder */}
@@ -187,34 +189,38 @@ export default function RemindersScreen({ navigation }) {
               <Animated.View
                 key={r.id}
                 exiting={ROW_OUT}
-                style={[styles.reminderRow, i > 0 && styles.rowDivider]}
+                style={[styles.reminderRow, largeText && styles.reminderRowLarge, i > 0 && styles.rowDivider]}
               >
-                {pet ? (
-                  <Animated.View style={[{ opacity: r.enabled ? 1 : 0.4 }, styles.toggleFade]}>
-                    <PetFace pet={pet} size={30} />
-                  </Animated.View>
-                ) : (
-                  <Animated.View style={[styles.rIcon, { opacity: r.enabled ? 1 : 0.4 }, styles.toggleFade]}>
-                    <MaterialCommunityIcons name={reminderIcon(r.type)} size={18} color={ui.sub} />
-                  </Animated.View>
-                )}
-                <View style={{ flex: 1 }}>
-                  <Animated.Text
-                    style={[styles.rTitle, !r.enabled && styles.rTitleOff, styles.toggleFade]}
-                    numberOfLines={1}
-                  >
-                    {r.title}
-                  </Animated.Text>
-                  <Text style={styles.rSummary}>
-                    {pet ? t('reminders.petSummary', { pet: pet.name, schedule: scheduleSummary(r) }) : scheduleSummary(r)}
-                  </Text>
+                <View style={[styles.reminderMain, !largeText && { flex: 1 }]}>
+                  {pet ? (
+                    <Animated.View style={[{ opacity: r.enabled ? 1 : 0.4 }, styles.toggleFade]}>
+                      <PetFace pet={pet} size={30} />
+                    </Animated.View>
+                  ) : (
+                    <Animated.View style={[styles.rIcon, { opacity: r.enabled ? 1 : 0.4 }, styles.toggleFade]}>
+                      <MaterialCommunityIcons name={reminderIcon(r.type)} size={18} color={ui.sub} />
+                    </Animated.View>
+                  )}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Animated.Text
+                      style={[styles.rTitle, !r.enabled && styles.rTitleOff, styles.toggleFade]}
+                      numberOfLines={largeText ? undefined : 1}
+                    >
+                      {r.title}
+                    </Animated.Text>
+                    <Text style={styles.rSummary}>
+                      {pet ? t('reminders.petSummary', { pet: pet.name, schedule: scheduleSummary(r) }) : scheduleSummary(r)}
+                    </Text>
+                  </View>
                 </View>
-                <Toggle
-                  value={!!r.enabled}
-                  onValueChange={(v) => updateReminder(r.id, { enabled: v })}
-                  accessibilityLabel={t('reminders.toggleA11y', { title: r.title })}
-                />
-                <DeleteButton label={t('reminders.deleteA11y', { title: r.title })} onPress={() => setPendingDelete(r)} style={styles.delBtn} />
+                <View style={[styles.reminderActions, largeText && styles.reminderActionsLarge]}>
+                  <Toggle
+                    value={!!r.enabled}
+                    onValueChange={(v) => updateReminder(r.id, { enabled: v })}
+                    accessibilityLabel={t('reminders.toggleA11y', { title: r.title })}
+                  />
+                  <DeleteButton label={t('reminders.deleteA11y', { title: r.title })} onPress={() => setPendingDelete(r)} style={styles.delBtn} />
+                </View>
               </Animated.View>
               );
             })}
@@ -239,7 +245,7 @@ export default function RemindersScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: ui.background },
-  scroll: { paddingHorizontal: 24, paddingBottom: 32 },
+  scroll: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 32 },
   formCard: { gap: 12 },
   banner: { marginBottom: 16 },
   formLabel: { ...type.sectionLabel, color: ui.subtle },
@@ -271,6 +277,25 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 13,
+  },
+  reminderRowLarge: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  reminderMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  reminderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  reminderActionsLarge: {
+    justifyContent: 'space-between',
   },
   rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ui.hairline },
   rIcon: {

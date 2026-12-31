@@ -45,7 +45,7 @@ export default function CareTeamSheet({
           {share?.owner && (
             <View style={styles.memberRow}>
               <View style={styles.memberAvatar}>
-                <Text style={styles.memberAvatarText}>{(share.owner.name || '?')[0].toUpperCase()}</Text>
+                <Text style={styles.memberAvatarText} maxFontSizeMultiplier={1.2}>{(share.owner.name || '?')[0].toUpperCase()}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[type.rowTitle, { color: ui.ink }]}>
@@ -63,7 +63,7 @@ export default function CareTeamSheet({
           {(share?.members || []).map((m) => (
             <View key={m.id} style={styles.memberRow}>
               <View style={styles.memberAvatar}>
-                <Text style={styles.memberAvatarText}>{(m.name || '?')[0].toUpperCase()}</Text>
+                <Text style={styles.memberAvatarText} maxFontSizeMultiplier={1.2}>{(m.name || '?')[0].toUpperCase()}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[type.rowTitle, { color: ui.ink }]}>

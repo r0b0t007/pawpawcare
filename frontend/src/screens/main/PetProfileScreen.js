@@ -203,6 +203,7 @@ function PetProfileScreenBody({ navigation, route }) {
   const [inviteError, setInviteError] = useState(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [photoError, setPhotoError] = useState(false);
+  const [heroTextHeight, setHeroTextHeight] = useState(0);
   const menuTimerRef = useRef(null);
 
   // Screen-level confirm (for actions triggered outside any sheet). Sheets
@@ -217,14 +218,16 @@ function PetProfileScreenBody({ navigation, route }) {
   // under the clock and icons — fade in a cream strip behind the status bar
   // (UI-thread scroll handler, no re-render per frame).
   const scrollY = useSharedValue(0);
+  const heroHeight = useSharedValue(HERO_HEIGHT);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.value = e.contentOffset.y;
   });
   const hasHeroPhoto = !photoError && !!(pet && petPhoto(pet));
   const statusBackdropStyle = useAnimatedStyle(() => {
-    const fadeStart = hasHeroPhoto ? HERO_HEIGHT - 130 : HERO_HEIGHT - 72;
+    const h = heroHeight.value;
+    const fadeStart = hasHeroPhoto ? h - 130 : h - 72;
     return {
-      opacity: interpolate(scrollY.value, [fadeStart, HERO_HEIGHT - 28], [0, 1], Extrapolation.CLAMP),
+      opacity: interpolate(scrollY.value, [fadeStart, h - 28], [0, 1], Extrapolation.CLAMP),
     };
   }, [hasHeroPhoto]);
   const { run, isBusy } = useInFlight();
@@ -677,22 +680,24 @@ function PetProfileScreenBody({ navigation, route }) {
               const taken = takenToday(med);
               const done = taken >= expected;
               return (
-                <View key={med.id} style={styles.todayRow}>
-                  <MaterialCommunityIcons
-                    name={done ? 'check-circle' : 'checkbox-blank-circle-outline'}
-                    size={24}
-                    color={done ? ui.success : ui.subtle}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[type.rowTitle, { color: done ? ui.sub : ui.ink }]} numberOfLines={1}>
-                      {med.name}{med.dosage ? ` · ${med.dosage}` : ''}
-                    </Text>
-                    {med.times?.length ? (
-                      <Text style={[type.secondary, { color: ui.sub }]}>
-                        {med.times.map((time) => fmtTime(time) || time).join(', ')}
-                        {expected > 1 && !done ? ` · ${t('petProfile.overview.dosesGiven', { taken, expected })}` : ''}
+                <View key={med.id} style={[styles.todayRow, largeText && styles.todayRowLarge]}>
+                  <View style={[styles.todayRowMain, !largeText && { flex: 1 }]}>
+                    <MaterialCommunityIcons
+                      name={done ? 'check-circle' : 'checkbox-blank-circle-outline'}
+                      size={24}
+                      color={done ? ui.success : ui.subtle}
+                    />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[type.rowTitle, { color: done ? ui.sub : ui.ink }]} numberOfLines={largeText ? undefined : 1}>
+                        {med.name}{med.dosage ? ` · ${med.dosage}` : ''}
                       </Text>
-                    ) : null}
+                      {med.times?.length ? (
+                        <Text style={[type.secondary, { color: ui.sub }]}>
+                          {med.times.map((time) => fmtTime(time) || time).join(', ')}
+                          {expected > 1 && !done ? ` · ${t('petProfile.overview.dosesGiven', { taken, expected })}` : ''}
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
                   {done && !isDone(med.id) ? (
                     <Text style={[type.secondary, { color: ui.success, fontFamily: 'PlusJakartaSans_600SemiBold' }]}>{t('petProfile.overview.given')}</Text>
@@ -705,7 +710,7 @@ function PetProfileScreenBody({ navigation, route }) {
                       onPress={() => handleLogDose(med)}
                       disabled={isBusy(med.id)}
                       completed={isDone(med.id)}
-                      style={styles.doneBtn}
+                      style={[styles.doneBtn, largeText && { alignSelf: 'flex-start' }]}
                     />
                   )}
                 </View>
@@ -898,24 +903,28 @@ function PetProfileScreenBody({ navigation, route }) {
         {expenses.slice(0, 5).map((e) => {
           const m = catMeta(e.category);
           return (
-            <View key={e.id} style={styles.itemRow}>
-              <IconChip icon={m.icon} pair={pair} />
-              <View style={{ flex: 1 }}>
-                <Text style={[type.rowTitle, { color: ui.ink }]}>
-                  {catLabel(e.category)}{e.notes ? <Text style={[type.secondary, { color: ui.sub }]}>  ·  {e.notes}</Text> : null}
-                </Text>
-                <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>{fullDate(e.incurredOn)}</Text>
+            <View key={e.id} style={[styles.itemRow, largeText && styles.itemRowLarge]}>
+              <View style={[styles.itemRowTop, largeText && styles.itemRowTopLarge, !largeText && { flex: 1 }]}>
+                <IconChip icon={m.icon} pair={pair} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[type.rowTitle, { color: ui.ink }]}>
+                    {catLabel(e.category)}{e.notes ? <Text style={[type.secondary, { color: ui.sub }]}>  ·  {e.notes}</Text> : null}
+                  </Text>
+                  <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>{fullDate(e.incurredOn)}</Text>
+                </View>
               </View>
-              <Text style={styles.expenseAmount}>{formatDecimal(e.amount, 2)}</Text>
-              <Pressable
-                onPress={() => handleDeleteExpense(e)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={styles.iconAction}
-                accessibilityRole="button"
-                accessibilityLabel={t('petProfile.overview.deleteExpenseA11y', { category: catLabel(e.category), date: fullDate(e.incurredOn) })}
-              >
-                <MaterialCommunityIcons name="close" size={15} color={ui.subtle} />
-              </Pressable>
+              <View style={largeText ? styles.itemRowActions : styles.itemRowInlineActions}>
+                <Text style={styles.expenseAmount}>{formatDecimal(e.amount, 2)}</Text>
+                <Pressable
+                  onPress={() => handleDeleteExpense(e)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.iconAction}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('petProfile.overview.deleteExpenseA11y', { category: catLabel(e.category), date: fullDate(e.incurredOn) })}
+                >
+                  <MaterialCommunityIcons name="close" size={15} color={ui.subtle} />
+                </Pressable>
+              </View>
             </View>
           );
         })}
@@ -940,6 +949,7 @@ function PetProfileScreenBody({ navigation, route }) {
                 title={v.name}
                 subtitle={t('petProfile.health.dueOn', { date: fullDate(v.dueDate) || '—' })}
                 right={<StatusPill status={p.status} label={t(`petProfile.vaxStatus.${p.key}`)} />}
+                stackRight
                 onPress={() => navigation.navigate('VaccinationTracker', { petId })}
               />
             </Animated.View>
@@ -980,15 +990,19 @@ function PetProfileScreenBody({ navigation, route }) {
         <>
           <Text style={styles.sectionLabel}>{t('petProfile.health.history')}</Text>
           <Card style={styles.block}>
-            {completedVax.slice(0, 6).map((v, i, arr) => (
-              <View key={v.id} style={[styles.historyRow, i === arr.length - 1 && { borderBottomWidth: 0 }]}>
-                <MaterialCommunityIcons name="check-circle" size={18} color={ui.ringOk} />
-                <Text style={styles.historyTitle}>{v.name}</Text>
-                <Text style={styles.historyDate}>
-                  {v.administeredDate ? shortDate(v.administeredDate) : shortDate(v.dueDate)}
-                </Text>
-              </View>
-            ))}
+            {completedVax.slice(0, 6).map((v, i, arr) => {
+              const dateText = v.administeredDate ? shortDate(v.administeredDate) : shortDate(v.dueDate);
+              return (
+                <View key={v.id} style={[styles.historyRow, i === arr.length - 1 && { borderBottomWidth: 0 }]}>
+                  <MaterialCommunityIcons name="check-circle" size={18} color={ui.ringOk} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.historyTitle}>{v.name}</Text>
+                    {largeText && dateText ? <Text style={styles.historyDate}>{dateText}</Text> : null}
+                  </View>
+                  {!largeText ? <Text style={styles.historyDate}>{dateText}</Text> : null}
+                </View>
+              );
+            })}
           </Card>
         </>
       )}
@@ -1070,8 +1084,25 @@ function PetProfileScreenBody({ navigation, route }) {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Hero — the pet's photo, or its identity tint + species glyph. */}
-        <View style={[styles.hero, { height: HERO_HEIGHT + insets.top, backgroundColor: pair.bg }]}>
+        {/* Hero — the pet's photo, or its identity tint + species glyph.
+            Normal flex flow (minHeight + space-between) guarantees Back/More
+            buttons never collide with the breed chip or clip past the status
+            bar when Dynamic Type expands the hero copy. */}
+        <View
+          style={[
+            styles.hero,
+            {
+              minHeight: HERO_HEIGHT + insets.top,
+              paddingTop: insets.top + 8,
+              paddingBottom: 52,
+              backgroundColor: pair.bg,
+            },
+          ]}
+          onLayout={(e) => {
+            const measured = e.nativeEvent.layout.height - insets.top;
+            if (measured > 0) heroHeight.set(Math.max(HERO_HEIGHT, measured));
+          }}
+        >
           {photoUri ? (
             <>
               <AppImage
@@ -1091,7 +1122,10 @@ function PetProfileScreenBody({ navigation, route }) {
               />
               <LinearGradient
                 colors={scrim.bottom}
-                style={styles.scrimBottom}
+                style={[
+                  styles.scrimBottom,
+                  { height: Math.max(230, heroTextHeight > 0 ? heroTextHeight + 132 : (largeText ? 340 : 230)) },
+                ]}
                 pointerEvents="none"
               />
             </>
@@ -1104,7 +1138,7 @@ function PetProfileScreenBody({ navigation, route }) {
             />
           )}
 
-          <View style={[styles.heroBar, { top: insets.top + 8 }]}>
+          <View style={styles.heroBar}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('petProfile.hero.back')}
@@ -1125,7 +1159,13 @@ function PetProfileScreenBody({ navigation, route }) {
             </Pressable>
           </View>
 
-          <View style={styles.heroText}>
+          <View
+            style={styles.heroText}
+            onLayout={(e) => {
+              const measured = Math.ceil(e.nativeEvent.layout.height);
+              if (measured > 0) setHeroTextHeight((prev) => (prev === measured ? prev : measured));
+            }}
+          >
             <View style={styles.heroPills}>
               <View style={[styles.speciesPill, { backgroundColor: photoUri ? pair.bg : ui.surface }]}>
                 <MaterialCommunityIcons name={speciesIcon(pet.type)} size={14} color={pair.fg} />
@@ -1134,7 +1174,7 @@ function PetProfileScreenBody({ navigation, route }) {
               {/* Status shown exactly once on this screen. */}
               {!vaxUnknown && <StatusPill status={status} label={statusLabel} style={{ alignSelf: 'auto' }} />}
             </View>
-            <Text style={[type.display, { color: heroFg }]} numberOfLines={1}>{pet.name}</Text>
+            <Text style={[type.display, { color: heroFg }]} numberOfLines={largeText ? 2 : 1}>{pet.name}</Text>
             {heroMeta ? <Text style={[styles.heroMeta, { color: heroFg }]}>{heroMeta}</Text> : null}
           </View>
         </View>
@@ -1363,6 +1403,17 @@ function PetProfileScreenBody({ navigation, route }) {
         </View>
         <Text style={styles.sheetHint}>{t('petProfile.weight.hint', { unit: wUnit })}</Text>
         <Button label={t('petProfile.weight.submit')} onPress={handleAddWeight} disabled={weightScrubbing || !(parseDecimal(newWeight.value) > 0) || isBusy('weight')} />
+        {normWeights.length > 0 && (
+          <View style={styles.sheetHistory}>
+            <Text style={styles.fieldLabel}>{t('petProfile.health.history')}</Text>
+            {[...normWeights].reverse().slice(0, 4).map((w, i, arr) => (
+              <View key={w.id} style={[styles.weightRow, i === arr.length - 1 && { borderBottomWidth: 0 }]}>
+                <Text style={styles.weightRowVal}>{formatDecimal(w.value, 1)} {wUnit}</Text>
+                <Text style={styles.weightRowDate}>{fullDate(w.loggedAt)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </Sheet>
 
       {/* Add expense */}

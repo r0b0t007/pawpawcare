@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -16,6 +16,8 @@ import { EASE_OUT } from './motion';
 // see what a PawPawCare reminder looks like before the OS prompt appears.
 export default function NotificationPreviewCard({ compact = false, style }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const reduced = useReducedMotion();
   const progress = useSharedValue(reduced ? 1 : 0);
 
@@ -42,26 +44,26 @@ export default function NotificationPreviewCard({ compact = false, style }) {
         <MaterialCommunityIcons name="paw" size={16} color={ui.accent} />
       </View>
       <View style={styles.content}>
-        <View style={styles.topRow}>
-          <View style={styles.appGroup}>
-            <Text style={styles.appName} numberOfLines={1}>
+        <View style={[styles.topRow, largeText && styles.topRowLarge]}>
+          <View style={[styles.appGroup, largeText && styles.appGroupLarge]}>
+            <Text style={styles.appName} numberOfLines={largeText ? undefined : 1}>
               {t('notifications.permission.previewApp')}
             </Text>
             <View style={styles.exampleBadge}>
-              <Text style={styles.exampleText} numberOfLines={1}>
+              <Text style={styles.exampleText} numberOfLines={largeText ? undefined : 1}>
                 {t('notifications.permission.previewBadge')}
               </Text>
             </View>
           </View>
-          <Text style={styles.time} numberOfLines={1}>
+          <Text style={styles.time} numberOfLines={largeText ? undefined : 1}>
             {t('notifications.permission.previewTime')}
           </Text>
         </View>
-        <Text style={styles.title} numberOfLines={2}>
+        <Text style={styles.title} numberOfLines={largeText ? undefined : 2}>
           {t('notifications.permission.previewTitle')}
         </Text>
         {!compact ? (
-          <Text style={styles.body} numberOfLines={2}>
+          <Text style={styles.body} numberOfLines={largeText ? undefined : 2}>
             {t('notifications.permission.previewBody')}
           </Text>
         ) : null}
@@ -107,12 +109,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  topRowLarge: {
+    flexWrap: 'wrap',
+    rowGap: 4,
+  },
   appGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     flexShrink: 1,
     minWidth: 0,
+  },
+  appGroupLarge: {
+    flexWrap: 'wrap',
+    rowGap: 4,
   },
   appName: {
     ...type.sectionLabel,

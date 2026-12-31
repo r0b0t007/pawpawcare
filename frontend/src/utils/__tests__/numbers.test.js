@@ -142,9 +142,8 @@ describe('pet age', () => {
 
 });
 
-// Hermes has no Intl.PluralRules, so i18next only knows "1 is one, the rest
-// is other" there. pluralCount hands it a count that picks the same form
-// on every engine.
+// Maps fractional counts to an integer representative so every engine picks
+// the same plural form regardless of Intl.PluralRules implementation.
 describe('pluralCount', () => {
   it('passes whole numbers through', () => {
     expect(pluralCount(1, 'fr')).toBe(1);

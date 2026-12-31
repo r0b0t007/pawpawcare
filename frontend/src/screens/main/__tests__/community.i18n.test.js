@@ -93,6 +93,20 @@ test('Community speaks French, with the group name left as typed', async () => {
   expect(texts()).toEqual(expect.arrayContaining(['Dog lovers', '1 membre', 'Rejoindre']));
 });
 
+test('French: a zero-member group reads "0 membre" (singular)', async () => {
+  mockGroupsQuery.mockReturnValue({
+    data: [{ id: 'g0', name: 'Amoureux des chiens', members: 0, isJoined: false }],
+    isLoading: false,
+    isError: false,
+    isStale: false,
+    refetch: jest.fn(),
+  });
+  await render(<CommunityScreen navigation={nav} />);
+  await act(async () => tree.root.findByType(SegmentedControl).props.onChange('groups'));
+  expect(texts()).toContain('0 membre');
+  expect(texts()).not.toContain('0 membres');
+});
+
 test('English: a one-member group reads "1 member" (was "1 members" before CHW-191, an intentional fix)', async () => {
   await act(async () => { await i18n.changeLanguage('en'); });
   await render(<CommunityScreen navigation={nav} />);

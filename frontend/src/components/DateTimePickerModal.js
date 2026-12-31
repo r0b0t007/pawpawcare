@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View,
+  Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -36,6 +36,8 @@ function DateTimePickerBody({
   onClose,
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const stackHeaderTitle = fontScale >= 1.35 && !!title;
   const reduced = useReducedMotion();
   // Snapshot whether the caller had an actual date on mount so iOS inline mode
   // can commit live on every wheel tick (preventing stale saves if the user
@@ -138,11 +140,16 @@ function DateTimePickerBody({
   const body = (
     <View style={inline ? styles.inlineBox : styles.iosSheet}>
       {!inline && <View style={styles.handle} />}
-      <View style={styles.header}>
+      {stackHeaderTitle ? (
+        <View style={styles.headerTitleRow}>
+          <Text style={styles.title} numberOfLines={2}>{title}</Text>
+        </View>
+      ) : null}
+      <View style={[styles.header, stackHeaderTitle && styles.headerWrap]}>
         <Pressable style={styles.headerBtn} accessibilityRole="button" onPress={handleCancel} hitSlop={HIT}>
           <Text style={styles.cancel}>{cancelText}</Text>
         </Pressable>
-        {title ? (
+        {title && !stackHeaderTitle ? (
           <Text style={styles.title} numberOfLines={2}>{title}</Text>
         ) : (
           <View style={styles.titleSpacer} />
@@ -227,9 +234,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: ui.hairline,
   },
+  headerWrap: {
+    flexWrap: 'wrap',
+  },
+  headerTitleRow: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 2,
+    alignItems: 'center',
+  },
   headerBtn: {
     minHeight: 44,
     minWidth: 44,
+    flexShrink: 0,
     paddingHorizontal: 6,
     justifyContent: 'center',
     alignItems: 'center',
@@ -251,5 +268,5 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     color: ui.accent,
   },
-  picker: { width: '100%' },
+  picker: { width: '100%', minHeight: 216 },
 });

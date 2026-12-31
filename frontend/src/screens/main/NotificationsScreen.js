@@ -180,6 +180,7 @@ export default function NotificationsScreen({ navigation }) {
           <Pressable
             onPress={() => navigation.navigate('Reminders')}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={({ pressed }) => [styles.manageBtn, pressed && { opacity: motion.pressOpacity }]}
             accessibilityRole="link"
           >
             <Text style={styles.manageLink}>{t('notifications.manage')}</Text>
@@ -232,6 +233,14 @@ export default function NotificationsScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: ui.background },
+  manageBtn: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 8,
+    marginRight: -8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   manageLink: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13.5, color: ui.accent },
   scroll: { paddingHorizontal: 16, paddingBottom: 32 },
   banner: { marginBottom: 12 },

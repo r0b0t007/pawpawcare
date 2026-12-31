@@ -28,7 +28,7 @@ jest.mock('../../../context/DataContext', () => ({
 }));
 
 import React from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import i18n from '../../../i18n';
 import HealthHubScreen from '../HealthHubScreen';
@@ -394,4 +394,52 @@ test('shared labels: status, milestones, streaks', async () => {
     expect(milestoneLabel('anniversary_2')).toBe('2 ans ensemble');
     expect(medicationStreakLabel({ current: 3, longest: 3, coveredToday: true })).toBe('Série de 3 jours');
   });
+});
+
+test('touch targets >= 44pt on Notifications "Manage" link and Medical Records "+ Add" / call buttons', async () => {
+  await render(<NotificationsScreen navigation={navigation} />);
+  const manageBtn = tree.root.find((n) => n.props.accessibilityRole === 'link' && typeof n.props.onPress === 'function');
+  const manageStyle = StyleSheet.flatten(manageBtn.props.style({ pressed: false }));
+  expect(manageStyle.minHeight).toBeGreaterThanOrEqual(44);
+  expect(manageStyle.minWidth).toBeGreaterThanOrEqual(44);
+  act(() => tree.unmount());
+  tree = undefined;
+
+  mockVaultQuery.mockReturnValue({
+    data: {
+      documents: [],
+      appointments: [{ id: 'a1', title: 'Spring Wellness Exam', scheduledAt: '2027-01-07T10:30:00Z', status: 'scheduled' }],
+      clinics: [{ id: 'c1', name: 'Sunny Paws Vet Clinic', vetName: 'Dr. Claire Martin', phone: '+1-555-0142' }],
+    },
+    isError: false, isFetching: false, refetch: jest.fn(),
+  });
+  await render(<MedicalRecordsScreen navigation={navigation} route={{ params: { petId: 'p1', petName: 'Biscuit' } }} />);
+
+  const addVisitBtn = tree.root.find((n) => n.props.accessibilityLabel === 'Log a vet visit' && typeof n.props.onPress === 'function');
+  const addVisitStyle = StyleSheet.flatten(addVisitBtn.props.style({ pressed: false }));
+  expect(addVisitStyle.minHeight).toBeGreaterThanOrEqual(44);
+  expect(addVisitStyle.minWidth).toBeGreaterThanOrEqual(44);
+
+  const callBtn = tree.root.find((n) => n.props.accessibilityLabel === 'Call Sunny Paws Vet Clinic' && typeof n.props.onPress === 'function');
+  const callStyle = StyleSheet.flatten(callBtn.props.style);
+  expect(callStyle.width).toBeGreaterThanOrEqual(44);
+  expect(callStyle.height).toBeGreaterThanOrEqual(44);
+
+  // At large Dynamic Type, clinic title/phone unwrap cleanly rather than truncating to 1 line.
+  const RN = require('react-native');
+  jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
+  try {
+    await render(<MedicalRecordsScreen navigation={navigation} route={{ params: { petId: 'p1', petName: 'Biscuit' } }} />);
+    const clinicTitle = tree.root.findAllByType(Text).find((n) => [].concat(n.props.children).join('') === 'Sunny Paws Vet Clinic');
+    expect(clinicTitle.props.numberOfLines).toBeUndefined();
+  } finally {
+    jest.restoreAllMocks();
+  }
+});
+
+test('Reminders places its ScreenHeader inside ScrollView so the header scrolls away on small screens', async () => {
+  await render(<RemindersScreen navigation={navigation} />);
+  const scrollView = tree.root.findByType(ScrollView);
+  const heading = scrollView.find((n) => n.type === Text && n.props.accessibilityRole === 'header');
+  expect([].concat(heading.props.children).join('')).toBe('Reminders');
 });

@@ -126,7 +126,7 @@ export default function PostCard({ post, userId, onPaw, getComments, addComment,
     <Card style={styles.postCard}>
       <View style={styles.postHeader}>
         <View style={[styles.postAvatar, { backgroundColor: pair.bg }]}>
-          <Text style={[styles.postAvatarText, { color: pair.fg }]}>{(post.authorName || '?')[0]}</Text>
+          <Text style={[styles.postAvatarText, { color: pair.fg }]} maxFontSizeMultiplier={1.2}>{(post.authorName || '?')[0]}</Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.postAuthor}>{post.authorName}</Text>
@@ -214,7 +214,7 @@ export default function PostCard({ post, userId, onPaw, getComments, addComment,
               return (
                 <View key={c.id} style={styles.commentRow}>
                   <View style={[styles.commentAvatar, { backgroundColor: cPair.bg }]}>
-                    <Text style={[styles.commentAvatarText, { color: cPair.fg }]}>{(c.author_name || '?')[0]}</Text>
+                    <Text style={[styles.commentAvatarText, { color: cPair.fg }]} maxFontSizeMultiplier={1.2}>{(c.author_name || '?')[0]}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.commentAuthor}>
