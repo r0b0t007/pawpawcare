@@ -12,10 +12,11 @@ use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes;
 
 /*
- * Nightly encrypted backups of the database and user uploads to Cloudflare R2
- * (spatie/laravel-backup). Runbook, restore steps and the monthly restore
- * drill: docs/backups.md. Scheduling lives in routes/console.php and only runs
- * once App\Support\Backups::ready() — otherwise it logs an error daily.
+ * Nightly encrypted backups of the database and local files to Cloudflare R2
+ * (spatie/laravel-backup). R2 upload buckets are backed up incrementally by
+ * `uploads:backup` (App\Support\UploadsBackup). Runbook, restore steps and the
+ * monthly restore drill: docs/backups.md. Scheduling lives in routes/console.php
+ * and only runs once App\Support\Backups::ready() — otherwise it logs an error daily.
  */
 return [
 
@@ -74,16 +75,13 @@ return [
     ],
 
     /*
-     * The R2 upload buckets, copied into every archive (App\Support\
-     * UploadsBackup; spatie ignores this key). About 38 archives fit under
-     * the 8 GB caps below, so past ~200 MB of uploads each copy would push
-     * old backups out early. Above the limit, or without twice that much free
-     * disk, only the files that fit go in (documents first, a fair share per
-     * account), the rest is logged as an error, and the database is still
-     * backed up. Raise it together with the caps below.
+     * Incremental encrypted R2 upload backups (App\Support\UploadsBackup;
+     * spatie ignores this key). No files are dropped past alert_megabytes:
+     * it only emits a Sentry error so storage growth is caught well inside
+     * R2's 10 GB free tier.
      */
     'uploads' => [
-        'max_megabytes' => (int) env('BACKUP_UPLOADS_MAX_MB', 200),
+        'alert_megabytes' => (int) env('BACKUP_UPLOADS_ALERT_MB') ?: 4000,
     ],
 
     /*

@@ -13,9 +13,7 @@ use App\Support\KnownDevices;
 use App\Support\KnownNetworks;
 use App\Support\MailDelivery;
 use App\Support\ReportOnce;
-use App\Support\UploadsBackup;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
@@ -54,13 +52,9 @@ class AppServiceProvider extends ServiceProvider
         // spatie writes a plain zip when the password is empty or ext-zip has
         // no AES. This fires inside the backup job before zipping, so throwing
         // aborts the run (manual or scheduled) and raises BackupHasFailed.
-        // Only then are the R2 upload buckets copied in (UploadsBackup),
-        // unless the run was started with --only-db.
-        Event::listen(CommandStarting::class, [UploadsBackup::class, 'noteCommand']);
-        Event::listen(BackupManifestWasCreated::class, function (BackupManifestWasCreated $e) {
-            Backups::assertEncryptable();
-            UploadsBackup::addToManifest($e->manifest);
-        });
+        // R2 uploads are backed up incrementally by `uploads:backup` rather
+        // than copied into every nightly zip.
+        Event::listen(BackupManifestWasCreated::class, fn () => Backups::assertEncryptable());
 
         // Backups send no mail (config/backup.php): every failure is an error
         // log, which the sentry log channel turns into an alert.

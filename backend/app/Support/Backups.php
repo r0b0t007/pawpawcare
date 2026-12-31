@@ -80,6 +80,17 @@ class Backups
         return self::missing() === [];
     }
 
+    /** Everything that stops incremental encrypted upload backups or restores. */
+    public static function uploadsMissing(): array
+    {
+        return [...self::uploadsEncryptionMissing(), ...self::destinationMissing(), ...self::separationMissing()];
+    }
+
+    public static function uploadsReady(): bool
+    {
+        return self::uploadsMissing() === [];
+    }
+
     public static function destinationReady(): bool
     {
         return self::destinationMissing() === [];
@@ -90,6 +101,14 @@ class Backups
     {
         if ($missing = self::missing()) {
             throw new RuntimeException('Refusing to back up: missing or invalid '.implode(', ', $missing));
+        }
+    }
+
+    /** Throws before syncing or restoring encrypted R2 upload copies unless password, ext-sodium, and destination are ready. */
+    public static function assertUploadsEncryptable(): void
+    {
+        if ($missing = self::uploadsMissing()) {
+            throw new RuntimeException('Refusing to back up uploads: missing or invalid '.implode(', ', $missing));
         }
     }
 
@@ -108,7 +127,22 @@ class Backups
         return $missing;
     }
 
-    private static function disk(): string
+    private static function uploadsEncryptionMissing(): array
+    {
+        $missing = [];
+
+        if (mb_strlen(trim((string) config('backup.backup.password'))) < self::MIN_PASSWORD_LENGTH) {
+            $missing[] = 'BACKUP_ARCHIVE_PASSWORD';
+        }
+
+        if (! extension_loaded('sodium') || ! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+            $missing[] = 'libsodium secretstream support (ext-sodium)';
+        }
+
+        return $missing;
+    }
+
+    public static function disk(): string
     {
         return (string) config('backup.backup.destination.disks.0');
     }

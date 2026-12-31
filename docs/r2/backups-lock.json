@@ -4,5 +4,11 @@
     "enabled": true,
     "prefix": "pawpawcare/",
     "condition": { "type": "Age", "maxAgeSeconds": 518400 }
+  },
+  {
+    "id": "lock-new-upload-backups-87-days",
+    "enabled": true,
+    "prefix": "uploads-backup/",
+    "condition": { "type": "Age", "maxAgeSeconds": 7516800 }
   }
 ]
