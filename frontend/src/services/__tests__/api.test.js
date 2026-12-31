@@ -4,12 +4,15 @@ jest.mock('../tokenStorage', () => ({
   getTokens: jest.fn(() => Promise.resolve({ access: 'a', refresh: 'r' })),
   storeTokens: jest.fn(() => Promise.resolve()),
   clearTokens: jest.fn(() => Promise.resolve()),
+  getDeviceToken: jest.fn(() => Promise.resolve(null)),
+  storeDeviceToken: jest.fn(() => Promise.resolve()),
+  clearDeviceToken: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('expo-file-system', () => ({ File: function File() {} }));
 
-import { get, post, netFetch, uploadImage, uploadDocument, isUpgradeRequired } from '../api';
+import { get, post, netFetch, uploadImage, uploadDocument, isUpgradeRequired, refreshAccessToken } from '../api';
 import i18n from '../../i18n';
-import { clearTokens } from '../tokenStorage';
+import { clearTokens, getDeviceToken, storeDeviceToken, clearDeviceToken } from '../tokenStorage';
 
 const originalDev = global.__DEV__;
 const originalFetch = global.fetch;
@@ -286,5 +289,77 @@ describe('uploadDocument PDF MIME handling', () => {
       Platform.OS = prevOS;
       global.File = prevFile;
     }
+  });
+});
+
+describe('X-Device-Token header and persistence (#195)', () => {
+  beforeEach(() => {
+    global.__DEV__ = false;
+    getDeviceToken.mockReset().mockResolvedValue('d'.repeat(64));
+    storeDeviceToken.mockReset().mockResolvedValue(undefined);
+    clearDeviceToken.mockReset().mockResolvedValue(undefined);
+    clearTokens.mockReset().mockResolvedValue(undefined);
+  });
+
+  test.each([
+    '/auth/login',
+    '/auth/forgot-password',
+    '/auth/reset-password',
+    '/auth/refresh',
+    '/auth/signup',
+    '/auth/google',
+    '/auth/apple',
+    '/auth/login?source=retry',
+  ])('sends X-Device-Token on %s when stored', async (path) => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, { status: 'ok' }));
+
+    await post(path, {}, { skipAuth: true });
+
+    expect(global.fetch.mock.calls[0][1].headers['X-Device-Token']).toBe('d'.repeat(64));
+  });
+
+  test.each([
+    '/pets',
+    '/users/me',
+    '/auth/logout',
+  ])('does not send X-Device-Token on %s', async (path) => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, {}));
+
+    await get(path);
+
+    expect(global.fetch.mock.calls[0][1].headers['X-Device-Token']).toBeUndefined();
+    expect(getDeviceToken).not.toHaveBeenCalled();
+  });
+
+  test('omits X-Device-Token when none is stored or storage throws', async () => {
+    global.fetch = jest.fn().mockResolvedValue(json(200, {}));
+
+    getDeviceToken.mockResolvedValueOnce(null);
+    await post('/auth/login', {}, { skipAuth: true });
+    expect(global.fetch.mock.calls[0][1].headers['X-Device-Token']).toBeUndefined();
+
+    getDeviceToken.mockRejectedValueOnce(new Error('keychain unavailable'));
+    await post('/auth/login', {}, { skipAuth: true });
+    expect(global.fetch.mock.calls[1][1].headers['X-Device-Token']).toBeUndefined();
+  });
+
+  test('refreshAccessToken sends X-Device-Token and persists returned device_token', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce(
+      json(200, { access_token: 'a2', refresh_token: 'r2', device_token: 'e'.repeat(64) }),
+    );
+
+    const token = await refreshAccessToken();
+
+    expect(token).toBe('a2');
+    expect(global.fetch.mock.calls[0][1].headers['X-Device-Token']).toBe('d'.repeat(64));
+    expect(storeDeviceToken).toHaveBeenCalledWith('e'.repeat(64));
+  });
+
+  test('rejected refresh clears session tokens without clearing device token', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce(json(401, { detail: 'Invalid refresh token' }));
+
+    await expect(refreshAccessToken()).rejects.toThrow('SESSION_EXPIRED');
+    expect(clearTokens).toHaveBeenCalled();
+    expect(clearDeviceToken).not.toHaveBeenCalled();
   });
 });

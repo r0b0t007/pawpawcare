@@ -9,6 +9,7 @@ use App\Services\Extraction\OpenAiCompatibleDriver;
 use App\Services\JwtService;
 use App\Support\Backups;
 use App\Support\ClientNetwork;
+use App\Support\KnownDevices;
 use App\Support\KnownNetworks;
 use App\Support\MailDelivery;
 use App\Support\ReportOnce;
@@ -108,13 +109,23 @@ class AppServiceProvider extends ServiceProvider
         // Forgot-password: capped per target email AND per source IP as two
         // independent limits — a rotating-IP attacker still can't mail-bomb
         // one address (or keep invalidating a victim's fresh codes), and one
-        // host still can't probe many addresses. A network the account
-        // signed in from recently (KnownNetworks) gets its own per-email
-        // budget, so a stranger spending the shared one can't stop the owner
-        // asking for a code there.
+        // host still can't probe many addresses. A recognized device
+        // (KnownDevices) gets its own per-device/per-email budgets plus a
+        // generous per-network ceiling so CGNAT strangers and IP changes can't
+        // block the owner; otherwise a known network (KnownNetworks) gets its
+        // own per-email budget.
         RateLimiter::for('forgot-password', function (Request $request) {
-            $email = strtolower((string) $request->input('email'));
+            $email = strtolower(trim((string) $request->input('email')));
             $network = ClientNetwork::of($request);
+            $deviceId = KnownDevices::matchForEmail($email, KnownDevices::fromRequest($request));
+            if ($deviceId !== null) {
+                return [
+                    Limit::perHour(5)->by('forgot-email|'.$email.'|d:'.$deviceId),
+                    Limit::perHour(5)->by('forgot-device|'.$deviceId),
+                    Limit::perHour(60)->by('forgot-net|'.$network),
+                ];
+            }
+
             $emailKey = KnownNetworks::hasForEmail($email, $network)
                 ? 'forgot-email|'.$email.'|'.$network
                 : 'forgot-email|'.$email;
@@ -126,13 +137,22 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Reset attempts: capped per IP *and* per target email so 6-digit
-        // code brute-forcing can't be spread across rotating source IPs. As
-        // with the login failure budget, a network the account signed in
-        // from recently gets its own per-email budget, so someone guessing
-        // elsewhere can't block the owner's own valid code there.
+        // code brute-forcing can't be spread across rotating source IPs. A
+        // recognized device (KnownDevices) gets its own per-device/per-email
+        // budgets plus a generous per-network ceiling; otherwise a known
+        // network (KnownNetworks) gets its own per-email budget.
         RateLimiter::for('password-reset', function (Request $request) {
-            $email = strtolower((string) $request->input('email'));
+            $email = strtolower(trim((string) $request->input('email')));
             $network = ClientNetwork::of($request);
+            $deviceId = KnownDevices::matchForEmail($email, KnownDevices::fromRequest($request));
+            if ($deviceId !== null) {
+                return [
+                    Limit::perHour(10)->by('reset-device|'.$deviceId),
+                    Limit::perHour(10)->by('reset-email|'.$email.'|d:'.$deviceId),
+                    Limit::perHour(120)->by('reset-net|'.$network),
+                ];
+            }
+
             $emailKey = KnownNetworks::hasForEmail($email, $network)
                 ? 'reset-email|'.$email.'|'.$network
                 : 'reset-email|'.$email;
@@ -143,10 +163,22 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        // Login, per source network (ClientNetwork: IPv6 grouped by /64).
-        // (The per-account failure budget lives in AuthController::login.)
+        // Login: per recognized device (plus a generous per-network ceiling so
+        // strangers behind the same CGNAT IP can't block the owner), or per
+        // source network (ClientNetwork: IPv6 grouped by /64) for unknown
+        // callers. (The per-account failure budget lives in AuthController::login.)
         RateLimiter::for('login', function (Request $request) {
-            return Limit::perMinute(20)->by('login-ip|'.ClientNetwork::of($request));
+            $email = strtolower(trim((string) $request->input('email')));
+            $network = ClientNetwork::of($request);
+            $deviceId = KnownDevices::matchForEmail($email, KnownDevices::fromRequest($request));
+            if ($deviceId !== null) {
+                return [
+                    Limit::perMinute(20)->by('login-device|'.$deviceId),
+                    Limit::perMinute(120)->by('login-net|'.$network),
+                ];
+            }
+
+            return Limit::perMinute(20)->by('login-ip|'.$network);
         });
 
         // Token refresh and logout (CHW-184): a per-IP cap would make every

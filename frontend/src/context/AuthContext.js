@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   get, post, patch, request, getTokens, storeTokens, clearTokens,
   storePendingLogout, getPendingLogout, clearPendingLogout,
+  storeDeviceToken, clearDeviceToken,
 } from '../services/api';
 import {
   registerForPushNotificationsAsync,
@@ -315,7 +316,11 @@ export function AuthProvider({ children }) {
   const startSession = async (tokens) => {
     await storeTokens(tokens.access_token, tokens.refresh_token);
     try {
-      return await get('/users/me');
+      const user = await get('/users/me');
+      if (tokens.device_token) {
+        await storeDeviceToken(tokens.device_token).catch(() => {});
+      }
+      return user;
     } catch (err) {
       await clearTokens().catch(() => {});
       throw err;
@@ -441,6 +446,7 @@ export function AuthProvider({ children }) {
     } catch (_) {}
 
     await clearTokens().catch(() => {});
+    await clearDeviceToken().catch(() => {});
     dispatch({ type: 'LOGOUT' });
     return res; // { status, purge_after }
   };

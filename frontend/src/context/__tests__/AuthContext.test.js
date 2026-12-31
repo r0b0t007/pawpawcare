@@ -14,6 +14,8 @@ jest.mock('../../services/api', () => ({
   storePendingLogout: jest.fn(() => Promise.resolve()),
   getPendingLogout: jest.fn(() => Promise.resolve(null)),
   clearPendingLogout: jest.fn(() => Promise.resolve()),
+  storeDeviceToken: jest.fn(() => Promise.resolve()),
+  clearDeviceToken: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('../../services/notifications', () => ({
   registerForPushNotificationsAsync: jest.fn(() => Promise.resolve(null)),
@@ -47,6 +49,7 @@ import { AuthProvider, useAuth } from '../AuthContext';
 import {
   post, get, patch, request, getTokens, storeTokens, clearTokens,
   storePendingLogout, getPendingLogout, clearPendingLogout,
+  storeDeviceToken, clearDeviceToken,
 } from '../../services/api';
 import i18n, { subscribeExternalLocaleChange } from '../../i18n';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -615,6 +618,70 @@ describe('AuthContext refresh (review fixes)', () => {
     expect(clearTokens).toHaveBeenCalledTimes(1);
     expect(ExpoImage.clearDiskCache).toHaveBeenCalledTimes(1);
     expect(ExpoImage.clearMemoryCache).toHaveBeenCalledTimes(1);
+    expect(clearDeviceToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthContext device token persistence (#195)', () => {
+  it.each([
+    ['login', () => auth.login({ email: 'a@b.c', password: 'secret' })],
+    ['signup', () => auth.signup({ name: 'A', email: 'a@b.c', password: 'secret' })],
+    ['socialLogin', () => auth.socialLogin('google', { id_token: 'tok' })],
+  ])('%s persists returned device_token after /users/me succeeds', async (_flow, run) => {
+    await mount();
+    post.mockResolvedValueOnce({ access_token: 'a', refresh_token: 'r', device_token: 'dev-tok-1' });
+    get.mockResolvedValueOnce({ id: 'u1', name: 'Test' });
+
+    await act(async () => {
+      await run();
+    });
+
+    expect(storeDeviceToken).toHaveBeenCalledWith('dev-tok-1');
+  });
+
+  it('does not persist device_token when /users/me fails during startSession', async () => {
+    await mount();
+    post.mockResolvedValueOnce({ access_token: 'a', refresh_token: 'r', device_token: 'dev-tok-bad' });
+    get.mockRejectedValueOnce(new Error('Server error'));
+
+    await act(async () => {
+      await auth.login({ email: 'a@b.c', password: 'secret' });
+    });
+
+    expect(storeDeviceToken).not.toHaveBeenCalled();
+  });
+
+  it('preserves device token on logout and clears it on deleteAccount', async () => {
+    await mount();
+    post.mockResolvedValueOnce({ access_token: 'a', refresh_token: 'r', device_token: 'dev-tok-1' });
+    get.mockResolvedValueOnce({ id: 'u1', name: 'Test' });
+    await act(async () => {
+      await auth.login({ email: 'a@b.c', password: 'secret' });
+    });
+
+    await act(async () => {
+      await auth.logout();
+    });
+    expect(clearDeviceToken).not.toHaveBeenCalled();
+
+    // Sign back in and fail deleteAccount -> device token still preserved.
+    post.mockResolvedValueOnce({ access_token: 'a', refresh_token: 'r', device_token: 'dev-tok-1' });
+    get.mockResolvedValueOnce({ id: 'u1', name: 'Test' });
+    await act(async () => {
+      await auth.login({ email: 'a@b.c', password: 'secret' });
+    });
+    request.mockRejectedValueOnce(new Error('Network error'));
+    await act(async () => {
+      await expect(auth.deleteAccount()).rejects.toThrow('Network error');
+    });
+    expect(clearDeviceToken).not.toHaveBeenCalled();
+
+    // Successful deleteAccount clears device token.
+    request.mockResolvedValueOnce({ status: 'deletion_scheduled', purge_after: '2027-01-01' });
+    await act(async () => {
+      await auth.deleteAccount();
+    });
+    expect(clearDeviceToken).toHaveBeenCalledTimes(1);
   });
 });
 

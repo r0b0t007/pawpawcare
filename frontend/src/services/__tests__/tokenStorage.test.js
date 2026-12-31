@@ -1,5 +1,6 @@
 const NEW_ACCESS = 'pawpawcare.access_token';
 const NEW_REFRESH = 'pawpawcare.refresh_token';
+const DEVICE_TOKEN = 'pawpawcare.device_token';
 const LEGACY_ACCESS = '@pawpawcare/access_token';
 const LEGACY_REFRESH = '@pawpawcare/refresh_token';
 
@@ -144,6 +145,57 @@ describe('on web', () => {
 
     await tokenStorage.storeTokens('a2', 'r2');
     expect(AsyncStorage.setItem).toHaveBeenCalledWith(NEW_ACCESS, 'a2');
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+
+    await tokenStorage.storeDeviceToken('dev-web-1');
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(DEVICE_TOKEN, 'dev-web-1');
+    await expect(tokenStorage.getDeviceToken()).resolves.toBe('dev-web-1');
+    await tokenStorage.clearDeviceToken();
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith(DEVICE_TOKEN);
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('device token', () => {
+  it('stores, caches, and clears the device token independently of session tokens', async () => {
+    await expect(tokenStorage.getDeviceToken()).resolves.toBeNull();
+    expect(SecureStore.getItemAsync).toHaveBeenCalledTimes(1);
+
+    // Cached null avoids repeated keychain reads.
+    await expect(tokenStorage.getDeviceToken()).resolves.toBeNull();
+    expect(SecureStore.getItemAsync).toHaveBeenCalledTimes(1);
+
+    await tokenStorage.storeDeviceToken('deadbeef');
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(DEVICE_TOKEN, 'deadbeef');
+    await expect(tokenStorage.getDeviceToken()).resolves.toBe('deadbeef');
+
+    // clearTokens() MUST preserve the device token across logout / SESSION_EXPIRED.
+    await tokenStorage.storeTokens('acc', 'ref');
+    await tokenStorage.clearTokens();
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalledWith(DEVICE_TOKEN);
+    await expect(tokenStorage.getDeviceToken()).resolves.toBe('deadbeef');
+
+    // clearDeviceToken() wipes both cache and SecureStore.
+    await tokenStorage.clearDeviceToken();
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(DEVICE_TOKEN);
+    await expect(tokenStorage.getDeviceToken()).resolves.toBeNull();
+  });
+
+  it('reads an existing device token once (single-flight) and retries after errors', async () => {
+    SecureStore.getItemAsync.mockRejectedValueOnce(new Error('keychain locked'));
+    await expect(tokenStorage.getDeviceToken()).rejects.toThrow('keychain locked');
+
+    secureValues({ [DEVICE_TOKEN]: 'saved-dev-tok' });
+    const [a, b] = await Promise.all([tokenStorage.getDeviceToken(), tokenStorage.getDeviceToken()]);
+    expect(a).toBe('saved-dev-tok');
+    expect(b).toBe('saved-dev-tok');
+    expect(SecureStore.getItemAsync).toHaveBeenCalledTimes(2); // 1 failed + 1 succeeded
+  });
+
+  it('ignores empty or non-string values in storeDeviceToken', async () => {
+    await tokenStorage.storeDeviceToken(null);
+    await tokenStorage.storeDeviceToken('');
+    await tokenStorage.storeDeviceToken(123);
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
   });
 });

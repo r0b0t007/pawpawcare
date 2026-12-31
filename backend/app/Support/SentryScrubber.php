@@ -175,6 +175,7 @@ class SentryScrubber
             $text,
         );
         $text = (string) preg_replace('/\bBearer\s+[A-Za-z0-9._~+\/=-]+/i', 'Bearer [redacted]', $text);
+        $text = (string) preg_replace('/\bX-Device-Token\s*:\s*[A-Za-z0-9._~+\/=-]+/i', 'X-Device-Token: [redacted]', $text);
         // Raw JWTs (access/refresh tokens are not always prefixed by Bearer).
         $text = (string) preg_replace('/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/', '[jwt]', $text);
         $text = (string) preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', '[email]', $text);

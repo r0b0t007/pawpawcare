@@ -41,6 +41,10 @@ class SentryScrubberTest extends TestCase
         $this->assertStringContainsString('https://x.test/share/p1', $out);
         $this->assertStringContainsString('[email]', $out);
         $this->assertStringContainsString('Bearer [redacted]', $out);
+
+        $deviceOut = SentryScrubber::scrubText('Header X-Device-Token: '.str_repeat('a', 64).' rejected');
+        $this->assertStringNotContainsString(str_repeat('a', 64), $deviceOut);
+        $this->assertStringContainsString('X-Device-Token: [redacted]', $deviceOut);
     }
 
     public function test_database_error_sql_with_inlined_values_is_redacted(): void

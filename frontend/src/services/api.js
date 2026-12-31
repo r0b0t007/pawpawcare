@@ -4,10 +4,14 @@ import { API_URL } from '../config';
 import i18n, { currentLocale } from '../i18n';
 import {
   getTokens, storeTokens, clearTokens, storePendingLogout, getPendingLogout, clearPendingLogout,
+  getDeviceToken, storeDeviceToken, clearDeviceToken,
 } from './tokenStorage';
 
 // Re-exported so callers keep one import surface for auth plumbing.
-export { getTokens, storeTokens, clearTokens, storePendingLogout, getPendingLogout, clearPendingLogout };
+export {
+  getTokens, storeTokens, clearTokens, storePendingLogout, getPendingLogout, clearPendingLogout,
+  getDeviceToken, storeDeviceToken, clearDeviceToken,
+};
 
 // ── Transport ────────────────────────────────────────────────────────────────
 
@@ -20,6 +24,30 @@ export const languageHeaders = () => ({ 'Accept-Language': currentLocale() });
 /** Localtunnel reminder bypass is only ever sent in dev builds. */
 export const devHeaders = () =>
   typeof __DEV__ !== 'undefined' && __DEV__ ? { 'bypass-tunnel-reminder': 'true' } : {};
+
+// Device-recognition token (OWASP device-cookie pattern, #195): sent ONLY to
+// auth endpoints so a recognized phone keeps its own login / reset / refresh
+// budgets across IP changes and behind carrier NAT, never on regular API calls.
+const DEVICE_TOKEN_PATHS = new Set([
+  '/auth/login',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/refresh',
+  '/auth/signup',
+  '/auth/google',
+  '/auth/apple',
+]);
+
+function needsDeviceToken(path) {
+  if (typeof path !== 'string') return false;
+  const clean = path.split(/[?#]/)[0];
+  return DEVICE_TOKEN_PATHS.has(clean);
+}
+
+async function deviceTokenHeaders() {
+  const token = await getDeviceToken().catch(() => null);
+  return token ? { 'X-Device-Token': token } : {};
+}
 
 export const DEFAULT_TIMEOUT_MS = 15000;
 // Multipart uploads can reach 10 MB (medical scans); allow 3 min for slow 3G/LTE.
@@ -106,9 +134,15 @@ export async function refreshAccessToken() {
     // No client timeout on token refresh: aborting after the server rotates the
     // refresh token would leave the app holding the invalidated token and log
     // the user out on the next 401.
+    const deviceHeaders = await deviceTokenHeaders();
     const res = await netFetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...devHeaders(), ...languageHeaders() },
+      headers: {
+        'Content-Type': 'application/json',
+        ...devHeaders(),
+        ...languageHeaders(),
+        ...deviceHeaders,
+      },
       body: JSON.stringify({ refresh_token: refresh }),
     }, { timeoutMs: 0 });
 
@@ -124,6 +158,9 @@ export async function refreshAccessToken() {
 
     const data = await res.json();
     await storeTokens(data.access_token, data.refresh_token);
+    if (data.device_token) {
+      await storeDeviceToken(data.device_token).catch(() => {});
+    }
     return data.access_token;
   })();
 
@@ -138,11 +175,13 @@ export async function refreshAccessToken() {
 
 export async function request(method, path, body, { skipAuth = false, timeoutMs } = {}) {
   const { access } = await getTokens();
+  const deviceHeaders = needsDeviceToken(path) ? await deviceTokenHeaders() : {};
 
   const headers = {
     'Content-Type': 'application/json',
     ...devHeaders(),
     ...languageHeaders(),
+    ...deviceHeaders,
   };
   if (!skipAuth && access) headers['Authorization'] = `Bearer ${access}`;
 

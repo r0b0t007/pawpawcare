@@ -7,7 +7,10 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
 jest.mock('../../../components/Toast', () => ({ showToast: jest.fn(), ToastHost: () => null }));
-jest.mock('../../../services/api', () => ({ post: jest.fn(() => Promise.resolve(null)) }));
+jest.mock('../../../services/api', () => ({
+  post: jest.fn(() => Promise.resolve(null)),
+  storeDeviceToken: jest.fn(() => Promise.resolve()),
+}));
 
 import React from 'react';
 import { Text, TextInput } from 'react-native';
@@ -91,11 +94,12 @@ test('speaks French when the app does', async () => {
 
 // #195: the code is bound to the request that asked for it, so the reset
 // sends back the newest request's ID.
-test('the reset sends the request ID of the newest code', async () => {
-  const { post } = require('../../../services/api');
+test('the reset sends the request ID of the newest code and stores returned device_token', async () => {
+  const { post, storeDeviceToken } = require('../../../services/api');
   post
     .mockResolvedValueOnce({ status: 'ok', request_id: 'first' })
-    .mockResolvedValueOnce({ status: 'ok', request_id: 'second' });
+    .mockResolvedValueOnce({ status: 'ok', request_id: 'second' })
+    .mockResolvedValueOnce({ status: 'ok', device_token: 'fresh-reset-device-token' });
   await toCodeStep();
   expect(post).toHaveBeenLastCalledWith('/auth/forgot-password', { email: 'sam@example.test', bind: true }, { skipAuth: true });
 
@@ -115,4 +119,6 @@ test('the reset sends the request ID of the newest code', async () => {
     { email: 'sam@example.test', code: '123456', password: 'newpassword99', request_id: 'second' },
     { skipAuth: true },
   );
+  expect(storeDeviceToken).toHaveBeenCalledWith('fresh-reset-device-token');
+  expect(navigation.navigate).toHaveBeenCalledWith('Login');
 });

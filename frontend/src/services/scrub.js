@@ -12,6 +12,8 @@ const CREDENTIAL_PARAM =
 const DROPPED_CATEGORIES = new Set(['console', 'touch', 'ui.click', 'ui.input']);
 // Data keys that hold navigation params (record ids, pet names, free text).
 const PARAM_KEYS = new Set(['params', 'route.params', 'previous_route.params']);
+// Keys that can carry device-recognition tokens if ever attached to extra/data.
+const REDACTED_KEYS = new Set(['device_token', 'x-device-token']);
 
 /** "https://api.x/pets/9f…/documents/12?signature=…" → "https://api.x/pets/:id/documents/:id" */
 export function scrubUrl(url) {
@@ -28,6 +30,7 @@ export function scrubText(text) {
     .replace(/\bhttps?:\/\/[^\s"'<>)]+/gi, (m) => scrubUrl(m))
     .replace(CREDENTIAL_PARAM, '$1[redacted]')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/\bX-Device-Token\s*:\s*[A-Za-z0-9._~+/=-]+/gi, 'X-Device-Token: [redacted]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, '[jwt]')
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]');
 }
@@ -47,6 +50,10 @@ function scrubData(data) {
   const out = {};
   for (const [key, value] of Object.entries(data)) {
     if (PARAM_KEYS.has(key) || key === 'http.query' || key === 'http.fragment') continue;
+    if (REDACTED_KEYS.has(key.toLowerCase())) {
+      out[key] = '[redacted]';
+      continue;
+    }
     // URLs: template ids/drop the query, then redact anything left in the path
     // (e.g. an email in /users/by-email/…).
     out[key] = URL_KEYS.has(key) && typeof value === 'string' ? scrubText(scrubUrl(value)) : scrubValue(value);

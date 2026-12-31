@@ -14,6 +14,8 @@ jest.mock('../../services/api', () => ({
   storePendingLogout: jest.fn(() => Promise.resolve()),
   getPendingLogout: jest.fn(() => Promise.resolve(null)),
   clearPendingLogout: jest.fn(() => Promise.resolve()),
+  storeDeviceToken: jest.fn(() => Promise.resolve()),
+  clearDeviceToken: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('../../services/notifications', () => ({
   registerForPushNotificationsAsync: jest.fn(() => Promise.resolve(null)),
