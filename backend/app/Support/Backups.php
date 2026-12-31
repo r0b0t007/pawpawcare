@@ -105,10 +105,14 @@ class Backups
             $missing[] = 'AES-256 zip support (ext-zip built with libzip encryption)';
         }
 
+        if (! extension_loaded('sodium') || ! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+            $missing[] = 'libsodium secretstream support (ext-sodium)';
+        }
+
         return $missing;
     }
 
-    private static function disk(): string
+    public static function disk(): string
     {
         return (string) config('backup.backup.destination.disks.0');
     }

@@ -10,8 +10,8 @@ use Throwable;
 
 /**
  * Deletes the backup staging folder a killed run left behind: the plain SQL
- * dump and the uploaded documents, unencrypted. spatie only empties it when
- * the next backup starts, and backups can stay off for a long time (not
+ * dump or any temporary encrypted/decrypted upload files. spatie only empties
+ * it when the next backup starts, and backups can stay off for a long time (not
  * configured, a stuck lock), so this runs daily whatever their state.
  */
 class SweepBackupTemp extends Command

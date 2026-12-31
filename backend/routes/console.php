@@ -43,23 +43,29 @@ Schedule::command('engagement:send')->hourlyAt(5)->withoutOverlapping(55);
 Schedule::command('subscriptions:reconcile')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('subscriptions:reconcile --sweep')->dailyAt('04:40')->withoutOverlapping();
 
-// Nightly encrypted backup of the database + uploads to Cloudflare R2
-// (config/backup.php, docs/backups.md). Clean first so a full bucket can't
-// block tonight's run; monitor later so a missed night alerts the same day.
-// Never silently off: until it's configured, an error is logged every night.
-// Cleanup needs only the destination, so retention keeps being enforced even
-// if the archive password goes missing.
+// Nightly encrypted backup of the database + local files to Cloudflare R2
+// (config/backup.php, docs/backups.md), plus incremental encrypted copies of
+// the R2 upload buckets (`uploads:backup`). Clean / prune first so a full
+// bucket can't block tonight's run and retention keeps running even if the
+// archive password goes missing; monitor later so a missed night alerts the
+// same day. Never silently off: until it's configured, an error is logged
+// every night.
 Schedule::command('backup:clean')->dailyAt('03:00')->withoutOverlapping()
+    ->when(fn () => Backups::destinationReady());
+Schedule::command('uploads:backup --prune-only')->dailyAt('03:05')->withoutOverlapping()
     ->when(fn () => Backups::destinationReady());
 // The lock expires after 2 hours, so a killed run can't block the next night.
 Schedule::command('backup:run')->dailyAt('03:15')->withoutOverlapping(120)
     ->when(fn () => Backups::ready())
     ->sentryMonitor(checkInMargin: 30, maxRuntime: 60, failureIssueThreshold: 1, recoveryThreshold: 1);
+Schedule::command('uploads:backup')->dailyAt('03:30')->withoutOverlapping(120)
+    ->when(fn () => Backups::ready())
+    ->sentryMonitor(checkInMargin: 30, maxRuntime: 60, failureIssueThreshold: 1, recoveryThreshold: 1);
 Schedule::command('backup:monitor')->dailyAt('09:00')
     ->when(fn () => Backups::ready());
-// A killed run leaves the SQL dump and the R2 uploads unencrypted in
-// backup-temp; spatie only clears it when the next run starts. Ungated, so it
-// runs even while backups are off.
+// A killed run leaves the SQL dump (or a temp file) in backup-temp; spatie
+// only clears it when the next run starts. Ungated, so it runs even while
+// backups are off.
 Schedule::command('backup:sweep-temp')->dailyAt('12:00');
 Schedule::call(fn () => Log::error('Backups are not configured', ['missing' => Backups::missing()]))
     ->name('backup:not-configured')->dailyAt('03:15')

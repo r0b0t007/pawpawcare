@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Support\Backups;
+use App\Support\UploadsBackup;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Collection;
@@ -47,7 +48,11 @@ class BackupsTest extends TestCase
     private function scheduled(string $name): ScheduledEvent
     {
         $event = collect($this->app->make(Schedule::class)->events())
-            ->first(fn (ScheduledEvent $e) => str_contains((string) ($e->command ?? $e->description), $name));
+            ->first(function (ScheduledEvent $e) use ($name) {
+                $target = (string) ($e->command ?? $e->description);
+
+                return preg_match('/(?:^|\s)[\'"]?'.preg_quote($name, '/').'[\'"]?$/', $target) === 1;
+            });
         $this->assertNotNull($event, "{$name} is not scheduled");
 
         return $event;
@@ -108,6 +113,7 @@ class BackupsTest extends TestCase
         config(['backup.backup.password' => self::PASSWORD]);
 
         config(['backup.backup.destination.disks' => ['backups-local']]);
+        $this->assertSame('backups-local', Backups::disk());
         $this->assertTrue(Backups::ready());
 
         // `public` is web-served and `local` is itself a backup source.
@@ -121,6 +127,26 @@ class BackupsTest extends TestCase
             $this->assertStringStartsNotWith($source, $root);
         }
         $this->assertArrayNotHasKey('serve', config('filesystems.disks.backups-local'));
+    }
+
+    public function test_the_backups_bucket_and_key_must_differ_from_the_uploads(): void
+    {
+        config([
+            'backup.backup.password' => self::PASSWORD,
+            'filesystems.disks.backups.bucket' => 'pawpawcare-media',
+            'filesystems.disks.backups.endpoint' => 'https://example.r2.cloudflarestorage.com',
+            'filesystems.disks.backups.key' => 'uploads-key',
+            'filesystems.disks.backups.secret' => 'secret',
+            'filesystems.disks.r2-media.bucket' => 'pawpawcare-media',
+            'filesystems.disks.r2-media.key' => 'uploads-key',
+        ]);
+
+        $this->assertSame([
+            'BACKUP_R2_BUCKET (must not be an upload bucket)',
+            'BACKUP_R2_ACCESS_KEY_ID (must not be the uploads key)',
+        ], Backups::missing());
+        // Cleanup and upload tombstone pruning still run so retention keeps holding.
+        $this->assertTrue(Backups::destinationReady());
     }
 
     public function test_a_manual_run_without_a_usable_password_writes_nothing(): void
@@ -158,21 +184,30 @@ class BackupsTest extends TestCase
     {
         $this->assertFalse($this->scheduled('backup:run')->filtersPass($this->app));
         $this->assertFalse($this->scheduled('backup:clean')->filtersPass($this->app));
+        $this->assertFalse($this->scheduled('uploads:backup')->filtersPass($this->app));
+        $this->assertFalse($this->scheduled('uploads:backup --prune-only')->filtersPass($this->app));
         $this->assertTrue($this->scheduled('backup:not-configured')->filtersPass($this->app));
 
         $this->configure();
         $this->assertTrue($this->scheduled('backup:run')->filtersPass($this->app));
+        $this->assertTrue($this->scheduled('uploads:backup')->filtersPass($this->app));
+        $this->assertTrue($this->scheduled('uploads:backup --prune-only')->filtersPass($this->app));
         $this->assertTrue($this->scheduled('backup:monitor')->filtersPass($this->app));
         $this->assertFalse($this->scheduled('backup:not-configured')->filtersPass($this->app));
+
+        $this->assertSame('5 3 * * *', $this->scheduled('uploads:backup --prune-only')->expression);
+        $this->assertSame('30 3 * * *', $this->scheduled('uploads:backup')->expression);
     }
 
-    public function test_cleanup_keeps_running_when_only_the_password_is_missing(): void
+    public function test_cleanup_and_upload_pruning_keep_running_when_only_the_password_is_missing(): void
     {
         $this->configure();
         config(['backup.backup.password' => null]);
 
         $this->assertFalse($this->scheduled('backup:run')->filtersPass($this->app));
+        $this->assertFalse($this->scheduled('uploads:backup')->filtersPass($this->app));
         $this->assertTrue($this->scheduled('backup:clean')->filtersPass($this->app));
+        $this->assertTrue($this->scheduled('uploads:backup --prune-only')->filtersPass($this->app));
     }
 
     public function test_failures_become_error_logs(): void
@@ -188,10 +223,11 @@ class BackupsTest extends TestCase
         Log::shouldHaveReceived('error')->with('Backups are unhealthy', ['disk' => 'backups', 'problems' => ['The latest backup is too old']])->once();
     }
 
-    public function test_archives_hold_only_uploads_and_expire_within_90_days(): void
+    public function test_archives_and_incremental_upload_copies_expire_within_90_days(): void
     {
         $this->assertSame('aes256', config('backup.backup.encryption'));
         $this->assertSame([], config('backup.notifications.notifications.'.BackupHasFailedNotification::class));
+        $this->assertNull(config('backup.uploads'));
 
         // Uploads only: the app root (and its .env of secrets) never goes in.
         foreach (config('backup.backup.source.files.include') as $path) {
@@ -204,6 +240,7 @@ class BackupsTest extends TestCase
             + 7 * $keep['keep_weekly_backups_for_weeks'] + 31 * $keep['keep_monthly_backups_for_months']
             + 366 * $keep['keep_yearly_backups_for_years'];
         $this->assertLessThanOrEqual(90, $days);
+        $this->assertLessThanOrEqual(90, UploadsBackup::RETENTION_DAYS);
 
         $disk = config('filesystems.disks.backups');
         $this->assertSame('private', $disk['visibility']);

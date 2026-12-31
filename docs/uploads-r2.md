@@ -84,7 +84,7 @@ After this, every deploy runs `uploads:check`. A failure shows as a warning and 
 
 ## Good to know
 
-- **Backups:** the nightly backup copies every object in both buckets into the encrypted archive, next to the database ([backups.md](backups.md)). That covers what R2's own redundancy doesn't: a delete made by the app, or by someone holding the uploads key. `uploads:restore` puts files back.
+- **Backups:** `uploads:backup` copies each new object in both buckets **once** into `uploads-backup/` in the private backups bucket, individually stream-encrypted with libsodium XChaCha20-Poly1305 ([backups.md](backups.md)). Deleted uploads are tombstoned and permanently purged after 88 days. That covers what R2's own redundancy doesn't: a delete made by the app, or by someone holding the uploads key. `uploads:restore` decrypts and puts missing files back.
 - **Deleted photos:** they disappear from R2 immediately. Cloudflare's edge may serve a cached copy for up to its default TTL (about 2 hours), since objects are uploaded without a `Cache-Control` header.
   - Don't add a long `immutable` cache header: a deleted avatar would then stay reachable for that long.
 - **Costs:** the free tier is 10 GB, 1M writes and 10M reads a month, and egress is free.
