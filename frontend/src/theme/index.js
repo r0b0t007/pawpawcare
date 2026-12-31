@@ -51,64 +51,66 @@ export const scrim = {
 
 // Type scale from the spec: screen title 26/800 · card title 17–19/700 ·
 // body 14/400 · row secondary 12/400 · section label 11/700 caps · button 14/700.
+// Line heights stay >= 1.29x fontSize so Plus Jakarta Sans descenders (g/y/p)
+// never clip at 200% Android/iOS accessibility font scaling.
 export const type = {
   // Pet names over photos (profile hero) and onboarding headlines.
   display: {
     fontFamily: 'PlusJakartaSans_800ExtraBold',
     fontSize: 34,
-    lineHeight: 40,
+    lineHeight: 44,
     letterSpacing: -0.8,
   },
   screenTitle: {
     fontFamily: 'PlusJakartaSans_800ExtraBold',
     fontSize: 26,
-    lineHeight: 30,
+    lineHeight: 35,
     letterSpacing: -0.4,
   },
   // Pushed-screen header next to the back button.
   headerTitle: {
     fontFamily: 'PlusJakartaSans_800ExtraBold',
     fontSize: 22,
-    lineHeight: 28,
+    lineHeight: 30,
     letterSpacing: -0.3,
   },
   cardTitle: {
     fontFamily: 'PlusJakartaSans_700Bold',
     fontSize: 19,
-    lineHeight: 24,
+    lineHeight: 26,
     letterSpacing: -0.2,
   },
   cardTitleSm: {
     fontFamily: 'PlusJakartaSans_700Bold',
     fontSize: 17,
-    lineHeight: 22,
+    lineHeight: 24,
   },
   rowTitle: {
     fontFamily: 'PlusJakartaSans_600SemiBold',
     fontSize: 14,
-    lineHeight: 19,
+    lineHeight: 20,
   },
   body: {
     fontFamily: 'PlusJakartaSans_400Regular',
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 21,
   },
   secondary: {
     fontFamily: 'PlusJakartaSans_400Regular',
     fontSize: 12,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   sectionLabel: {
     fontFamily: 'PlusJakartaSans_700Bold',
     fontSize: 11,
-    lineHeight: 14,
+    lineHeight: 16,
     letterSpacing: 1.4,
     textTransform: 'uppercase',
   },
   button: {
     fontFamily: 'PlusJakartaSans_700Bold',
     fontSize: 14,
-    lineHeight: 18,
+    lineHeight: 20,
   },
 };
 

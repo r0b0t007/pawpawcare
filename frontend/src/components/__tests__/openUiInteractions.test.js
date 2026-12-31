@@ -37,14 +37,14 @@ jest.mock('expo-haptics', () => ({
 import React from 'react';
 import { AccessibilityInfo, ScrollView, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
-import WeightSparkline from '../../screens/main/petProfile/WeightSparkline';
+import WeightSparkline, { sparklineLabels } from '../../screens/main/petProfile/WeightSparkline';
 import WeightRuler, { clampWeight, rulerWindow } from '../WeightRuler';
 import Button from '../Button';
 import NotificationPreviewCard from '../NotificationPreviewCard';
 import ConfirmDialog from '../ConfirmDialog';
 import DocumentReadProgress from '../DocumentReadProgress';
 import { useCompletedPulse } from '../../hooks/useCompletedPulse';
-import { ui } from '../../theme';
+import { ui, type } from '../../theme';
 
 const flat = (node) =>
   (node.children || []).map((c) => (typeof c === 'string' ? c : flat(c))).join('');
@@ -106,6 +106,37 @@ describe('WeightSparkline interactive inspection', () => {
     expect(buttons(tree)).toHaveLength(1);
     announce.mockRestore();
     act(() => tree.unmount());
+  });
+
+  test('sparklineLabels uses one consistent single-line format across all bars', () => {
+    // Distinct months -> month-only labels, single line.
+    const distinct = sparklineLabels([
+      { loggedAt: '2026-08-10' },
+      { loggedAt: '2026-09-12' },
+      { loggedAt: '2026-10-15' },
+    ]);
+    expect(distinct.every((l) => !l.includes('\n') && !/\d/.test(l))).toBe(true);
+
+    // Multiple entries in one month -> EVERY bar (including the lone Oct bar) includes its day on one line.
+    const mixed = sparklineLabels([
+      { loggedAt: '2026-10-31' },
+      { loggedAt: '2026-12-01' },
+      { loggedAt: '2026-12-28' },
+      { loggedAt: '2026-12-31' },
+    ]);
+    expect(mixed).toHaveLength(4);
+    expect(mixed.every((l) => !l.includes('\n') && /\d/.test(l))).toBe(true);
+  });
+
+  test('typography scale keeps descender-safe lineHeight ratios for 200% font scaling', () => {
+    for (const [token, style] of Object.entries(type)) {
+      const ratio = style.lineHeight / style.fontSize;
+      expect({ token, ratio }).toEqual(expect.objectContaining({
+        token,
+        ratio: expect.any(Number),
+      }));
+      expect(ratio).toBeGreaterThanOrEqual(1.29);
+    }
   });
 });
 

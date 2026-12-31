@@ -17,8 +17,10 @@ import { EASE_OUT } from '../../../components/motion';
 import { formatWeightValue } from '../../../components/WeightRuler';
 import { petProfileStyles as styles } from './petProfileStyles';
 
-// Month label when distinct across bars ('OCT', 'NOV'); when multiple logs fall
-// in the same month, include the day ('DEC 26', 'DEC 29') so bars stay unique.
+// Uniform axis labels across all bars: month-only ('OCT', 'NOV', 'DEC') when
+// every entry falls in a distinct month; once any month has multiple entries,
+// format EVERY bar consistently as a single-line short date ('OCT 31', 'DEC 1',
+// 'DEC 28') so bars never mix formats or wrap across two lines.
 export function sparklineLabels(entries) {
   const monthCounts = new Map();
   const parsed = entries.map((d) => {
@@ -27,12 +29,12 @@ export function sparklineLabels(entries) {
     if (month) monthCounts.set(month, (monthCounts.get(month) || 0) + 1);
     return { date, month };
   });
+  const hasDuplicateMonth = Array.from(monthCounts.values()).some((count) => count > 1);
   const loc = intlLocale();
   return parsed.map(({ date, month }) => {
     if (!date || !month) return '';
-    if ((monthCounts.get(month) || 0) > 1) {
-      // Stack month and day onto two lines so 6-bar charts never clip on 360dp phones.
-      return fmtShort(date).toLocaleUpperCase(loc).replace(/\s+/, '\n');
+    if (hasDuplicateMonth) {
+      return fmtShort(date).toLocaleUpperCase(loc).replace(/\s+/g, ' ').trim();
     }
     return month;
   });
@@ -281,7 +283,9 @@ export default function WeightSparkline({ weights, unit = '' }) {
             <View key={d.id} style={[styles.sparkLabelWrap, isSelected && styles.sparkLabelActive]}>
               <Text
                 style={[styles.sparkLabel, isSelected && styles.sparkLabelTextActive]}
-                numberOfLines={2}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
                 maxFontSizeMultiplier={1.2}
               >
                 {labels[i]}
