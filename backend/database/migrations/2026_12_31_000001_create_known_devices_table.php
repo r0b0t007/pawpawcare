@@ -17,8 +17,8 @@ return new class extends Migration
             $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
             $table->string('token_hash', 64)->unique();
             $table->string('credential_hash', 64);
-            $table->timestamp('last_used_at');
-            $table->timestamp('expires_at')->index();
+            $table->dateTime('last_used_at');
+            $table->dateTime('expires_at')->index();
             $table->timestamps();
 
             $table->index(['user_id', 'last_used_at']);

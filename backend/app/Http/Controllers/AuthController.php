@@ -66,7 +66,10 @@ class AuthController extends Controller
 
         $deviceToken = KnownDevices::issueOrTouch($user, KnownDevices::fromRequest($request));
 
-        return response()->json($this->issueTokens($user) + ['device_token' => $deviceToken], 201);
+        return response()->json(
+            $this->issueTokens($user) + ($deviceToken !== null ? ['device_token' => $deviceToken] : []),
+            201,
+        );
     }
 
     public function login(Request $request): JsonResponse
@@ -96,10 +99,21 @@ class AuthController extends Controller
         $deviceToken = KnownDevices::fromRequest($request);
         $deviceId = KnownDevices::match($user, $deviceToken);
         $sharedKey = self::loginFailKey($data['email']);
+        $deviceFailKey = $deviceId !== null ? $sharedKey.'|d:'.$deviceId : null;
         $deviceCeilingKey = $deviceId !== null ? $sharedKey.'|devices:'.$user->id : null;
+        $knownNetwork = KnownNetworks::has($user, $network);
+        // If ANOTHER (possibly compromised) device spent the account-wide
+        // recognized-device ceiling while THIS device's own budget is intact,
+        // let the owner rescue via their known home network (without giving
+        // this device or unknown IPs extra guesses).
+        $ceilingSpentByOtherDevice = $deviceCeilingKey !== null
+            && $knownNetwork
+            && RateLimiter::tooManyAttempts($deviceCeilingKey, self::LOGIN_FAILURES_PER_WINDOW)
+            && ! RateLimiter::tooManyAttempts($deviceFailKey, self::LOGIN_FAILURES_PER_WINDOW);
+        $useDeviceBudget = $deviceCeilingKey !== null && ! $ceilingSpentByOtherDevice;
         $failKey = match (true) {
-            $deviceId !== null => $sharedKey.'|d:'.$deviceId,
-            KnownNetworks::has($user, $network) => $sharedKey.'|'.$network,
+            $useDeviceBudget => $deviceFailKey,
+            $knownNetwork => $sharedKey.'|'.$network,
             default => $sharedKey,
         };
         $locked = __('Too many failed sign-in attempts for this account. Try again in 15 minutes or reset your password.');
@@ -107,7 +121,7 @@ class AuthController extends Controller
         // ceiling so a stolen refresh token can't mint new device rows to
         // multiply password guesses, while strangers without a device token
         // can't touch it.
-        $failKeys = $deviceCeilingKey !== null ? [$failKey, $deviceCeilingKey] : [$failKey];
+        $failKeys = $useDeviceBudget ? [$failKey, $deviceCeilingKey] : [$failKey];
         foreach ($failKeys as $key) {
             if (RateLimiter::tooManyAttempts($key, self::LOGIN_FAILURES_PER_WINDOW)) {
                 abort(429, $locked);
@@ -142,7 +156,7 @@ class AuthController extends Controller
 
         return response()->json(
             $this->issueTokens($user)
-            + ['device_token' => $issuedDeviceToken]
+            + ($issuedDeviceToken !== null ? ['device_token' => $issuedDeviceToken] : [])
             + ($reactivated ? ['reactivated' => true] : [])
         );
     }
@@ -181,7 +195,7 @@ class AuthController extends Controller
 
         return response()->json(
             $this->issueTokens($user)
-            + ['device_token' => $deviceToken]
+            + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
             + ($reactivated ? ['reactivated' => true] : [])
         );
     }
@@ -232,7 +246,7 @@ class AuthController extends Controller
 
         return response()->json(
             $this->issueTokens($user)
-            + ['device_token' => $deviceToken]
+            + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
             + ($reactivated ? ['reactivated' => true] : [])
         );
     }
@@ -279,7 +293,9 @@ class AuthController extends Controller
 
         $deviceToken = KnownDevices::issueOrTouch($user, KnownDevices::fromRequest($request));
 
-        return response()->json($this->issueTokens($user) + ['device_token' => $deviceToken]);
+        return response()->json(
+            $this->issueTokens($user) + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
+        );
     }
 
     public function logout(Request $request): JsonResponse
@@ -469,7 +485,9 @@ class AuthController extends Controller
         KnownNetworks::remember($user, $network);
         $deviceToken = KnownDevices::issueOrTouch($user);
 
-        return response()->json(['status' => 'ok', 'device_token' => $deviceToken]);
+        return response()->json(
+            ['status' => 'ok'] + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
+        );
     }
 
     /**

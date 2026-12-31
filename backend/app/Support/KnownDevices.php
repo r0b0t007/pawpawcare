@@ -6,6 +6,8 @@ use App\Models\KnownDevice;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Device-bound recognition tokens (OWASP device-cookie pattern, #195).
@@ -56,6 +58,8 @@ final class KnownDevices
     /**
      * Match a raw device token against $user's live, current-credential rows.
      * Returns the matched KnownDevice UUID (safe to use as a rate-limit key) or null.
+     * Best-effort: a missing table during a deploy window or transient DB error
+     * falls back to unrecognized rather than breaking auth.
      */
     public static function match(?User $user, ?string $rawToken): ?string
     {
@@ -63,10 +67,16 @@ final class KnownDevices
             return null;
         }
 
-        $row = KnownDevice::where('token_hash', hash('sha256', strtolower($rawToken)))
-            ->where('user_id', $user->id)
-            ->where('expires_at', '>', now())
-            ->first();
+        try {
+            $row = KnownDevice::where('token_hash', hash('sha256', strtolower($rawToken)))
+                ->where('user_id', $user->id)
+                ->where('expires_at', '>', now())
+                ->first();
+        } catch (Throwable $e) {
+            Log::warning('KnownDevices match failed', ['error' => $e->getMessage()]);
+
+            return null;
+        }
 
         if ($row === null || ! hash_equals((string) $row->credential_hash, self::credential($user))) {
             return null;
@@ -107,10 +117,16 @@ final class KnownDevices
             return null;
         }
 
-        $row = KnownDevice::with('user')
-            ->where('token_hash', hash('sha256', strtolower($rawToken)))
-            ->where('expires_at', '>', now())
-            ->first();
+        try {
+            $row = KnownDevice::with('user')
+                ->where('token_hash', hash('sha256', strtolower($rawToken)))
+                ->where('expires_at', '>', now())
+                ->first();
+        } catch (Throwable $e) {
+            Log::warning('KnownDevices lookup failed', ['error' => $e->getMessage()]);
+
+            return null;
+        }
 
         if ($row === null || $row->user === null) {
             return null;
@@ -133,67 +149,93 @@ final class KnownDevices
     /**
      * Touch an existing matching device token in-place (preserving other devices
      * across hourly refreshes), or mint a fresh token and enforce MAX per user.
+     *
+     * Best-effort (like KnownNetworks::remember): optional device bookkeeping
+     * must never turn a committed login, signup, refresh, or password reset
+     * into a 500 (e.g. during a deploy window before migrations finish or on a
+     * transient DB lock). Returns null on failure so callers omit the field.
      */
-    public static function issueOrTouch(User $user, ?string $currentToken = null): string
+    public static function issueOrTouch(User $user, ?string $currentToken = null): ?string
     {
-        $now = now();
-        $expiresAt = $now->copy()->addDays(self::DAYS);
-        $credential = self::credential($user);
+        try {
+            $now = now();
+            $expiresAt = $now->copy()->addDays(self::DAYS);
+            $credential = self::credential($user);
 
-        if ($currentToken !== null && self::isValidToken($currentToken)) {
-            $normalizedToken = strtolower($currentToken);
-            $existing = KnownDevice::where('token_hash', hash('sha256', $normalizedToken))
-                ->where('user_id', $user->id)
-                ->where('expires_at', '>', $now)
-                ->first();
+            if ($currentToken !== null && self::isValidToken($currentToken)) {
+                $normalizedToken = strtolower($currentToken);
+                $existing = KnownDevice::where('token_hash', hash('sha256', $normalizedToken))
+                    ->where('user_id', $user->id)
+                    ->where('expires_at', '>', $now)
+                    ->first();
 
-            if ($existing !== null && hash_equals((string) $existing->credential_hash, $credential)) {
-                $existing->forceFill([
+                if ($existing !== null && hash_equals((string) $existing->credential_hash, $credential)) {
+                    $existing->forceFill([
+                        'last_used_at' => $now,
+                        'expires_at' => $expiresAt,
+                    ])->save();
+
+                    return $normalizedToken;
+                }
+            }
+
+            $rawToken = bin2hex(random_bytes(self::TOKEN_BYTES));
+
+            // Retry up to 3 times on transient deadlocks, and target stale rows
+            // by primary key only when present (avoiding InnoDB empty-gap locks).
+            DB::transaction(function () use ($user, $rawToken, $credential, $now, $expiresAt) {
+                $staleIds = KnownDevice::where('user_id', $user->id)
+                    ->where(fn ($q) => $q->where('credential_hash', '!=', $credential)
+                        ->orWhere('expires_at', '<=', $now))
+                    ->pluck('id');
+                if ($staleIds->isNotEmpty()) {
+                    KnownDevice::whereIn('id', $staleIds)->delete();
+                }
+
+                KnownDevice::create([
+                    'user_id' => $user->id,
+                    'token_hash' => hash('sha256', $rawToken),
+                    'credential_hash' => $credential,
                     'last_used_at' => $now,
                     'expires_at' => $expiresAt,
-                ])->save();
+                ]);
 
-                return $normalizedToken;
-            }
+                $keepIds = KnownDevice::where('user_id', $user->id)
+                    ->orderByDesc('last_used_at')
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->limit(self::MAX)
+                    ->pluck('id');
+
+                if ($keepIds->count() === self::MAX) {
+                    $evictIds = KnownDevice::where('user_id', $user->id)
+                        ->whereNotIn('id', $keepIds)
+                        ->pluck('id');
+                    if ($evictIds->isNotEmpty()) {
+                        KnownDevice::whereIn('id', $evictIds)->delete();
+                    }
+                }
+            }, 3);
+
+            return $rawToken;
+        } catch (Throwable $e) {
+            Log::warning('KnownDevices issue failed', ['error' => $e->getMessage()]);
+
+            return null;
         }
-
-        $rawToken = bin2hex(random_bytes(self::TOKEN_BYTES));
-
-        DB::transaction(function () use ($user, $rawToken, $credential, $now, $expiresAt) {
-            KnownDevice::where('user_id', $user->id)
-                ->where(fn ($q) => $q->where('credential_hash', '!=', $credential)
-                    ->orWhere('expires_at', '<=', $now))
-                ->delete();
-
-            KnownDevice::create([
-                'user_id' => $user->id,
-                'token_hash' => hash('sha256', $rawToken),
-                'credential_hash' => $credential,
-                'last_used_at' => $now,
-                'expires_at' => $expiresAt,
-            ]);
-
-            $keepIds = KnownDevice::where('user_id', $user->id)
-                ->orderByDesc('last_used_at')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id')
-                ->limit(self::MAX)
-                ->pluck('id');
-
-            if ($keepIds->count() === self::MAX) {
-                KnownDevice::where('user_id', $user->id)
-                    ->whereNotIn('id', $keepIds)
-                    ->delete();
-            }
-        });
-
-        return $rawToken;
     }
 
     /** Delete all known-device rows for $user (e.g. password reset or social link). */
     public static function forgetForUser(User $user): void
     {
-        KnownDevice::where('user_id', $user->id)->delete();
+        try {
+            $ids = KnownDevice::where('user_id', $user->id)->pluck('id');
+            if ($ids->isNotEmpty()) {
+                KnownDevice::whereIn('id', $ids)->delete();
+            }
+        } catch (Throwable $e) {
+            Log::warning('KnownDevices forget failed', ['error' => $e->getMessage()]);
+        }
     }
 
     private static function isValidToken(string $token): bool

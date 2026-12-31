@@ -791,4 +791,74 @@ class KnownDevicesTest extends TestCase
             ->postJson('/auth/login', ['email' => ['x'], 'password' => 'secret'])
             ->assertStatus(429);
     }
+
+    public function test_a_compromised_device_spending_the_device_ceiling_cannot_lock_out_another_device_on_a_known_network(): void
+    {
+        Mail::fake();
+        $user = $this->user('rescue@example.com');
+        $homeIp = '203.0.113.55';
+        $attackerIp = '198.51.100.99';
+
+        // Owner signs in from home Wi-Fi (records KnownNetworks + Device B).
+        $homeDevice = $this->withServerVariables(['REMOTE_ADDR' => $homeIp])
+            ->postJson('/auth/login', ['email' => $user->email, 'password' => 'correct-horse'])
+            ->assertOk()
+            ->json('device_token');
+
+        // Compromised Device A also has a token for this user (e.g. older session).
+        $compromisedDevice = KnownDevices::issueOrTouch($user);
+
+        // Device A exhausts the account-wide recognized-device login, forgot, and reset ceilings from elsewhere.
+        for ($i = 0; $i < 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+                ->postJson('/auth/login', ['email' => $user->email, 'password' => 'wrong'], [KnownDevices::HEADER => $compromisedDevice])
+                ->assertStatus(401);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->postJson('/auth/login', ['email' => $user->email, 'password' => 'wrong'], [KnownDevices::HEADER => $compromisedDevice])
+            ->assertStatus(429);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+                ->postJson('/auth/forgot-password', ['email' => $user->email, 'bind' => true], [KnownDevices::HEADER => $compromisedDevice])
+                ->assertOk();
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->postJson('/auth/forgot-password', ['email' => $user->email, 'bind' => true], [KnownDevices::HEADER => $compromisedDevice])
+            ->assertStatus(429);
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+                ->postJson('/auth/reset-password', ['email' => $user->email, 'code' => '000000', 'password' => 'newpassword99'], [KnownDevices::HEADER => $compromisedDevice])
+                ->assertStatus(400);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->postJson('/auth/reset-password', ['email' => $user->email, 'code' => '000000', 'password' => 'newpassword99'], [KnownDevices::HEADER => $compromisedDevice])
+            ->assertStatus(429);
+
+        // Owner's Device B on the known home network still rescues cleanly (forgot + reset evicts Device A!).
+        Mail::fake();
+        $forgot = $this->withServerVariables(['REMOTE_ADDR' => $homeIp])
+            ->postJson('/auth/forgot-password', ['email' => $user->email, 'bind' => true], [KnownDevices::HEADER => $homeDevice])
+            ->assertOk();
+        $requestId = $forgot->json('request_id');
+        $code = null;
+        Mail::assertSent(PasswordResetCodeMail::class, function (PasswordResetCodeMail $mail) use (&$code) {
+            $code = $mail->code;
+
+            return true;
+        });
+
+        $this->withServerVariables(['REMOTE_ADDR' => $homeIp])
+            ->postJson('/auth/reset-password', [
+                'email' => $user->email,
+                'code' => $code,
+                'password' => 'brandnewpass123',
+                'request_id' => $requestId,
+            ], [KnownDevices::HEADER => $homeDevice])
+            ->assertOk();
+
+        // Compromised Device A is now permanently invalidated.
+        $this->assertNull(KnownDevices::match($user->fresh(), $compromisedDevice));
+    }
 }

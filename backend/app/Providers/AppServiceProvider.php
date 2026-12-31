@@ -115,12 +115,25 @@ class AppServiceProvider extends ServiceProvider
         // device rows to multiply budgets, while strangers can't spend it)
         // plus a generous per-network ceiling; otherwise a known network
         // (KnownNetworks) gets its own per-email budget.
-        RateLimiter::for('forgot-password', function (Request $request) {
+        // Helper matching ThrottleRequests' named-limiter key hashing so we can
+        // check whether ANOTHER recognized device exhausted the account-wide
+        // device ceiling while THIS device's own budget is still untouched.
+        $namedLimiterFull = static function (string $name, string $key, int $max): bool {
+            return RateLimiter::tooManyAttempts(md5($name.$key), $max)
+                || RateLimiter::tooManyAttempts($name.':'.$key, $max);
+        };
+
+        RateLimiter::for('forgot-password', function (Request $request) use ($namedLimiterFull) {
             $rawEmail = $request->input('email');
             $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
             $network = ClientNetwork::of($request);
             $matched = KnownDevices::matchForEmailWithUser($email, KnownDevices::fromRequest($request));
-            if ($matched !== null) {
+            $knownNetwork = KnownNetworks::hasForEmail($email, $network);
+            $ceilingSpentByOther = $matched !== null
+                && $knownNetwork
+                && $namedLimiterFull('forgot-password', 'forgot-devices|'.$matched['user_id'], 5)
+                && ! $namedLimiterFull('forgot-password', 'forgot-device|'.$matched['device_id'], 5);
+            if ($matched !== null && ! $ceilingSpentByOther) {
                 return [
                     Limit::perHour(5)->by('forgot-devices|'.$matched['user_id']),
                     Limit::perHour(5)->by('forgot-device|'.$matched['device_id']),
@@ -128,7 +141,7 @@ class AppServiceProvider extends ServiceProvider
                 ];
             }
 
-            $emailKey = KnownNetworks::hasForEmail($email, $network)
+            $emailKey = $knownNetwork
                 ? 'forgot-email|'.$email.'|'.$network
                 : 'forgot-email|'.$email;
 
@@ -144,12 +157,17 @@ class AppServiceProvider extends ServiceProvider
         // under an account-wide recognized-devices ceiling plus a generous
         // per-network ceiling; otherwise a known network (KnownNetworks) gets
         // its own per-email budget.
-        RateLimiter::for('password-reset', function (Request $request) {
+        RateLimiter::for('password-reset', function (Request $request) use ($namedLimiterFull) {
             $rawEmail = $request->input('email');
             $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
             $network = ClientNetwork::of($request);
             $matched = KnownDevices::matchForEmailWithUser($email, KnownDevices::fromRequest($request));
-            if ($matched !== null) {
+            $knownNetwork = KnownNetworks::hasForEmail($email, $network);
+            $ceilingSpentByOther = $matched !== null
+                && $knownNetwork
+                && $namedLimiterFull('password-reset', 'reset-devices|'.$matched['user_id'], 10)
+                && ! $namedLimiterFull('password-reset', 'reset-device|'.$matched['device_id'], 10);
+            if ($matched !== null && ! $ceilingSpentByOther) {
                 return [
                     Limit::perHour(10)->by('reset-devices|'.$matched['user_id']),
                     Limit::perHour(10)->by('reset-device|'.$matched['device_id']),
@@ -157,7 +175,7 @@ class AppServiceProvider extends ServiceProvider
                 ];
             }
 
-            $emailKey = KnownNetworks::hasForEmail($email, $network)
+            $emailKey = $knownNetwork
                 ? 'reset-email|'.$email.'|'.$network
                 : 'reset-email|'.$email;
 
@@ -172,12 +190,17 @@ class AppServiceProvider extends ServiceProvider
         // same CGNAT IP can't block the owner), or per source network
         // (ClientNetwork: IPv6 grouped by /64) for unknown callers. (The
         // per-account failure budget lives in AuthController::login.)
-        RateLimiter::for('login', function (Request $request) {
+        RateLimiter::for('login', function (Request $request) use ($namedLimiterFull) {
             $rawEmail = $request->input('email');
             $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
             $network = ClientNetwork::of($request);
             $matched = KnownDevices::matchForEmailWithUser($email, KnownDevices::fromRequest($request));
-            if ($matched !== null) {
+            $knownNetwork = KnownNetworks::hasForEmail($email, $network);
+            $ceilingSpentByOther = $matched !== null
+                && $knownNetwork
+                && $namedLimiterFull('login', 'login-devices|'.$matched['user_id'], 20)
+                && ! $namedLimiterFull('login', 'login-device|'.$matched['device_id'], 20);
+            if ($matched !== null && ! $ceilingSpentByOther) {
                 return [
                     Limit::perMinute(20)->by('login-devices|'.$matched['user_id']),
                     Limit::perMinute(20)->by('login-device|'.$matched['device_id']),

@@ -627,7 +627,7 @@ describe('AuthContext device token persistence (#195)', () => {
     ['login', () => auth.login({ email: 'a@b.c', password: 'secret' })],
     ['signup', () => auth.signup({ name: 'A', email: 'a@b.c', password: 'secret' })],
     ['socialLogin', () => auth.socialLogin('google', { id_token: 'tok' })],
-  ])('%s persists returned device_token after /users/me succeeds', async (_flow, run) => {
+  ])('%s persists returned device_token as soon as it is issued', async (_flow, run) => {
     await mount();
     post.mockResolvedValueOnce({ access_token: 'a', refresh_token: 'r', device_token: 'dev-tok-1' });
     get.mockResolvedValueOnce({ id: 'u1', name: 'Test' });

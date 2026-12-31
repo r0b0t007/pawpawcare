@@ -188,8 +188,8 @@ class SentryScrubber
         );
         $text = (string) preg_replace('/\bBearer\s+[A-Za-z0-9._~+\/=-]+/i', 'Bearer [redacted]', $text);
         $text = (string) preg_replace(
-            '/(["\']?)\b(X-Device-Token|device_token)\b\1\s*:\s*(["\']?)[A-Za-z0-9._~+\/=-]+\3/i',
-            '$1$2$1: $3[redacted]$3',
+            '/(["\']?)\b(X-Device-Token|device_token)\b\1\s*:\s*(?:"[^"]*"|\'[^\']*\'|[A-Za-z0-9._~+\/=\[\]-]+)/i',
+            '$1$2$1: [redacted]',
             $text,
         );
         // Raw JWTs (access/refresh tokens are not always prefixed by Bearer).

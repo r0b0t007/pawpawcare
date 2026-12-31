@@ -126,15 +126,17 @@ describe('scrubEvent', () => {
 
   test('redacts device_token and x-device-token keys in extra, breadcrumbs, and serialized JSON text', () => {
     const tok = 'a'.repeat(64);
+    const push = 'ExponentPushToken[secret-push-123]';
     const out = scrubEvent(
       {
-        message: `Header X-Device-Token: ${tok} JSON {"device_token":"${tok}","X-Device-Token":"${tok}"}`,
+        message: `Header X-Device-Token: ${tok} JSON {"device_token":"${push}","X-Device-Token":"${tok}"} raw device_token: ${push}`,
         extra: { device_token: tok, headers: { 'X-Device-Token': tok } },
         breadcrumbs: [{ category: 'xhr', data: { 'x-device-token': tok, status_code: 401 } }],
       },
       { originalException: new Error('boom') },
     );
     expect(out.message).not.toContain(tok);
+    expect(out.message).not.toContain('secret-push-123');
     expect(out.extra).toEqual({ device_token: '[redacted]', headers: { 'X-Device-Token': '[redacted]' } });
     expect(out.breadcrumbs[0].data).toEqual({ 'x-device-token': '[redacted]', status_code: 401 });
   });
