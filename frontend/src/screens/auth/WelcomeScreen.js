@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   logo: { width: 44, height: 44, borderRadius: 12 },
   brand: { fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 15, color: ui.accent },
   brandSub: { fontFamily: 'PlusJakartaSans_400Regular', fontSize: 12, color: ui.sub },
-  headline: { ...type.display, fontSize: 30, lineHeight: 36, color: ui.ink, marginTop: 6 },
+  headline: { ...type.display, fontSize: 30, lineHeight: 39, color: ui.ink, marginTop: 6 },
   tagline: { ...type.body, fontSize: 15, lineHeight: 22, color: ui.sub, maxWidth: 330 },
   primaryBtn: {
     flexDirection: 'row',

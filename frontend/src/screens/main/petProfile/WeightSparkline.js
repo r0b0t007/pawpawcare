@@ -11,16 +11,17 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { ui, motion } from '../../../theme';
-import { fmtFull, fmtMonth, fmtShort, parseDay } from '../../../utils/dates';
-import { intlLocale, useLocale, useTranslation } from '../../../i18n';
+import { fmtFull, fmtMonth, fmtNumericShort, parseDay } from '../../../utils/dates';
+import { useLocale, useTranslation } from '../../../i18n';
 import { EASE_OUT } from '../../../components/motion';
 import { formatWeightValue } from '../../../components/WeightRuler';
 import { petProfileStyles as styles } from './petProfileStyles';
 
-// Uniform axis labels across all bars: month-only ('OCT', 'NOV', 'DEC') when
-// every entry falls in a distinct month; once any month has multiple entries,
-// format EVERY bar consistently as a single-line short date ('OCT 31', 'DEC 1',
-// 'DEC 28') so bars never mix formats or wrap across two lines.
+// Uniform single-line axis labels across all bars: month-only ('OCT', 'NOV',
+// 'DEC') when every entry falls in a distinct month; once any month has
+// multiple entries, format EVERY bar consistently as a locale-native numeric
+// day/month ('10/31', '12/1' in EN; '31/10', '01/12' in FR; '31/10', '1/12' in
+// ES) so 6-bar charts stay readable on one line at 360dp without truncating.
 export function sparklineLabels(entries) {
   const monthCounts = new Map();
   const parsed = entries.map((d) => {
@@ -30,13 +31,9 @@ export function sparklineLabels(entries) {
     return { date, month };
   });
   const hasDuplicateMonth = Array.from(monthCounts.values()).some((count) => count > 1);
-  const loc = intlLocale();
   return parsed.map(({ date, month }) => {
     if (!date || !month) return '';
-    if (hasDuplicateMonth) {
-      return fmtShort(date).toLocaleUpperCase(loc).replace(/\s+/g, ' ').trim();
-    }
-    return month;
+    return hasDuplicateMonth ? fmtNumericShort(date) : month;
   });
 }
 

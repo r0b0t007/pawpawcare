@@ -83,7 +83,7 @@ export default function EmptyState({
       <View style={{ alignItems: 'center', gap: 6, paddingHorizontal: 16 }}>
         <Text
           style={[
-            compact ? type.cardTitleSm : { ...type.cardTitle, fontSize: 22, lineHeight: 28 },
+            compact ? type.cardTitleSm : { ...type.cardTitle, fontSize: 22, lineHeight: 30 },
             { color: ui.ink, textAlign: 'center' },
           ]}
         >

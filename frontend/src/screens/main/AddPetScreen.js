@@ -891,7 +891,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   successScroll: { paddingHorizontal: 24, paddingTop: 50, paddingBottom: 28 },
-  successTitle: { ...type.screenTitle, fontSize: 28, lineHeight: 34, color: ui.ink, textAlign: 'center' },
+  successTitle: { ...type.screenTitle, fontSize: 28, lineHeight: 37, color: ui.ink, textAlign: 'center' },
   successSub: { ...type.body, fontSize: 15, color: ui.sub, textAlign: 'center' },
   winRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 14, minHeight: 64 },
   winDivider: { borderBottomWidth: 1, borderBottomColor: ui.hairline },

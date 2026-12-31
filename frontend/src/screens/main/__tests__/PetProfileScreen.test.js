@@ -250,13 +250,13 @@ describe('deep-linked add sheets and weight chart labels', () => {
     }
   });
 
-  it('disambiguates duplicate months in WeightSparkline while keeping distinct months short', () => {
+  it('formats all WeightSparkline bars uniformly as single-line numeric dates when any month repeats', () => {
     expect(sparklineLabels([
       { loggedAt: '2026-10-29' },
       { loggedAt: '2026-11-29' },
       { loggedAt: '2026-12-26' },
       { loggedAt: '2026-12-29' },
-    ])).toEqual(['OCT', 'NOV', 'DEC\n26', 'DEC\n29']);
+    ])).toEqual(['10/29', '11/29', '12/26', '12/29']);
 
     expect(sparklineLabels([
       { loggedAt: '2026-10-29' },

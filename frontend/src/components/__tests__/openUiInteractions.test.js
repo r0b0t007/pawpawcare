@@ -108,35 +108,44 @@ describe('WeightSparkline interactive inspection', () => {
     act(() => tree.unmount());
   });
 
-  test('sparklineLabels uses one consistent single-line format across all bars', () => {
-    // Distinct months -> month-only labels, single line.
-    const distinct = sparklineLabels([
-      { loggedAt: '2026-08-10' },
-      { loggedAt: '2026-09-12' },
-      { loggedAt: '2026-10-15' },
-    ]);
-    expect(distinct.every((l) => !l.includes('\n') && !/\d/.test(l))).toBe(true);
-
-    // Multiple entries in one month -> EVERY bar (including the lone Oct bar) includes its day on one line.
-    const mixed = sparklineLabels([
+  test('sparklineLabels uses one consistent compact single-line format across EN, FR, and ES', async () => {
+    const i18n = require('../../i18n').default;
+    const prev = i18n.language;
+    const mixedEntries = [
       { loggedAt: '2026-10-31' },
       { loggedAt: '2026-12-01' },
       { loggedAt: '2026-12-28' },
       { loggedAt: '2026-12-31' },
-    ]);
-    expect(mixed).toHaveLength(4);
-    expect(mixed.every((l) => !l.includes('\n') && /\d/.test(l))).toBe(true);
+    ];
+    const distinctEntries = [
+      { loggedAt: '2026-08-10' },
+      { loggedAt: '2026-09-12' },
+      { loggedAt: '2026-10-15' },
+    ];
+    try {
+      await act(async () => { await i18n.changeLanguage('en'); });
+      expect(sparklineLabels(distinctEntries)).toEqual(['AUG', 'SEP', 'OCT']);
+      expect(sparklineLabels(mixedEntries)).toEqual(['10/31', '12/1', '12/28', '12/31']);
+
+      await act(async () => { await i18n.changeLanguage('fr'); });
+      const frMixed = sparklineLabels(mixedEntries);
+      expect(frMixed).toEqual(['31/10', '01/12', '28/12', '31/12']);
+      expect(frMixed.every((l) => !l.includes('\n') && l.length <= 5)).toBe(true);
+
+      await act(async () => { await i18n.changeLanguage('es'); });
+      const esMixed = sparklineLabels(mixedEntries);
+      expect(esMixed).toEqual(['31/10', '1/12', '28/12', '31/12']);
+      expect(esMixed.every((l) => !l.includes('\n') && l.length <= 5)).toBe(true);
+    } finally {
+      await act(async () => { await i18n.changeLanguage(prev); });
+    }
   });
 
   test('typography scale keeps descender-safe lineHeight ratios for 200% font scaling', () => {
-    for (const [token, style] of Object.entries(type)) {
-      const ratio = style.lineHeight / style.fontSize;
-      expect({ token, ratio }).toEqual(expect.objectContaining({
-        token,
-        ratio: expect.any(Number),
-      }));
-      expect(ratio).toBeGreaterThanOrEqual(1.29);
-    }
+    const tightTokens = Object.entries(type)
+      .filter(([, style]) => style.lineHeight / style.fontSize < 1.29)
+      .map(([token, style]) => `${token} (${style.lineHeight}/${style.fontSize})`);
+    expect(tightTokens).toEqual([]);
   });
 });
 
