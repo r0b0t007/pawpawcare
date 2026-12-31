@@ -216,7 +216,10 @@ class UploadsBackup
                         $stats['ok'] = false;
                         $stats['errors']++;
                     }
-                    self::purgeExpiredTombstones($backupDisk, $name, $existingBackups, $tombstones, $cutoff, $stats);
+                    $inactiveReferenced = $name === 'r2-documents'
+                        ? Uploads::referencedDocumentPaths()
+                        : Uploads::referencedPublicPaths();
+                    self::purgeExpiredTombstones($backupDisk, $name, $existingBackups, $tombstones, $inactiveReferenced, $cutoff, $stats);
                     foreach ($existingBackups as $meta) {
                         $totalBackupBytes += $meta['size'];
                     }
@@ -233,8 +236,12 @@ class UploadsBackup
                     $stats['errors']++;
                 }
 
+                $referenced = $name === 'r2-documents'
+                    ? Uploads::referencedDocumentPaths()
+                    : Uploads::referencedPublicPaths();
+
                 if ($live !== null) {
-                    $referencedMedia = ($copyNew && $name === 'r2-media') ? Uploads::referencedPublicPaths() : null;
+                    $referencedMedia = ($copyNew && $name === 'r2-media') ? $referenced : null;
 
                     if ($copyNew && $tempDir !== null) {
                         $sourceDisk = Storage::disk($name);
@@ -291,9 +298,11 @@ class UploadsBackup
                         }
                     }
 
-                    // Clear stale tombstones for files that are live again (e.g. restored).
+                    // Clear stale tombstones ONLY when a database record references
+                    // the live file: prevents `uploads:restore --include-unreferenced`
+                    // from resetting a deleted file's 88-day retention clock.
                     foreach (array_keys($live) as $key) {
-                        if (! isset($tombstones[$key])) {
+                        if (! isset($tombstones[$key]) || ! isset($referenced[$key])) {
                             continue;
                         }
                         try {
@@ -311,11 +320,26 @@ class UploadsBackup
                         }
                     }
 
-                    // Mark tombstones for backed-up objects no longer present in the live bucket.
+                    // Mark tombstones for backed-up objects no longer present in the live bucket,
+                    // unless a database record still points at the file (e.g. a compromised
+                    // uploads key quietly deleting live files — preserve the backup and alert).
                     $existingCount = count($existingBackups);
                     $diskTombstoned = 0;
                     foreach (array_keys($existingBackups) as $key) {
-                        if (isset($live[$key]) || isset($tombstones[$key])) {
+                        if (isset($live[$key])) {
+                            continue;
+                        }
+                        if (isset($referenced[$key])) {
+                            Log::error('Referenced upload is missing from live bucket', [
+                                'disk' => $name,
+                                'key' => $key,
+                            ]);
+                            $stats['ok'] = false;
+                            $stats['errors']++;
+
+                            continue;
+                        }
+                        if (isset($tombstones[$key])) {
                             continue;
                         }
                         $tombstonePath = self::tombstoneKey($name, $key);
@@ -355,7 +379,7 @@ class UploadsBackup
                 }
 
                 // Purge expired tombstones (>= 88 days) and orphan tombstones even when the live bucket failed to list.
-                self::purgeExpiredTombstones($backupDisk, $name, $existingBackups, $tombstones, $cutoff, $stats);
+                self::purgeExpiredTombstones($backupDisk, $name, $existingBackups, $tombstones, $referenced, $cutoff, $stats);
                 foreach ($existingBackups as $meta) {
                     $totalBackupBytes += $meta['size'];
                 }
@@ -472,6 +496,7 @@ class UploadsBackup
     /**
      * @param  array<string, array{path: string, size: int}>  $existingBackups  key => backup meta
      * @param  array<string, array{path: string, last_modified: int}>  $tombstones  key => meta
+     * @param  array<string, mixed>  $referenced  keys still referenced by a DB record
      * @param  array{ok: bool, copied: int, skipped: int, tombstoned: int, cleared_tombstones: int, purged: int, errors: int}  $stats
      */
     private static function purgeExpiredTombstones(
@@ -479,11 +504,17 @@ class UploadsBackup
         string $diskName,
         array &$existingBackups,
         array $tombstones,
+        array $referenced,
         int $cutoff,
         array &$stats,
     ): void {
         foreach ($tombstones as $key => $meta) {
             $tombstonePath = $meta['path'];
+
+            if (isset($referenced[$key])) {
+                // Never purge a backup copy that a database record still points at.
+                continue;
+            }
 
             if (! isset($existingBackups[$key])) {
                 // Orphan tombstone with no `.enc` left: remove it cleanly.

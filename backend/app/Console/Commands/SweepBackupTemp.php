@@ -23,9 +23,20 @@ class SweepBackupTemp extends Command
     public function handle(): int
     {
         $cutoff = now()->subHours((int) $this->option('hours'))->getTimestamp();
+        $firstError = null;
 
+        // Sweep each root independently so an unreadable spatie temp/ folder
+        // never prevents sweeping decrypted leftovers under uploads/.
         foreach ([UploadsBackup::stagingRoot(), UploadsBackup::tempRoot()] as $root) {
-            $this->sweep($root, $cutoff);
+            try {
+                $this->sweep($root, $cutoff);
+            } catch (Throwable $e) {
+                $firstError ??= $e;
+            }
+        }
+
+        if ($firstError !== null) {
+            throw $firstError;
         }
 
         return self::SUCCESS;

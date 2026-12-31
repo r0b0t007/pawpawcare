@@ -81,7 +81,7 @@ return [
      * R2's 10 GB free tier.
      */
     'uploads' => [
-        'alert_megabytes' => (int) env('BACKUP_UPLOADS_ALERT_MB', 4000),
+        'alert_megabytes' => (int) env('BACKUP_UPLOADS_ALERT_MB') ?: 4000,
     ],
 
     /*

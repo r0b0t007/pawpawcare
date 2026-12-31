@@ -440,8 +440,16 @@ class UploadsBackupTest extends TestCase
         $docEnc = UploadsBackup::backupKey('r2-documents', self::DOC);
         $this->assertTrue($backup->exists($docTombstone));
 
-        // Re-appear on live bucket -> tombstone cleared so day 88 never purges it.
+        // Unreferenced re-appearance (e.g. `uploads:restore --include-unreferenced`)
+        // must NOT clear the tombstone or reset the 88-day retention clock.
         Storage::disk('r2-documents')->put(self::DOC, 'lab result');
+        $this->artisan('uploads:backup')
+            ->expectsOutputToContain('0 tombstone(s) cleared')
+            ->assertSuccessful();
+        $this->assertTrue($backup->exists($docTombstone));
+
+        // Once a DB record references the restored file, the tombstone clears so day 88 never purges it.
+        $this->records();
         $this->artisan('uploads:backup')
             ->expectsOutputToContain('1 tombstone(s) cleared')
             ->assertSuccessful();
@@ -449,6 +457,38 @@ class UploadsBackupTest extends TestCase
 
         $this->travel(90)->days();
         $this->artisan('uploads:backup')->assertSuccessful();
+        $this->assertTrue($backup->exists($docEnc));
+    }
+
+    public function test_referenced_upload_missing_from_live_bucket_is_never_tombstoned_or_purged_and_alerts(): void
+    {
+        $this->onR2();
+        $logs = $this->captureLogs();
+        $this->records();
+        Storage::disk('r2-documents')->put(self::DOC, 'live medical record');
+        Storage::disk('r2-media')->put(self::PHOTO, 'live photo');
+        $this->artisan('uploads:backup')->assertSuccessful();
+
+        $backup = Storage::disk('backups-local');
+        $docEnc = UploadsBackup::backupKey('r2-documents', self::DOC);
+        $docTombstone = UploadsBackup::tombstoneKey('r2-documents', self::DOC);
+
+        // Simulate a compromised uploads key deleting the live document while the DB row still points at it.
+        Storage::disk('r2-documents')->delete(self::DOC);
+
+        $this->artisan('uploads:backup')->assertFailed();
+
+        // Must alert immediately, refuse to tombstone, and keep the encrypted copy intact past 88 days.
+        $this->assertCount(1, self::only($logs(), 'Referenced upload is missing from live bucket'));
+        $this->assertFalse($backup->exists($docTombstone));
+        $this->assertTrue($backup->exists($docEnc));
+
+        // Even if a pre-existing expired tombstone somehow existed, a referenced file is never purged.
+        $backup->put($docTombstone, json_encode([
+            'deleted_at' => now()->subDays(90)->toIso8601String(),
+            'timestamp' => now()->subDays(90)->getTimestamp(),
+        ]));
+        $this->artisan('uploads:backup', ['--prune-only' => true])->assertFailed();
         $this->assertTrue($backup->exists($docEnc));
     }
 
