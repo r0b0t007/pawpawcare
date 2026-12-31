@@ -940,22 +940,26 @@ class UploadsBackupTest extends TestCase
         $this->assertFalse($backup->exists(UploadsBackup::backupKey('r2-media', self::PHOTO_2)));
     }
 
-    public function test_corrupt_size_backup_copy_is_detected_and_recopied_on_rerun(): void
+    public function test_size_mismatch_with_live_file_preserves_existing_backup_and_alerts(): void
     {
         $this->onR2();
-        Storage::disk('r2-documents')->put(self::DOC, 'fresh lab report');
+        $logs = $this->captureLogs();
+        Storage::disk('r2-documents')->put(self::DOC, 'original confidential lab report');
 
-        // Pre-seed a truncated `.enc` object (as if a previous failed upload couldn't be deleted).
+        $this->artisan('uploads:backup')->assertSuccessful();
+
         $backupPath = UploadsBackup::backupKey('r2-documents', self::DOC);
-        Storage::disk('backups-local')->put($backupPath, 'short');
+        $originalCipher = (string) Storage::disk('backups-local')->get($backupPath);
 
-        $this->artisan('uploads:backup')
-            ->expectsOutputToContain('Backed up 1 new upload(s) (0 already backed up)')
-            ->assertSuccessful();
+        // Simulate a compromised uploads key overwriting the live object with empty/junk bytes.
+        Storage::disk('r2-documents')->put(self::DOC, 'junk');
 
-        $stored = (string) Storage::disk('backups-local')->get($backupPath);
-        $this->assertSame(UploadCipher::expectedCiphertextSize(strlen('fresh lab report')), strlen($stored));
-        $this->assertSame('fresh lab report', $this->decryptBytes($stored, 'r2-documents', self::DOC));
+        $this->artisan('uploads:backup')->assertFailed();
+
+        // The existing good backup must NOT be overwritten, and Sentry must be alerted.
+        $this->assertSame($originalCipher, (string) Storage::disk('backups-local')->get($backupPath));
+        $this->assertSame('original confidential lab report', $this->decryptBytes($originalCipher, 'r2-documents', self::DOC));
+        $this->assertCount(1, self::only($logs(), 'Upload backup size mismatch with live file'));
     }
 
     public function test_inactive_r2_disk_still_purges_expired_tombstones_and_alerts_on_remaining_copies(): void

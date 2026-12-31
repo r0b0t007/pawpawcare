@@ -200,11 +200,9 @@ class UploadsBackup
                     $existingBackups = self::listBackupObjects($backupDisk, $name);
                     $tombstones = self::listTombstones($backupDisk, $name);
                 } catch (Throwable $e) {
-                    if ($isActive) {
-                        Log::error('Backup is missing uploads', ['disk' => $name, 'error' => $e->getMessage()]);
-                        $stats['ok'] = false;
-                        $stats['errors']++;
-                    }
+                    Log::error('Backup is missing uploads', ['disk' => $name, 'error' => $e->getMessage()]);
+                    $stats['ok'] = false;
+                    $stats['errors']++;
 
                     continue;
                 }
@@ -253,8 +251,22 @@ class UploadsBackup
                             }
 
                             $expectedEncSize = UploadCipher::expectedCiphertextSize($size);
-                            if (isset($existingBackups[$key]) && $existingBackups[$key]['size'] === $expectedEncSize) {
-                                $stats['skipped']++;
+                            if (isset($existingBackups[$key])) {
+                                if ($existingBackups[$key]['size'] !== $expectedEncSize) {
+                                    // Never overwrite an existing backup automatically: upload keys are
+                                    // immutable, so a size mismatch may mean a compromised uploads key
+                                    // clobbered the live object. Preserve the backup and alert Sentry.
+                                    Log::error('Upload backup size mismatch with live file', [
+                                        'disk' => $name,
+                                        'key' => $key,
+                                        'backup_bytes' => $existingBackups[$key]['size'],
+                                        'expected_bytes' => $expectedEncSize,
+                                    ]);
+                                    $stats['ok'] = false;
+                                    $stats['errors']++;
+                                } else {
+                                    $stats['skipped']++;
+                                }
 
                                 continue;
                             }
