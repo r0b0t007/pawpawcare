@@ -148,6 +148,7 @@ export default function HealthHubScreen({ navigation }) {
   const sheetScrollRef = useRef(null);
   const dueDateBottomRef = useRef(0);
   const pendingPickerScrollRef = useRef(false);
+  const lastScrolledHeightRef = useRef(0);
 
   // Memoised: a fresh filtered array every render would rerun the grouping
   // below on every keystroke and busy toggle.
@@ -278,6 +279,7 @@ export default function HealthHubScreen({ navigation }) {
     setRecName('');
     setRecDate(defaultDueDate());
     pendingPickerScrollRef.current = false;
+    lastScrolledHeightRef.current = 0;
     setShowDatePicker(false);
     setSheetOpen(true);
   };
@@ -289,7 +291,10 @@ export default function HealthHubScreen({ navigation }) {
       }
       return;
     }
-    if (Platform.OS === 'ios') pendingPickerScrollRef.current = true;
+    if (Platform.OS === 'ios') {
+      lastScrolledHeightRef.current = 0;
+      pendingPickerScrollRef.current = true;
+    }
     setShowDatePicker(true);
   };
 
@@ -615,6 +620,7 @@ export default function HealthHubScreen({ navigation }) {
         visible={sheetOpen}
         onClose={() => {
           pendingPickerScrollRef.current = false;
+          lastScrolledHeightRef.current = 0;
           setShowDatePicker(false);
           setSheetOpen(false);
         }}
@@ -627,9 +633,17 @@ export default function HealthHubScreen({ navigation }) {
           contentContainerStyle={{ gap: 14 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator
-          onContentSizeChange={() => {
-            if (Platform.OS === 'ios' && pendingPickerScrollRef.current && showDatePicker) {
-              pendingPickerScrollRef.current = false;
+          onScrollBeginDrag={() => {
+            pendingPickerScrollRef.current = false;
+          }}
+          onContentSizeChange={(_w, contentHeight) => {
+            if (
+              Platform.OS === 'ios'
+              && pendingPickerScrollRef.current
+              && showDatePicker
+              && contentHeight !== lastScrolledHeightRef.current
+            ) {
+              lastScrolledHeightRef.current = contentHeight;
               sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
             }
           }}

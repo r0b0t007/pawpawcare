@@ -220,7 +220,7 @@ export const petProfileStyles = StyleSheet.create({
   itemRowInlineActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 14,
   },
   itemRowActions: {
     flexDirection: 'row',

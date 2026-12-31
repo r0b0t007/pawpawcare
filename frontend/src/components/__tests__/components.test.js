@@ -248,14 +248,17 @@ describe('200% font-scale & Reanimated entering safety', () => {
     }
   });
 
-  it('ScreenHeader caps headerTitle scaling so single-word titles do not break mid-word', () => {
+  it('ScreenHeader caps headerTitle at 200% and wraps subtitle at large Dynamic Type', () => {
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
     const { ScreenHeader } = components;
     let tree;
     act(() => {
-      tree = TestRenderer.create(<ScreenHeader title="Reminders" onBack={() => {}} />);
+      tree = TestRenderer.create(<ScreenHeader title="Reminders" subtitle="2 active reminders" onBack={() => {}} />);
     });
     const heading = tree.root.find((n) => n.type === RN.Text && n.props.accessibilityRole === 'header');
-    expect(heading.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.7);
+    expect(heading.props.maxFontSizeMultiplier).toBe(2);
+    const sub = tree.root.findAllByType(RN.Text).find((n) => n.props.children === '2 active reminders');
+    expect(sub.props.numberOfLines).toBe(2);
     act(() => tree.unmount());
   });
 

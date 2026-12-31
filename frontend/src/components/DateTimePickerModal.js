@@ -268,5 +268,5 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     color: ui.accent,
   },
-  picker: { width: '100%' },
+  picker: { width: '100%', minHeight: 216 },
 });

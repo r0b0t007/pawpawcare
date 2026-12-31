@@ -292,6 +292,7 @@ const styles = StyleSheet.create({
   reminderActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
   },
   reminderActionsLarge: {
     justifyContent: 'space-between',

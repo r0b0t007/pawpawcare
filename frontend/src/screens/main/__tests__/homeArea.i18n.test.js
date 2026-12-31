@@ -424,6 +424,17 @@ test('touch targets >= 44pt on Notifications "Manage" link and Medical Records "
   const callStyle = StyleSheet.flatten(callBtn.props.style);
   expect(callStyle.width).toBeGreaterThanOrEqual(44);
   expect(callStyle.height).toBeGreaterThanOrEqual(44);
+
+  // At large Dynamic Type, clinic title/phone unwrap cleanly rather than truncating to 1 line.
+  const RN = require('react-native');
+  jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
+  try {
+    await render(<MedicalRecordsScreen navigation={navigation} route={{ params: { petId: 'p1', petName: 'Biscuit' } }} />);
+    const clinicTitle = tree.root.findAllByType(Text).find((n) => [].concat(n.props.children).join('') === 'Sunny Paws Vet Clinic');
+    expect(clinicTitle.props.numberOfLines).toBeUndefined();
+  } finally {
+    jest.restoreAllMocks();
+  }
 });
 
 test('Reminders places its ScreenHeader inside ScrollView so the header scrolls away on small screens', async () => {

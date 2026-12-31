@@ -208,9 +208,17 @@ test('reschedule sheet keeps picker and Save inside a scrollable view, avoids na
     act(() => dueDateBtn.props.onPress());
     // With the inline iOS picker open, Save moves inside the ScrollView so the picker gets full viewport room.
     expect(sheet.findByType(ScrollView).find((n) => n.props.label === 'Save date')).toBeTruthy();
+    // First content size change (header + Save before SwiftUI wheel measures) scrolls; second change
+    // (after wheel measures) re-scrolls cleanly, and manual drag cancels further auto-scrolling.
+    act(() => sheet.findByType(ScrollView).props.onContentSizeChange(327, 460));
     act(() => sheet.findByType(ScrollView).props.onContentSizeChange(327, 680));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 280, animated: true });
 
-    expect(scrollTo).toHaveBeenCalledWith({ y: 280, animated: true });
+    scrollTo.mockClear();
+    act(() => sheet.findByType(ScrollView).props.onScrollBeginDrag());
+    act(() => sheet.findByType(ScrollView).props.onContentSizeChange(327, 720));
+    expect(scrollTo).not.toHaveBeenCalled();
     act(() => tree.unmount());
     tree = null;
 

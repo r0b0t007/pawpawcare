@@ -63,6 +63,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   const sheetScrollRef = useRef(null);
   const dueDateBottomRef = useRef(0);
   const pendingPickerScrollRef = useRef(false);
+  const lastScrolledHeightRef = useRef(0);
 
   // Hooks above the early return (hook order): one add/save per tap, "today"
   // rolling over at midnight, and the post-schedule notification prompt.
@@ -131,7 +132,10 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
       return;
     }
     setSavedDueDate(form.dueDate);
-    if (Platform.OS === 'ios') pendingPickerScrollRef.current = true;
+    if (Platform.OS === 'ios') {
+      lastScrolledHeightRef.current = 0;
+      pendingPickerScrollRef.current = true;
+    }
     setShowDatePicker(true);
   };
 
@@ -146,6 +150,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
 
   const closeSheet = () => {
     pendingPickerScrollRef.current = false;
+    lastScrolledHeightRef.current = 0;
     setShowDatePicker(false);
     setModal(false);
     setEditingVax(null);
@@ -348,9 +353,17 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           contentContainerStyle={{ gap: 14 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator
-          onContentSizeChange={() => {
-            if (Platform.OS === 'ios' && pendingPickerScrollRef.current && showDatePicker) {
-              pendingPickerScrollRef.current = false;
+          onScrollBeginDrag={() => {
+            pendingPickerScrollRef.current = false;
+          }}
+          onContentSizeChange={(_w, contentHeight) => {
+            if (
+              Platform.OS === 'ios'
+              && pendingPickerScrollRef.current
+              && showDatePicker
+              && contentHeight !== lastScrolledHeightRef.current
+            ) {
+              lastScrolledHeightRef.current = contentHeight;
               sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
             }
           }}

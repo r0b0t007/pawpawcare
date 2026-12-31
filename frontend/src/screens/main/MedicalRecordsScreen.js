@@ -80,6 +80,8 @@ export default function MedicalRecordsScreen({ navigation, route }) {
   // can stay mounted under another tab while the language is switched.
   useLocale();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const { petId, petName } = route.params;
   const {
     addClinic, deleteClinic,
@@ -207,10 +209,41 @@ export default function MedicalRecordsScreen({ navigation, route }) {
     const m = docMeta(d.category);
     const applied = !!d.extraction?._applied_at;
     const isReading = extractingId === d.id;
+    const actions = (
+      <View style={[styles.rowActions, largeText && styles.rowActionsLarge]}>
+        {isReading ? (
+          <View style={styles.readingPill}>
+            <MaterialCommunityIcons name="creation" size={13} color={ui.accent} />
+            <Text style={styles.readPillText}>{t('records.doc.reading')}</Text>
+          </View>
+        ) : applied ? (
+          <Pressable
+            onPress={() => startExtraction(d)}
+            style={styles.rowAction}
+            accessibilityRole="button"
+            accessibilityLabel={t('records.doc.reviewA11y', { title: d.title })}
+          >
+            <MaterialCommunityIcons name="check-decagram" size={20} color={ui.success} />
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => startExtraction(d)}
+            hitSlop={hit}
+            style={({ pressed }) => [styles.readPill, pressed && { opacity: motion.pressOpacitySoft }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('records.doc.readA11y', { title: d.title })}
+          >
+            <MaterialCommunityIcons name="creation" size={14} color={ui.accent} />
+            <Text style={styles.readPillText}>{t('records.doc.read')}</Text>
+          </Pressable>
+        )}
+        <DeleteButton label={t('records.deleteA11y', { name: d.title })} onPress={() => confirmDelete('document', () => deleteDocument(petId, d.id))} />
+      </View>
+    );
     return (
       <View key={d.id} style={!last && styles.rowDivider}>
         <Pressable
-          style={({ pressed }) => [styles.row, pressed && { backgroundColor: ui.pressTint }]}
+          style={({ pressed }) => [styles.row, largeText && styles.rowLarge, pressed && { backgroundColor: ui.pressTint }]}
           onPress={() => openDocument(d)}
           accessibilityRole="button"
           accessibilityLabel={`${d.title}. ${[m.label, fmtStamp(d.createdAt)].filter(Boolean).join(', ')}`}
@@ -228,43 +261,18 @@ export default function MedicalRecordsScreen({ navigation, route }) {
             else if (nativeEvent.actionName === 'delete') confirmDelete('document', () => deleteDocument(petId, d.id));
           }}
         >
-          <View style={styles.rowIcon}>
-            <MaterialCommunityIcons name={d.mime === 'application/pdf' ? 'file-pdf-box' : m.icon} size={18} color={VAULT.fg} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.rowTitle} numberOfLines={1}>{d.title}</Text>
-            <Text style={styles.rowSub} numberOfLines={1}>
-              {[m.label, fmtSize(d.sizeBytes), fmtStamp(d.createdAt)].filter(Boolean).join(' · ')}
-            </Text>
-          </View>
-          {isReading ? (
-            <View style={styles.readingPill}>
-              <MaterialCommunityIcons name="creation" size={13} color={ui.accent} />
-              <Text style={styles.readPillText}>{t('records.doc.reading')}</Text>
+          <View style={[styles.rowTop, largeText && styles.rowTopLarge, !largeText && { flex: 1 }]}>
+            <View style={styles.rowIcon}>
+              <MaterialCommunityIcons name={d.mime === 'application/pdf' ? 'file-pdf-box' : m.icon} size={18} color={VAULT.fg} />
             </View>
-          ) : applied ? (
-            <Pressable
-              onPress={() => startExtraction(d)}
-              hitSlop={hit}
-              style={styles.rowAction}
-              accessibilityRole="button"
-              accessibilityLabel={t('records.doc.reviewA11y', { title: d.title })}
-            >
-              <MaterialCommunityIcons name="check-decagram" size={20} color={ui.success} />
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={() => startExtraction(d)}
-              hitSlop={hit}
-              style={({ pressed }) => [styles.readPill, pressed && { opacity: motion.pressOpacitySoft }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('records.doc.readA11y', { title: d.title })}
-            >
-              <MaterialCommunityIcons name="creation" size={14} color={ui.accent} />
-              <Text style={styles.readPillText}>{t('records.doc.read')}</Text>
-            </Pressable>
-          )}
-          <DeleteButton label={t('records.deleteA11y', { name: d.title })} onPress={() => confirmDelete('document', () => deleteDocument(petId, d.id))} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.rowTitle} numberOfLines={largeText ? undefined : 1}>{d.title}</Text>
+              <Text style={styles.rowSub} numberOfLines={largeText ? undefined : 1}>
+                {[m.label, fmtSize(d.sizeBytes), fmtStamp(d.createdAt)].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+          </View>
+          {actions}
         </Pressable>
         {isReading ? <DocumentReadProgress /> : null}
       </View>
@@ -274,50 +282,57 @@ export default function MedicalRecordsScreen({ navigation, route }) {
   const renderAppointment = (a, last) => {
     const s = apptStyle(a.status);
     return (
-      <View key={a.id} style={[styles.row, !last && styles.rowDivider]}>
-        <View style={styles.rowIcon}>
-          <MaterialCommunityIcons name="calendar-clock" size={18} color={VAULT.fg} />
+      <View key={a.id} style={[styles.row, largeText && styles.rowLarge, !last && styles.rowDivider]}>
+        <View style={[styles.rowTop, largeText && styles.rowTopLarge, !largeText && { flex: 1 }]}>
+          <View style={styles.rowIcon}>
+            <MaterialCommunityIcons name="calendar-clock" size={18} color={VAULT.fg} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.rowTitle} numberOfLines={largeText ? undefined : 1}>{a.title}</Text>
+            <Text style={styles.rowSub} numberOfLines={largeText ? undefined : 2}>
+              {fmtWhen(a.scheduledAt)}{a.clinicName ? ` · ${a.clinicName}` : ''}
+            </Text>
+          </View>
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.rowTitle} numberOfLines={1}>{a.title}</Text>
-          <Text style={styles.rowSub} numberOfLines={2}>
-            {fmtWhen(a.scheduledAt)}{a.clinicName ? ` · ${a.clinicName}` : ''}
-          </Text>
+        <View style={[styles.rowActions, largeText && styles.rowActionsLarge]}>
+          <View style={[styles.statusTag, { backgroundColor: s.bg }]} accessible accessibilityLabel={apptStatusLabel(a.status)}>
+            <MaterialCommunityIcons name={s.icon} size={12} color={s.fg} />
+            <Text style={[styles.statusText, { color: s.fg }]}>{apptStatusLabel(a.status)}</Text>
+          </View>
+          <DeleteButton label={t('records.deleteA11y', { name: a.title })} onPress={() => confirmDelete('appointment', () => deleteAppointment(petId, a.id))} />
         </View>
-        <View style={[styles.statusTag, { backgroundColor: s.bg }]} accessible accessibilityLabel={apptStatusLabel(a.status)}>
-          <MaterialCommunityIcons name={s.icon} size={12} color={s.fg} />
-          <Text style={[styles.statusText, { color: s.fg }]}>{apptStatusLabel(a.status)}</Text>
-        </View>
-        <DeleteButton label={t('records.deleteA11y', { name: a.title })} onPress={() => confirmDelete('appointment', () => deleteAppointment(petId, a.id))} />
       </View>
     );
   };
 
   const renderClinic = (c, last) => (
-    <View key={c.id} style={[styles.row, !last && styles.rowDivider]}>
-      <View style={styles.rowIcon}>
-        <MaterialCommunityIcons name="hospital-building" size={18} color={VAULT.fg} />
+    <View key={c.id} style={[styles.row, largeText && styles.rowLarge, !last && styles.rowDivider]}>
+      <View style={[styles.rowTop, largeText && styles.rowTopLarge, !largeText && { flex: 1 }]}>
+        <View style={styles.rowIcon}>
+          <MaterialCommunityIcons name="hospital-building" size={18} color={VAULT.fg} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.rowTitle} numberOfLines={largeText ? undefined : 1}>{c.name}</Text>
+          <Text style={styles.rowSub} numberOfLines={largeText ? undefined : 1}>
+            {[c.vetName, c.phone].filter(Boolean).join(' · ') || c.email || c.address || t('records.clinic.fallback')}
+          </Text>
+        </View>
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.rowTitle} numberOfLines={1}>{c.name}</Text>
-        <Text style={styles.rowSub} numberOfLines={1}>
-          {[c.vetName, c.phone].filter(Boolean).join(' · ') || c.email || c.address || t('records.clinic.fallback')}
-        </Text>
+      <View style={[styles.rowActions, largeText && styles.rowActionsLarge]}>
+        {!!c.phone && (
+          <Pressable
+            onPress={() => Linking.openURL(`tel:${c.phone}`)}
+            style={styles.callBtn}
+            accessibilityRole="button"
+            accessibilityLabel={t('records.clinic.callA11y', { name: c.name })}
+          >
+            <View style={styles.callBtnBadge}>
+              <MaterialCommunityIcons name="phone" size={17} color={ui.accent} />
+            </View>
+          </Pressable>
+        )}
+        <DeleteButton label={t('records.deleteA11y', { name: c.name })} onPress={() => confirmDelete('clinic', () => deleteClinic(petId, c.id))} />
       </View>
-      {!!c.phone && (
-        <Pressable
-          onPress={() => Linking.openURL(`tel:${c.phone}`)}
-          hitSlop={hit}
-          style={styles.callBtn}
-          accessibilityRole="button"
-          accessibilityLabel={t('records.clinic.callA11y', { name: c.name })}
-        >
-          <View style={styles.callBtnBadge}>
-            <MaterialCommunityIcons name="phone" size={17} color={ui.accent} />
-          </View>
-        </Pressable>
-      )}
-      <DeleteButton label={t('records.deleteA11y', { name: c.name })} onPress={() => confirmDelete('clinic', () => deleteClinic(petId, c.id))} />
     </View>
   );
 
@@ -526,20 +541,21 @@ function QuietLink({ icon, label, onPress }) {
 // screens (e.g. iPhone SE).
 function FormSheet({
   visible, title, onClose, onSave, busy, saveLabel, busyLabel, error, saveDisabled,
-  scrollRef, onContentSizeChange, scrollActions = false, children,
+  scrollRef, onContentSizeChange, onScrollBeginDrag, scrollActions = false, children,
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
-  const inScrollActions = fontScale >= 1.3 || scrollActions;
+  const largeText = fontScale >= 1.3;
+  const inScrollActions = largeText || scrollActions;
   const actions = (
-    <View style={[styles.sheetActions, inScrollActions && styles.sheetActionsInScroll]}>
-      <Button variant="soft" label={t('records.form.cancel')} onPress={onClose} style={{ flex: 1 }} />
+    <View style={[styles.sheetActions, largeText && styles.sheetActionsStacked, inScrollActions && styles.sheetActionsInScroll]}>
       <Button
         label={busy ? busyLabel ?? t('records.form.saving') : saveLabel}
         onPress={onSave}
         disabled={busy || saveDisabled}
-        style={{ flex: 1 }}
+        style={!largeText && { flex: 1 }}
       />
+      <Button variant="soft" label={t('records.form.cancel')} onPress={onClose} style={!largeText && { flex: 1 }} />
     </View>
   );
   return (
@@ -549,6 +565,7 @@ function FormSheet({
         style={{ flexShrink: 1 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator
+        onScrollBeginDrag={onScrollBeginDrag}
         onContentSizeChange={onContentSizeChange}
       >
         {children}
@@ -632,6 +649,7 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
   const scrollRef = useRef(null);
   const pickerBtnBottomRef = useRef(0);
   const pendingPickerScrollRef = useRef(false);
+  const lastScrolledHeightRef = useRef(0);
   const { run, isBusy } = useInFlight();
   const busy = isBusy('save');
 
@@ -642,6 +660,7 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
     setStatus('scheduled');
     setNotes('');
     pendingPickerScrollRef.current = false;
+    lastScrolledHeightRef.current = 0;
     setShowPicker(false);
     setError(null);
   };
@@ -654,7 +673,10 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
       }
       return;
     }
-    if (Platform.OS === 'ios') pendingPickerScrollRef.current = true;
+    if (Platform.OS === 'ios') {
+      lastScrolledHeightRef.current = 0;
+      pendingPickerScrollRef.current = true;
+    }
     setShowPicker(true);
   };
 
@@ -688,9 +710,17 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
       saveDisabled={!title.trim()}
       scrollRef={scrollRef}
       scrollActions={Platform.OS === 'ios' && showPicker}
-      onContentSizeChange={() => {
-        if (Platform.OS === 'ios' && pendingPickerScrollRef.current && showPicker) {
-          pendingPickerScrollRef.current = false;
+      onScrollBeginDrag={() => {
+        pendingPickerScrollRef.current = false;
+      }}
+      onContentSizeChange={(_w, contentHeight) => {
+        if (
+          Platform.OS === 'ios'
+          && pendingPickerScrollRef.current
+          && showPicker
+          && contentHeight !== lastScrolledHeightRef.current
+        ) {
+          lastScrolledHeightRef.current = contentHeight;
           scrollRef.current?.scrollTo({ y: Math.max(0, pickerBtnBottomRef.current), animated: !reduced });
         }
       }}
@@ -1255,6 +1285,30 @@ const styles = StyleSheet.create({
     paddingRight: 4,
     minHeight: 64,
   },
+  rowLarge: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+    paddingRight: 16,
+  },
+  rowTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 0,
+  },
+  rowTopLarge: {
+    alignItems: 'flex-start',
+  },
+  rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rowActionsLarge: {
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+  },
   rowIcon: {
     width: 38,
     height: 38,
@@ -1326,7 +1380,8 @@ const styles = StyleSheet.create({
   },
   quietText: { ...type.body, fontSize: 13.5, color: ui.sub, flex: 1 },
   error: { ...type.secondary, color: ui.dangerText, marginTop: 12 },
-  sheetActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  sheetActions: { flexDirection: 'row-reverse', gap: 10, marginTop: 4 },
+  sheetActionsStacked: { flexDirection: 'column', alignItems: 'stretch' },
   sheetActionsInScroll: { marginTop: 16 },
   pickerBtn: {
     flexDirection: 'row',
