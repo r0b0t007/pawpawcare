@@ -289,4 +289,15 @@ describe('extended pet profile fields', () => {
     expect(mockUpdatePet.mock.calls[0][1]).not.toHaveProperty('weight');
     act(() => tree.unmount());
   });
+
+  test('caps avatar and preview initial font scaling so initials stay inside fixed circles at accessibility Dynamic Type', () => {
+    mockPets = [{ id: 'p1', name: 'Milo', type: 'dog', color: '#ffddb8', ownerId: 'u1' }];
+    const tree = render();
+    const initialNodes = tree.root.findAllByType(Text).filter((n) => flat(n) === 'M');
+    expect(initialNodes).toHaveLength(2);
+    initialNodes.forEach((node) => {
+      expect(node.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.3);
+    });
+    act(() => tree.unmount());
+  });
 });

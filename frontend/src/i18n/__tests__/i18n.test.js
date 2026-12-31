@@ -263,3 +263,31 @@ test.each([
   const { default: i18n } = load({ device: 'fr' });
   expect(i18n.t('home.celebration.turns', { name: 'Luna', count })).toBe(expected);
 });
+
+// Hermes ships Intl without Intl.PluralRules; our fallback keeps French 0 singular ("0 membre").
+describe('French zero-count singularization (including Hermes without Intl.PluralRules)', () => {
+  test('uses singular for 0 and 1 in French and plural for 2+, even when Intl.PluralRules is missing', () => {
+    const origPluralRules = Intl.PluralRules;
+    try {
+      Intl.PluralRules = undefined;
+      const { default: i18n, createFallbackPluralRules } = load({ device: 'fr' });
+      expect(typeof Intl.PluralRules).toBe('function');
+      expect(i18n.t('community.members', { count: 0 })).toBe('0 membre');
+      expect(i18n.t('community.members', { count: 1 })).toBe('1 membre');
+      expect(i18n.t('community.members', { count: 2 })).toBe('2 membres');
+
+      const Fallback = createFallbackPluralRules();
+      expect(new Fallback('fr').select(0)).toBe('one');
+      expect(new Fallback('fr').select(1)).toBe('one');
+      expect(new Fallback('fr').select(2)).toBe('other');
+      expect(new Fallback('fr').select(1000000)).toBe('many');
+      expect(new Fallback('en').select(0)).toBe('other');
+      expect(new Fallback('en').select(1)).toBe('one');
+      expect(new Fallback('es').select(0)).toBe('other');
+      expect(new Fallback('es').select(1)).toBe('one');
+      expect(new Fallback('es').select(1000000)).toBe('many');
+    } finally {
+      Intl.PluralRules = origPluralRules;
+    }
+  });
+});

@@ -311,7 +311,9 @@ export default function MedicalRecordsScreen({ navigation, route }) {
           accessibilityRole="button"
           accessibilityLabel={t('records.clinic.callA11y', { name: c.name })}
         >
-          <MaterialCommunityIcons name="phone" size={17} color={ui.accent} />
+          <View style={styles.callBtnBadge}>
+            <MaterialCommunityIcons name="phone" size={17} color={ui.accent} />
+          </View>
         </Pressable>
       )}
       <DeleteButton label={t('records.deleteA11y', { name: c.name })} onPress={() => confirmDelete('clinic', () => deleteClinic(petId, c.id))} />
@@ -518,24 +520,41 @@ function QuietLink({ icon, label, onPress }) {
 }
 
 // Shared form scaffold on top of the design-system Sheet: scrollable body,
-// inline error, Cancel/Save footer.
-function FormSheet({ visible, title, onClose, onSave, busy, saveLabel, busyLabel, error, saveDisabled, children }) {
+// inline error, Cancel/Save footer. At large Dynamic Type the actions scroll
+// with the form so inline date pickers keep full viewport height on compact
+// screens (e.g. iPhone SE).
+function FormSheet({
+  visible, title, onClose, onSave, busy, saveLabel, busyLabel, error, saveDisabled,
+  scrollRef, onContentSizeChange, children,
+}) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
+  const actions = (
+    <View style={[styles.sheetActions, largeText && styles.sheetActionsInScroll]}>
+      <Button variant="soft" label={t('records.form.cancel')} onPress={onClose} style={{ flex: 1 }} />
+      <Button
+        label={busy ? busyLabel ?? t('records.form.saving') : saveLabel}
+        onPress={onSave}
+        disabled={busy || saveDisabled}
+        style={{ flex: 1 }}
+      />
+    </View>
+  );
   return (
     <Sheet visible={visible} onClose={onClose} title={title} style={{ maxHeight: '88%' }}>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        style={{ flexShrink: 1 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator
+        onContentSizeChange={onContentSizeChange}
+      >
         {children}
         {!!error && <Text style={styles.error} selectable>{error}</Text>}
+        {largeText ? actions : null}
       </ScrollView>
-      <View style={styles.sheetActions}>
-        <Button variant="soft" label={t('records.form.cancel')} onPress={onClose} style={{ flex: 1 }} />
-        <Button
-          label={busy ? busyLabel ?? t('records.form.saving') : saveLabel}
-          onPress={onSave}
-          disabled={busy || saveDisabled}
-          style={{ flex: 1 }}
-        />
-      </View>
+      {!largeText ? actions : null}
     </Sheet>
   );
 }
@@ -608,6 +627,9 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
   const [notes, setNotes] = useState('');
   const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState(null);
+  const scrollRef = useRef(null);
+  const pickerBtnBottomRef = useRef(0);
+  const pendingPickerScrollRef = useRef(false);
   const { run, isBusy } = useInFlight();
   const busy = isBusy('save');
 
@@ -617,10 +639,20 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
     setClinicId(null);
     setStatus('scheduled');
     setNotes('');
+    pendingPickerScrollRef.current = false;
     setShowPicker(false);
     setError(null);
   };
   const close = () => { reset(); onClose(); };
+
+  const openPicker = () => {
+    if (showPicker) {
+      scrollRef.current?.scrollTo({ y: Math.max(0, pickerBtnBottomRef.current), animated: true });
+      return;
+    }
+    pendingPickerScrollRef.current = true;
+    setShowPicker(true);
+  };
 
   const save = () => {
     if (!title.trim()) return undefined;
@@ -641,7 +673,23 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
   };
 
   return (
-    <FormSheet visible={visible} title={t('records.logVisit')} onClose={close} onSave={save} busy={busy} saveLabel={t('records.visit.save')} error={error} saveDisabled={!title.trim()}>
+    <FormSheet
+      visible={visible}
+      title={t('records.logVisit')}
+      onClose={close}
+      onSave={save}
+      busy={busy}
+      saveLabel={t('records.visit.save')}
+      error={error}
+      saveDisabled={!title.trim()}
+      scrollRef={scrollRef}
+      onContentSizeChange={() => {
+        if (pendingPickerScrollRef.current && showPicker) {
+          pendingPickerScrollRef.current = false;
+          scrollRef.current?.scrollTo({ y: Math.max(0, pickerBtnBottomRef.current), animated: true });
+        }
+      }}
+    >
       <TextField
         label={t('records.visit.reason')}
         placeholder={t('records.visit.reasonPlaceholder')}
@@ -652,7 +700,8 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
       />
       <Pressable
         style={({ pressed }) => [styles.pickerBtn, pressed && { backgroundColor: ui.pressTint }]}
-        onPress={() => setShowPicker(true)}
+        onPress={openPicker}
+        onLayout={(e) => { pickerBtnBottomRef.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}
         accessibilityRole="button"
         accessibilityLabel={t('records.visit.whenA11y', { when: fmtWhen(when.toISOString()) })}
       >
@@ -667,7 +716,10 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
         mode="datetime"
         inline
         onConfirm={setWhen}
-        onClose={() => setShowPicker(false)}
+        onClose={() => {
+          pendingPickerScrollRef.current = false;
+          setShowPicker(false);
+        }}
       />
 
       {clinics.length > 0 && (
@@ -1174,10 +1226,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 4,
     paddingHorizontal: 4,
   },
-  addLink: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 32 },
+  addLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 6,
+    marginRight: -6,
+  },
   addLinkText: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 13, color: ui.accent },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: ui.hairline },
   row: {
@@ -1199,11 +1260,22 @@ const styles = StyleSheet.create({
   },
   rowTitle: { ...type.rowTitle, color: ui.ink },
   rowSub: { ...type.secondary, color: ui.sub, marginTop: 1 },
-  rowAction: { paddingHorizontal: 4 },
+  rowAction: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   callBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callBtnBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: ui.accentTint,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1250,6 +1322,7 @@ const styles = StyleSheet.create({
   quietText: { ...type.body, fontSize: 13.5, color: ui.sub, flex: 1 },
   error: { ...type.secondary, color: ui.dangerText, marginTop: 12 },
   sheetActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  sheetActionsInScroll: { marginTop: 16 },
   pickerBtn: {
     flexDirection: 'row',
     alignItems: 'center',

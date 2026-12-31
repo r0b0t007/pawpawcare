@@ -57,8 +57,15 @@ export default function ScreenHeader({ title, subtitle, onBack, avatar, right, f
       {title ? (
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* Two lines, not one: at large system font sizes a title wraps
-              instead of being cut to "Help & fe…". */}
-          <Text style={[type.headerTitle, { color: ui.ink }]} numberOfLines={2} accessibilityRole="header">
+              instead of being cut to "Help & fe…". Cap scaling at 1.65x so
+              single-word screen titles like "Reminders" stay whole instead of
+              splitting mid-word on narrow screens. */}
+          <Text
+            style={[type.headerTitle, { color: ui.ink }]}
+            numberOfLines={2}
+            maxFontSizeMultiplier={1.65}
+            accessibilityRole="header"
+          >
             {title}
           </Text>
           {subtitle ? (

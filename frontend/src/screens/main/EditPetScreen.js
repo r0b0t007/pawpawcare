@@ -234,7 +234,7 @@ export default function EditPetScreen({ navigation, route }) {
               ) : form.avatarUrl ? (
                 <AppImage source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} contentFit="cover" />
               ) : (
-                <Text style={[styles.avatarInitial, { color: petFg(form.color) }]}>
+                <Text style={[styles.avatarInitial, { color: petFg(form.color) }]} maxFontSizeMultiplier={1.2}>
                   {(form.name || pet.name)[0]}
                 </Text>
               )}
@@ -459,7 +459,7 @@ export default function EditPetScreen({ navigation, route }) {
             {form.avatarUrl ? (
               <AppImage source={{ uri: resolveAsset(form.avatarUrl) }} style={styles.avatarImg} contentFit="cover" />
             ) : (
-              <Text style={[styles.previewInitial, { color: petFg(form.color) }]}>
+              <Text style={[styles.previewInitial, { color: petFg(form.color) }]} maxFontSizeMultiplier={1.2}>
                 {(form.name || pet.name)[0]}
               </Text>
             )}

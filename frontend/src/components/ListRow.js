@@ -14,6 +14,7 @@ export default function ListRow({
   value,
   valueStyle,
   right,
+  stackRight = false,
   chevron,
   onPress,
   last,
@@ -22,6 +23,7 @@ export default function ListRow({
 }) {
   const { fontScale } = useWindowDimensions();
   const stackValue = fontScale >= 1.3 && !!value;
+  const stackRightNode = stackRight && fontScale >= 1.3 && !!right;
   const baseStyle = {
     flexDirection: 'row',
     alignItems: 'center',
@@ -56,13 +58,16 @@ export default function ListRow({
         {stackValue ? (
           <Text style={[type.secondary, { color: ui.sub, marginTop: 2 }, valueStyle]}>{value}</Text>
         ) : null}
+        {stackRightNode ? (
+          <View style={{ alignSelf: 'flex-start', marginTop: 6 }}>{right}</View>
+        ) : null}
       </View>
       {value && !stackValue ? (
         <Text style={[type.secondary, { color: ui.sub, flexShrink: 1, maxWidth: '50%', textAlign: 'right' }, valueStyle]}>
           {value}
         </Text>
       ) : null}
-      {right}
+      {!stackRightNode ? right : null}
       {chevron && !danger ? <MaterialCommunityIcons name="chevron-right" size={20} color={ui.faint} /> : null}
     </Row>
   );

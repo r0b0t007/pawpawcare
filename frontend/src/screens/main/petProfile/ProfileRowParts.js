@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ui, type } from '../../../theme';
 import { fmtDate, fmtTime } from '../../../utils/dates';
@@ -33,6 +33,8 @@ export function AddRow({ label, onPress }) {
 
 export function MedicationRow({ med, pair, streakLabel, onLog, onDelete, busy = false, completed = false }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
   const freqName = t(`petProfile.frequency.${freqKey(med.frequency)}`, { defaultValue: '' });
   const times = med.frequency === 'as_needed' ? [] : (med.times || []).map((time) => fmtTime(time) || time);
   const freqLabel = [freqName, times.join(', ')].filter(Boolean).join(' · ');
@@ -41,44 +43,48 @@ export function MedicationRow({ med, pair, streakLabel, onLog, onDelete, busy = 
     : null;
 
   return (
-    <View style={[styles.itemRow, !med.active && { opacity: 0.55 }]}>
-      <IconChip icon="pill" pair={pair} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[type.rowTitle, { color: ui.ink }]}>{med.name}</Text>
-        {med.dosage ? (
-          <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>
-            {med.dosage}
-          </Text>
-        ) : null}
-        <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>{freqLabel}</Text>
-        {lastGiven && (
-          <Text style={[type.secondary, { color: ui.subtle, marginTop: 1 }]}>
-            {t('petProfile.medication.lastGiven', { date: lastGiven })}
-          </Text>
-        )}
-        {streakLabel && (
-          <Text style={[type.secondary, { color: ui.accent, marginTop: 1, fontFamily: 'PlusJakartaSans_600SemiBold' }]}>
-            {streakLabel}
-          </Text>
-        )}
+    <View style={[styles.itemRow, largeText && styles.itemRowLarge, !med.active && { opacity: 0.55 }]}>
+      <View style={[styles.itemRowTop, largeText && styles.itemRowTopLarge, !largeText && { flex: 1 }]}>
+        <IconChip icon="pill" pair={pair} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[type.rowTitle, { color: ui.ink }]}>{med.name}</Text>
+          {med.dosage ? (
+            <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>
+              {med.dosage}
+            </Text>
+          ) : null}
+          <Text style={[type.secondary, { color: ui.sub, marginTop: 1 }]}>{freqLabel}</Text>
+          {lastGiven && (
+            <Text style={[type.secondary, { color: ui.subtle, marginTop: 1 }]}>
+              {t('petProfile.medication.lastGiven', { date: lastGiven })}
+            </Text>
+          )}
+          {streakLabel && (
+            <Text style={[type.secondary, { color: ui.accent, marginTop: 1, fontFamily: 'PlusJakartaSans_600SemiBold' }]}>
+              {streakLabel}
+            </Text>
+          )}
+        </View>
       </View>
-      <Button
-        pill
-        small
-        label={completed ? t('petProfile.overview.given') : t('petProfile.medication.log')}
-        onPress={onLog}
-        disabled={busy}
-        completed={completed}
-      />
-      <Pressable
-        onPress={onDelete}
-        hitSlop={DELETE_HIT}
-        style={styles.iconAction}
-        accessibilityRole="button"
-        accessibilityLabel={t('petProfile.medication.deleteA11y', { med: med.name })}
-      >
-        <MaterialCommunityIcons name="close" size={17} color={ui.subtle} />
-      </Pressable>
+      <View style={largeText ? styles.itemRowActions : styles.itemRowInlineActions}>
+        <Button
+          pill
+          small
+          label={completed ? t('petProfile.overview.given') : t('petProfile.medication.log')}
+          onPress={onLog}
+          disabled={busy}
+          completed={completed}
+        />
+        <Pressable
+          onPress={onDelete}
+          hitSlop={DELETE_HIT}
+          style={styles.iconAction}
+          accessibilityRole="button"
+          accessibilityLabel={t('petProfile.medication.deleteA11y', { med: med.name })}
+        >
+          <MaterialCommunityIcons name="close" size={17} color={ui.subtle} />
+        </Pressable>
+      </View>
     </View>
   );
 }

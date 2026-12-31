@@ -109,6 +109,8 @@ export default function Button({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
+          minHeight: 44,
+          minWidth: 44,
           gap: 5,
           borderCurve: 'continuous',
           transform: [{ scale: pressed && !isDisabled ? motion.pressScale : 1 }],

@@ -42,10 +42,11 @@ jest.mock('../../../context/DataContext', () => ({
 }));
 
 import React from 'react';
-import { Text } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import VaccinationTrackerScreen from '../VaccinationTrackerScreen';
 import { showToast } from '../../../components/Toast';
+import { TextField } from '../../../components';
 
 const navigation = { goBack: jest.fn(), navigate: jest.fn(), setParams: jest.fn() };
 const flat = (node) => (node.children || []).map((c) => (typeof c === 'string' ? c : flat(c))).join('');
@@ -168,5 +169,71 @@ test('omits redundant right-hand relative date when a vaccine is 56+ days away',
   const shown = texts(tree);
   expect(shown.some((s) => /Due.*2029/.test(s))).toBe(true);
   expect(shown.some((s) => /^on Dec 25$/i.test(s))).toBe(false);
+  act(() => tree.unmount());
+});
+
+test('reschedule sheet keeps picker and Save inside a scrollable view, avoids name autoFocus, and scrolls to the inline picker', () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+  let tree;
+  try {
+    act(() => {
+      tree = TestRenderer.create(
+        <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
+      );
+    });
+
+    const rescheduleBtn = tree.root.find(
+      (n) => n.props.accessibilityLabel === 'Reschedule Rabies' && typeof n.props.onPress === 'function',
+    );
+    act(() => rescheduleBtn.props.onPress());
+
+    const sheet = tree.root.find((n) => n.props.testID === 'sheet');
+    const sheetScroll = sheet.findByType(ScrollView);
+    expect(sheetScroll.props.keyboardShouldPersistTaps).toBe('handled');
+    // Save button lives inside the ScrollView so the inline picker gets full viewport room on SE.
+    expect(sheetScroll.find((n) => n.props.label === 'Save date')).toBeTruthy();
+    // Rescheduling should not steal focus / pop the keyboard on the already-filled vaccine name.
+    expect(sheet.findByType(TextField).props.autoFocus).toBe(false);
+
+    // Measure the Due Date container and open the inline picker -> content size change scrolls to it.
+    const dueDateBtn = sheetScroll.find(
+      (n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Due date,'),
+    );
+    let dueDateWrap = dueDateBtn.parent;
+    while (dueDateWrap && typeof dueDateWrap.props?.onLayout !== 'function') {
+      dueDateWrap = dueDateWrap.parent;
+    }
+    act(() => dueDateWrap.props.onLayout({ nativeEvent: { layout: { y: 150, height: 130 } } }));
+    act(() => dueDateBtn.props.onPress());
+    act(() => sheetScroll.props.onContentSizeChange(327, 680));
+
+    expect(scrollTo).toHaveBeenCalledWith({ y: 280, animated: true });
+  } finally {
+    act(() => tree?.unmount());
+    scrollTo.mockRestore();
+  }
+});
+
+test('completed vaccine row title does not stretch vertically via flex:1 so items stay centered', () => {
+  mockPets = [{
+    id: 'p1',
+    name: 'Milo',
+    type: 'dog',
+    color: '#ffddb8',
+    vaccinations: [
+      { id: 'v-done', name: 'Bordetella', status: 'completed', administeredDate: '2026-07-01' },
+    ],
+  }];
+  let tree;
+  act(() => {
+    tree = TestRenderer.create(
+      <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
+    );
+  });
+
+  const titleNode = tree.root.findAllByType(Text).find((n) => flat(n) === 'Bordetella');
+  expect(titleNode).toBeTruthy();
+  const titleStyle = StyleSheet.flatten(titleNode.props.style);
+  expect(titleStyle.flex).toBeUndefined();
   act(() => tree.unmount());
 });

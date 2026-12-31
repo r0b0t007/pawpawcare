@@ -140,15 +140,15 @@ function DateTimePickerBody({
       {!inline && <View style={styles.handle} />}
       <View style={styles.header}>
         <Pressable style={styles.headerBtn} accessibilityRole="button" onPress={handleCancel} hitSlop={HIT}>
-          <Text style={styles.cancel}>{cancelText}</Text>
+          <Text style={styles.cancel} maxFontSizeMultiplier={1.45}>{cancelText}</Text>
         </Pressable>
         {title ? (
-          <Text style={styles.title} numberOfLines={2}>{title}</Text>
+          <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.45}>{title}</Text>
         ) : (
           <View style={styles.titleSpacer} />
         )}
         <Pressable style={styles.headerBtn} accessibilityRole="button" onPress={handleDone} hitSlop={HIT}>
-          <Text style={styles.done}>{doneText}</Text>
+          <Text style={styles.done} maxFontSizeMultiplier={1.45}>{doneText}</Text>
         </Pressable>
       </View>
       <DateTimePicker
@@ -230,6 +230,7 @@ const styles = StyleSheet.create({
   headerBtn: {
     minHeight: 44,
     minWidth: 44,
+    flexShrink: 0,
     paddingHorizontal: 6,
     justifyContent: 'center',
     alignItems: 'center',

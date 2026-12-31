@@ -197,6 +197,80 @@ describe('200% font-scale & Reanimated entering safety', () => {
     act(() => tree.unmount());
   });
 
+  it('ListRow with stackRight stacks right badges underneath title when fontScale >= 1.3', () => {
+    const { ListRow, StatusPill } = components;
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(
+        <ListRow
+          title="Rabies Booster"
+          subtitle="Due Dec 26, 2026"
+          right={<StatusPill status="overdue" label="Overdue" />}
+          stackRight
+        />,
+      );
+    });
+    const titleNode = tree.root.findAllByType(RN.Text).find((n) => n.props.children === 'Rabies Booster');
+    expect(titleNode.parent.findAllByType(StatusPill)).toHaveLength(1);
+    act(() => tree.unmount());
+
+    // Normal scale keeps right badge inline (outside the left text column).
+    RN.useWindowDimensions.mockReturnValue({ width: 393, height: 852, scale: 3, fontScale: 1.0 });
+    act(() => {
+      tree = TestRenderer.create(
+        <ListRow
+          title="Rabies Booster"
+          subtitle="Due Dec 26, 2026"
+          right={<StatusPill status="overdue" label="Overdue" />}
+          stackRight
+        />,
+      );
+    });
+    const normalTitle = tree.root.findAllByType(RN.Text).find((n) => n.props.children === 'Rabies Booster');
+    expect(normalTitle.parent.findAllByType(StatusPill)).toHaveLength(0);
+    expect(tree.root.findAllByType(StatusPill)).toHaveLength(1);
+    act(() => tree.unmount());
+  });
+
+  it('Button enforces >= 44x44pt minimum touch targets across pill and small variants', () => {
+    const { Button } = components;
+    for (const extraProps of [{ pill: true, small: true }, { pill: true }, { small: true }]) {
+      let tree;
+      act(() => {
+        tree = TestRenderer.create(<Button label="Santé" onPress={() => {}} {...extraProps} />);
+      });
+      const pressable = tree.root.find((n) => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function');
+      const flatStyle = RN.StyleSheet.flatten(pressable.props.style);
+      expect(flatStyle.minHeight).toBeGreaterThanOrEqual(44);
+      expect(flatStyle.minWidth).toBeGreaterThanOrEqual(44);
+      act(() => tree.unmount());
+    }
+  });
+
+  it('ScreenHeader caps headerTitle scaling so single-word titles do not break mid-word', () => {
+    const { ScreenHeader } = components;
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(<ScreenHeader title="Reminders" onBack={() => {}} />);
+    });
+    const heading = tree.root.find((n) => n.type === RN.Text && n.props.accessibilityRole === 'header');
+    expect(heading.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.7);
+    act(() => tree.unmount());
+  });
+
+  it('NotificationPreviewCard wraps header and uncaps lines at large Dynamic Type', () => {
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
+    const NotificationPreviewCard = require('../NotificationPreviewCard').default;
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(<NotificationPreviewCard compact />);
+    });
+    const textNodes = tree.root.findAllByType(RN.Text);
+    expect(textNodes.every((n) => n.props.numberOfLines === undefined)).toBe(true);
+    act(() => tree.unmount());
+  });
+
   it('StatusPill uses a bounded continuous radius so multi-line badges never turn circular', () => {
     const { StatusPill } = components;
     let tree;

@@ -56,7 +56,7 @@ jest.mock('../../../context/DataContext', () => {
 });
 
 import React from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import PetProfileScreen from '../PetProfileScreen';
 
@@ -372,6 +372,116 @@ describe('deep-linked add sheets and weight chart labels', () => {
       await act(async () => {
         await i18n.changeLanguage('en');
       });
+    }
+  });
+});
+
+describe('Dynamic Type safety on Pet Profile hero, Health tab, and Weight sheet', () => {
+  const RN = require('react-native');
+  afterEach(() => jest.restoreAllMocks());
+
+  it('flows the hero header bar and text in normal flex column so Back/More cannot be overlapped at large fontScale', () => {
+    const i18n = require('../../../i18n').default;
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.35 });
+    mockPets = [{ ...LUNA, type: 'dog', breed: 'Golden Retriever' }];
+    let tree;
+    try {
+      act(() => {
+        tree = TestRenderer.create(<PetProfileScreen {...props} />);
+      });
+      const backBtn = tree.root.find((n) => n.props.accessibilityLabel === i18n.t('petProfile.hero.back') && typeof n.props.onPress === 'function');
+      const moreBtn = tree.root.find((n) => n.props.accessibilityLabel === i18n.t('petProfile.hero.moreA11y', { name: 'Luna' }) && typeof n.props.onPress === 'function');
+      const heroBar = backBtn.parent;
+      const heroBarStyle = StyleSheet.flatten(heroBar.props.style);
+      expect(heroBarStyle.position).not.toBe('absolute');
+      expect(StyleSheet.flatten(backBtn.props.style({ pressed: false })).height).toBeGreaterThanOrEqual(44);
+      expect(StyleSheet.flatten(moreBtn.props.style({ pressed: false })).height).toBeGreaterThanOrEqual(44);
+
+      // Walk up to the hero View owning minHeight.
+      let heroContainer = heroBar.parent;
+      while (heroContainer && !StyleSheet.flatten(heroContainer.props?.style)?.minHeight) {
+        heroContainer = heroContainer.parent;
+      }
+      const heroContainerStyle = StyleSheet.flatten(heroContainer.props.style);
+      expect(heroContainerStyle.minHeight).toBeGreaterThanOrEqual(400);
+      expect(heroContainerStyle.height).toBeUndefined();
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
+
+  it('stacks Health upcoming vaccine status pills and MedicationRow actions below text when fontScale >= 1.3', () => {
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
+    const { StatusPill } = require('../../../components');
+    const { MedicationRow } = require('../petProfile/ProfileRowParts');
+    mockPets = [{
+      ...LUNA,
+      vaccinations: [{ id: 'v1', name: 'Rabies Booster', status: 'overdue', dueDate: '2026-12-26' }],
+      medications: [{ id: 'm1', name: 'Heartgard Plus', dosage: '1 chewable tablet', frequency: 'monthly', active: true, times: ['08:30'] }],
+    }];
+    let tree;
+    try {
+      act(() => {
+        tree = TestRenderer.create(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'health' } }}
+          />,
+        );
+      });
+
+      // Upcoming vaccine: Overdue StatusPill moves inside the left text column next to Rabies Booster.
+      const vaxTitle = tree.root.findAllByType(Text).find((n) => [].concat(n.props.children).join('') === 'Rabies Booster');
+      expect(vaxTitle.parent.findAllByType(StatusPill).length).toBe(1);
+
+      // MedicationRow switches its outer row container to column stacking so dosage never squeezes.
+      const medRow = tree.root.findByType(MedicationRow);
+      const medOuterRow = medRow.findByType(RN.View);
+      expect(StyleSheet.flatten(medOuterRow.props.style).flexDirection).toBe('column');
+
+      // At normal fontScale, MedicationRow stays a compact single row.
+      RN.useWindowDimensions.mockReturnValue({ width: 393, height: 852, scale: 3, fontScale: 1.0 });
+      act(() => {
+        tree.update(
+          <PetProfileScreen
+            navigation={props.navigation}
+            route={{ params: { petId: 'p1', initialSegment: 'health' } }}
+          />,
+        );
+      });
+      expect(StyleSheet.flatten(tree.root.findByType(MedicationRow).findByType(RN.View).props.style).flexDirection).toBe('row');
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
+
+  it('surfaces recent weight entries inside the Log weight sheet when past weights exist', () => {
+    const { Sheet } = require('../../../components');
+    const i18n = require('../../../i18n').default;
+    mockPets = [{
+      ...LUNA,
+      weights: [
+        { id: 'w1', weight: 28.0, unit: 'kg', loggedAt: '2026-09-01T00:00:00Z' },
+        { id: 'w2', weight: 28.4, unit: 'kg', loggedAt: '2026-10-01T00:00:00Z' },
+      ],
+    }];
+    let tree;
+    try {
+      act(() => {
+        tree = TestRenderer.create(<PetProfileScreen {...props} />);
+      });
+      const weightTile = tree.root.find(
+        (n) => typeof n.props.accessibilityLabel === 'string'
+          && n.props.accessibilityLabel.startsWith(i18n.t('petProfile.overview.tileWeight'))
+          && typeof n.props.onPress === 'function',
+      );
+      act(() => weightTile.props.onPress());
+      const weightSheet = tree.root.findAllByType(Sheet).find((s) => s.props.title === i18n.t('petProfile.weight.title', { name: 'Luna' }));
+      expect(weightSheet.props.visible).toBe(true);
+      const sheetTexts = weightSheet.findAllByType(Text).map((n) => [].concat(n.props.children).join(''));
+      expect(sheetTexts).toEqual(expect.arrayContaining(['28.4 kg', '28.0 kg']));
+    } finally {
+      act(() => tree?.unmount());
     }
   });
 });

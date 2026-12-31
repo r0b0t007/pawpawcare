@@ -194,13 +194,22 @@ export default function ProfileScreen({ navigation }) {
         <Card padded elevated style={styles.userCard}>
           <View style={styles.userRow}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{(user?.name || 'U')[0].toUpperCase()}</Text>
+              <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>{(user?.name || 'U')[0].toUpperCase()}</Text>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.userName} numberOfLines={largeText ? undefined : 1}>
                 {firstName ? t('profile.greeting', { name: firstName }) : user?.name}
               </Text>
-              <Text style={styles.userEmail} numberOfLines={largeText ? undefined : 2} selectable>{user?.email}</Text>
+              <Text
+                style={styles.userEmail}
+                numberOfLines={largeText ? undefined : 1}
+                ellipsizeMode="tail"
+                adjustsFontSizeToFit={!largeText}
+                minimumFontScale={0.85}
+                selectable
+              >
+                {user?.email}
+              </Text>
             </View>
             {!largeText && (
               <Pressable

@@ -58,6 +58,9 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   const [savedDueDate, setSavedDueDate] = useState('');
   const [confirm, setConfirm] = useState(null);
   const handledRescheduleRef = useRef(null);
+  const sheetScrollRef = useRef(null);
+  const dueDateBottomRef = useRef(0);
+  const pendingPickerScrollRef = useRef(false);
 
   // Hooks above the early return (hook order): one add/save per tap, "today"
   // rolling over at midnight, and the post-schedule notification prompt.
@@ -119,7 +122,12 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   };
 
   const openDatePicker = () => {
+    if (showDatePicker) {
+      sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: true });
+      return;
+    }
     setSavedDueDate(form.dueDate);
+    pendingPickerScrollRef.current = true;
     setShowDatePicker(true);
   };
 
@@ -133,6 +141,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   };
 
   const closeSheet = () => {
+    pendingPickerScrollRef.current = false;
     setShowDatePicker(false);
     setModal(false);
     setEditingVax(null);
@@ -320,10 +329,17 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
         style={{ maxHeight: '88%' }}
       >
         <ScrollView
+          ref={sheetScrollRef}
           style={{ flexShrink: 1 }}
           contentContainerStyle={{ gap: 14 }}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator
+          onContentSizeChange={() => {
+            if (pendingPickerScrollRef.current && showDatePicker) {
+              pendingPickerScrollRef.current = false;
+              sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: true });
+            }
+          }}
         >
         <View>
           <Text style={[type.sectionLabel, styles.fieldLabel]}>{t('vaccines.sheet.name')}</Text>
@@ -331,12 +347,12 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
             placeholder={t('vaccines.sheet.namePlaceholder')}
             value={form.name}
             onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
-            autoFocus
+            autoFocus={!editingVax}
             accessibilityLabel={t('vaccines.sheet.name')}
           />
         </View>
 
-        <View>
+        <View onLayout={(e) => { dueDateBottomRef.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}>
           <Text style={[type.sectionLabel, styles.fieldLabel]}>{t('vaccines.sheet.dueDate')}</Text>
           <Pressable
             style={({ pressed }) => [styles.dateBtn, pressed && { backgroundColor: ui.pressTint }]}
@@ -363,15 +379,18 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           doneLabel={t('vaccines.picker.done')}
           onConfirm={onDateConfirm}
           onCancel={onDateCancel}
-          onClose={() => setShowDatePicker(false)}
+          onClose={() => {
+            pendingPickerScrollRef.current = false;
+            setShowDatePicker(false);
+          }}
         />
-        </ScrollView>
 
         <Button
           label={editingVax ? t('vaccines.sheet.rescheduleSave') : t('vaccines.sheet.schedule')}
           onPress={handleSave}
           disabled={!form.name.trim() || !form.dueDate || isBusy('save')}
         />
+        </ScrollView>
       </Sheet>
 
       <ConfirmDialog
@@ -449,7 +468,6 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   doneTitle: {
-    flex: 1,
     fontFamily: 'PlusJakartaSans_600SemiBold',
     fontSize: 13.5,
     color: ui.ink,

@@ -261,7 +261,7 @@ export default function CommunityScreen({ navigation }) {
                 accessibilityLabel={t('community.shareMoment')}
               >
                 <View style={[styles.composerAvatar, { backgroundColor: userPair.bg }]}>
-                  <Text style={[styles.composerAvatarText, { color: userPair.fg }]}>{(user?.name || 'U')[0]}</Text>
+                  <Text style={[styles.composerAvatarText, { color: userPair.fg }]} maxFontSizeMultiplier={1.2}>{(user?.name || 'U')[0]}</Text>
                 </View>
                 <Text style={styles.composerPlaceholder}>{t('community.shareMomentPlaceholder')}</Text>
                 <MaterialCommunityIcons name="camera-outline" size={19} color={ui.accent} />
