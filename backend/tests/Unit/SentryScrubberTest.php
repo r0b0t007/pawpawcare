@@ -41,6 +41,10 @@ class SentryScrubberTest extends TestCase
         $this->assertStringContainsString('https://x.test/share/p1', $out);
         $this->assertStringContainsString('[email]', $out);
         $this->assertStringContainsString('Bearer [redacted]', $out);
+
+        $deviceOut = SentryScrubber::scrubText('Header X-Device-Token: '.str_repeat('a', 64).' rejected');
+        $this->assertStringNotContainsString(str_repeat('a', 64), $deviceOut);
+        $this->assertStringContainsString('X-Device-Token: [redacted]', $deviceOut);
     }
 
     public function test_database_error_sql_with_inlined_values_is_redacted(): void
@@ -154,5 +158,18 @@ class SentryScrubberTest extends TestCase
         $this->assertArrayNotHasKey('http.query', $http->getMetadata());
         $this->assertSame('Sent code to [email]', $log->getMessage());
         $this->assertSame('/documents/abc/raw', $out->getTransaction());
+    }
+
+    public function test_device_tokens_are_redacted_in_keys_headers_and_json_text(): void
+    {
+        $tok = str_repeat('a', 64);
+
+        $this->assertSame(
+            ['device_token' => '[redacted]', 'headers' => ['X-Device-Token' => '[redacted]']],
+            SentryScrubber::scrubValue(['device_token' => $tok, 'headers' => ['X-Device-Token' => $tok]]),
+        );
+
+        $scrubbed = SentryScrubber::scrubText('Header X-Device-Token: '.$tok.' body {"device_token":"'.$tok.'","X-Device-Token":"'.$tok.'"}');
+        $this->assertStringNotContainsString($tok, $scrubbed);
     }
 }

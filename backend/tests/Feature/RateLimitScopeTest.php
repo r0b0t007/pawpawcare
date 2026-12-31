@@ -211,8 +211,9 @@ class RateLimitScopeTest extends TestCase
         // in the JwtAuth docblock.
         //
         // /auth/signup carries only the group's `throttle:20,1,auth:`, so the
-        // rate-limit headers are that bucket's (login adds a second limiter;
-        // refresh has its own per-token limiter, see RateLimitOuterTest).
+        // rate-limit headers are that bucket's (login has its own per-device /
+        // per-network limiter; refresh has its own per-token limiter, see
+        // RateLimitOuterTest).
         $signup = fn (string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip])
             ->postJson('/auth/signup', []);
 

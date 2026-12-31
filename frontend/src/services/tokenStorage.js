@@ -105,3 +105,41 @@ export async function getPendingLogout() {
 export async function clearPendingLogout() {
   await deleteItem(PENDING_LOGOUT_KEY);
 }
+
+// Device-recognition token (OWASP device-cookie pattern, #195): one slot per
+// installation (signing into a different account replaces it). Persists across
+// logout() and SESSION_EXPIRED so Login and ForgotPassword still recognize
+// this phone across IP changes and behind carrier NAT; cleared on account
+// deletion.
+const DEVICE_TOKEN_KEY = 'pawpawcare.device_token';
+
+let cachedDeviceToken; // undefined = not loaded yet; null = loaded & empty
+let deviceLoadPromise = null;
+
+export async function storeDeviceToken(token) {
+  if (typeof token !== 'string' || !token) return;
+  cachedDeviceToken = token;
+  await setItem(DEVICE_TOKEN_KEY, token);
+}
+
+export async function clearDeviceToken() {
+  cachedDeviceToken = null;
+  await deleteItem(DEVICE_TOKEN_KEY);
+}
+
+export async function getDeviceToken() {
+  if (cachedDeviceToken !== undefined) return cachedDeviceToken;
+  if (!deviceLoadPromise) {
+    deviceLoadPromise = getItem(DEVICE_TOKEN_KEY)
+      .then((token) => {
+        if (cachedDeviceToken === undefined) {
+          cachedDeviceToken = token ?? null;
+        }
+        return cachedDeviceToken;
+      })
+      .finally(() => {
+        deviceLoadPromise = null; // a failed load retries on the next call
+      });
+  }
+  return deviceLoadPromise;
+}

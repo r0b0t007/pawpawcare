@@ -263,6 +263,11 @@ class User extends Model implements AuthenticatableContract, HasLocalePreference
         return $this->hasMany(DeviceToken::class);
     }
 
+    public function knownDevices(): HasMany
+    {
+        return $this->hasMany(KnownDevice::class);
+    }
+
     public function reminders(): HasMany
     {
         return $this->hasMany(Reminder::class);

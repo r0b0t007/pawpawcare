@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\JwtService;
 use App\Support\ClientNetwork;
 use App\Support\JwtSecretGuard;
+use App\Support\KnownDevices;
 use App\Support\KnownNetworks;
 use Firebase\JWT\BeforeValidException;
 use Firebase\JWT\ExpiredException;
@@ -63,7 +64,12 @@ class AuthController extends Controller
             abort(409, __('Email already registered'));
         }
 
-        return response()->json($this->issueTokens($user), 201);
+        $deviceToken = KnownDevices::issueOrTouch($user, KnownDevices::fromRequest($request));
+
+        return response()->json(
+            $this->issueTokens($user) + ($deviceToken !== null ? ['device_token' => $deviceToken] : []),
+            201,
+        );
     }
 
     public function login(Request $request): JsonResponse
@@ -83,19 +89,48 @@ class AuthController extends Controller
         // burst can't all pass the check at once; a success clears it.
         //
         // That shared budget is one anyone who knows the email can spend, so
-        // a network the account signed in from recently (KnownNetworks) gets
-        // a budget of its own: someone failing elsewhere can't lock the owner
-        // out there. Guessing from new networks stays bounded by the shared one.
+        // a recognized device (KnownDevices) or a network the account signed
+        // in from recently (KnownNetworks) gets a budget of its own: someone
+        // failing elsewhere — or on the same shared CGNAT IP — can't lock the
+        // owner out. Guessing from unknown devices/networks stays bounded by
+        // the shared budget.
         $user = User::where('email', $data['email'])->first();
         $network = ClientNetwork::of($request);
+        $deviceToken = KnownDevices::fromRequest($request);
+        $deviceId = KnownDevices::match($user, $deviceToken);
         $sharedKey = self::loginFailKey($data['email']);
-        $failKey = KnownNetworks::has($user, $network) ? $sharedKey.'|'.$network : $sharedKey;
+        $deviceFailKey = $deviceId !== null ? $sharedKey.'|d:'.$deviceId : null;
+        $deviceCeilingKey = $deviceId !== null ? $sharedKey.'|devices:'.$user->id : null;
+        $knownNetwork = KnownNetworks::has($user, $network);
+        // If ANOTHER (possibly compromised) device spent the account-wide
+        // recognized-device ceiling while THIS device's own budget is intact,
+        // let the owner rescue via their known home network (without giving
+        // this device or unknown IPs extra guesses).
+        $ceilingSpentByOtherDevice = $deviceCeilingKey !== null
+            && $knownNetwork
+            && RateLimiter::tooManyAttempts($deviceCeilingKey, self::LOGIN_FAILURES_PER_WINDOW)
+            && ! RateLimiter::tooManyAttempts($deviceFailKey, self::LOGIN_FAILURES_PER_WINDOW);
+        $useDeviceBudget = $deviceCeilingKey !== null && ! $ceilingSpentByOtherDevice;
+        $failKey = match (true) {
+            $useDeviceBudget => $deviceFailKey,
+            $knownNetwork => $sharedKey.'|'.$network,
+            default => $sharedKey,
+        };
         $locked = __('Too many failed sign-in attempts for this account. Try again in 15 minutes or reset your password.');
-        if (RateLimiter::tooManyAttempts($failKey, self::LOGIN_FAILURES_PER_WINDOW)) {
-            abort(429, $locked);
+        // Recognized devices also share an account-wide recognized-device
+        // ceiling so a stolen refresh token can't mint new device rows to
+        // multiply password guesses, while strangers without a device token
+        // can't touch it.
+        $failKeys = $useDeviceBudget ? [$failKey, $deviceCeilingKey] : [$failKey];
+        foreach ($failKeys as $key) {
+            if (RateLimiter::tooManyAttempts($key, self::LOGIN_FAILURES_PER_WINDOW)) {
+                abort(429, $locked);
+            }
         }
-        if (RateLimiter::hit($failKey, self::LOGIN_FAILURE_WINDOW_SECONDS) > self::LOGIN_FAILURES_PER_WINDOW) {
-            abort(429, $locked);
+        foreach ($failKeys as $key) {
+            if (RateLimiter::hit($key, self::LOGIN_FAILURE_WINDOW_SECONDS) > self::LOGIN_FAILURES_PER_WINDOW) {
+                abort(429, $locked);
+            }
         }
 
         // Equalize timing for unknown emails and passwordless social accounts
@@ -110,13 +145,19 @@ class AuthController extends Controller
         }
 
         RateLimiter::clear($failKey);
+        if ($deviceCeilingKey !== null) {
+            RateLimiter::clear($deviceCeilingKey);
+        }
         RateLimiter::clear($sharedKey);
 
         $reactivated = $this->reactivateOrRejectDisabled($user, 'password');
         KnownNetworks::remember($user, $network);
+        $issuedDeviceToken = KnownDevices::issueOrTouch($user, $deviceToken);
 
         return response()->json(
-            $this->issueTokens($user) + ($reactivated ? ['reactivated' => true] : [])
+            $this->issueTokens($user)
+            + ($issuedDeviceToken !== null ? ['device_token' => $issuedDeviceToken] : [])
+            + ($reactivated ? ['reactivated' => true] : [])
         );
     }
 
@@ -150,8 +191,12 @@ class AuthController extends Controller
             $payload['name'] ?? null,
         );
 
+        $deviceToken = KnownDevices::issueOrTouch($user, KnownDevices::fromRequest($request));
+
         return response()->json(
-            $this->issueTokens($user) + ($reactivated ? ['reactivated' => true] : [])
+            $this->issueTokens($user)
+            + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
+            + ($reactivated ? ['reactivated' => true] : [])
         );
     }
 
@@ -197,8 +242,12 @@ class AuthController extends Controller
             $data['full_name'] ?? null,
         );
 
+        $deviceToken = KnownDevices::issueOrTouch($user, KnownDevices::fromRequest($request));
+
         return response()->json(
-            $this->issueTokens($user) + ($reactivated ? ['reactivated' => true] : [])
+            $this->issueTokens($user)
+            + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
+            + ($reactivated ? ['reactivated' => true] : [])
         );
     }
 
@@ -242,7 +291,11 @@ class AuthController extends Controller
             abort(401, __('Invalid refresh token'));
         }
 
-        return response()->json($this->issueTokens($user));
+        $deviceToken = KnownDevices::issueOrTouch($user, KnownDevices::fromRequest($request));
+
+        return response()->json(
+            $this->issueTokens($user) + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
+        );
     }
 
     public function logout(Request $request): JsonResponse
@@ -413,6 +466,11 @@ class AuthController extends Controller
                 $user->revokeDelegatedAccess();
             }
         });
+        // Run best-effort cleanup AFTER commit (the new hashed_password already
+        // invalidates all old credential_hash rows immediately, and keeping
+        // catch-all cleanup outside the transaction avoids swallowing a MySQL
+        // deadlock rollback).
+        KnownDevices::forgetForUser($user);
 
         // ...so also cancel a pending self-deletion: the user can simply log
         // in with the new password.
@@ -422,13 +480,18 @@ class AuthController extends Controller
         }
 
         // The lockout message tells users to reset; a reset must lift it, and
-        // proves the inbox, so the network it came from counts as the owner's.
+        // proves the inbox, so the network and device it came from count as the
+        // owner's (bound to the new password).
         $network = ClientNetwork::of($request);
         RateLimiter::clear(self::loginFailKey($user->email));
         RateLimiter::clear(self::loginFailKey($user->email).'|'.$network);
+        RateLimiter::clear(self::loginFailKey($user->email).'|devices:'.$user->id);
         KnownNetworks::remember($user, $network);
+        $deviceToken = KnownDevices::issueOrTouch($user);
 
-        return response()->json(['status' => 'ok']);
+        return response()->json(
+            ['status' => 'ok'] + ($deviceToken !== null ? ['device_token' => $deviceToken] : [])
+        );
     }
 
     /**
@@ -617,6 +680,7 @@ class AuthController extends Controller
                         $existing->revokeDelegatedAccess();
                     }
                 });
+                KnownDevices::forgetForUser($existing);
                 $user = $existing;
             }
         }

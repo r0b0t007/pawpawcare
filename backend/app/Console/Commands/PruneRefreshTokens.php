@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\EmailVerificationCode;
+use App\Models\KnownDevice;
 use App\Models\PasswordResetCode;
 use App\Models\RefreshToken;
 use Illuminate\Console\Command;
@@ -11,7 +12,7 @@ class PruneRefreshTokens extends Command
 {
     protected $signature = 'auth:prune-tokens';
 
-    protected $description = 'Delete expired/old revoked refresh tokens and expired/used auth codes.';
+    protected $description = 'Delete expired/old revoked refresh tokens, expired/used auth codes, and expired known devices.';
 
     public function handle(): int
     {
@@ -31,7 +32,9 @@ class PruneRefreshTokens extends Command
             ->orWhere(fn ($q) => $q->whereNotNull('used_at')->where('used_at', '<', $cutoff))
             ->delete();
 
-        $this->info("Pruned {$tokens} refresh token(s), {$resetCodes} password reset code(s), {$verifyCodes} email verification code(s).");
+        $knownDevices = KnownDevice::where('expires_at', '<', now())->delete();
+
+        $this->info("Pruned {$tokens} refresh token(s), {$resetCodes} password reset code(s), {$verifyCodes} email verification code(s), {$knownDevices} known device(s).");
 
         return self::SUCCESS;
     }

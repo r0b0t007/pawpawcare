@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   get, post, patch, request, getTokens, storeTokens, clearTokens,
   storePendingLogout, getPendingLogout, clearPendingLogout,
+  storeDeviceToken, clearDeviceToken,
 } from '../services/api';
 import {
   registerForPushNotificationsAsync,
@@ -312,8 +313,14 @@ export function AuthProvider({ children }) {
   // Store the new session, then load the account. If loading it fails, the
   // session is dropped again: the user sees the error and stays signed out,
   // rather than holding a session the next launch would silently restore.
+  // Persist the device_token as soon as the server issues it (it grants no
+  // session on its own, and dropping it on a transient /users/me error would
+  // orphan the server row and cause retries to mint duplicates).
   const startSession = async (tokens) => {
     await storeTokens(tokens.access_token, tokens.refresh_token);
+    if (tokens.device_token) {
+      await storeDeviceToken(tokens.device_token).catch(() => {});
+    }
     try {
       return await get('/users/me');
     } catch (err) {
@@ -441,6 +448,7 @@ export function AuthProvider({ children }) {
     } catch (_) {}
 
     await clearTokens().catch(() => {});
+    await clearDeviceToken().catch(() => {});
     dispatch({ type: 'LOGOUT' });
     return res; // { status, purge_after }
   };

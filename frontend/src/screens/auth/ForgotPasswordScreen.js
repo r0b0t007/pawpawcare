@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { post } from '../../services/api';
+import { post, storeDeviceToken } from '../../services/api';
 import { useTranslation } from '../../i18n';
 import { ui, type, radii, motion, photos } from '../../theme';
 import { Button, showToast, FormScrollView, ScreenHeader, PhotoBand } from '../../components';
@@ -81,11 +81,14 @@ export default function ForgotPasswordScreen({ navigation }) {
     setError(null);
     setResetting(true);
     try {
-      await post(
+      const res = await post(
         '/auth/reset-password',
         { email: email.trim(), code: code.trim(), password, ...(requestId ? { request_id: requestId } : {}) },
         { skipAuth: true },
       );
+      if (res?.device_token) {
+        await storeDeviceToken(res.device_token).catch(() => {});
+      }
       showToast(t('auth.forgot.updated'));
       navigation.navigate('Login');
     } catch (e) {

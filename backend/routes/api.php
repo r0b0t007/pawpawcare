@@ -71,10 +71,14 @@ Route::post('/webhooks/revenuecat', [RevenueCatWebhookController::class, 'handle
 
 Route::middleware('throttle:20,1,auth:')->group(function () {
     Route::post('/auth/signup', [AuthController::class, 'signup']);
-    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/auth/google', [AuthController::class, 'google']);
     Route::post('/auth/apple', [AuthController::class, 'apple']);
 });
+
+// Login has its own named limiter (ClientNetwork /64 grouping, plus a
+// per-device budget for recognized devices so strangers behind one carrier
+// NAT address can't exhaust the owner's allowance — see AppServiceProvider).
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 // Refresh and logout carry a refresh token, so they are limited per user
 // rather than per IP: many apps behind one carrier NAT address never share a
