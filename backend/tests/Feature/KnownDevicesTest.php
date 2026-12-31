@@ -699,4 +699,96 @@ class KnownDevicesTest extends TestCase
         $this->assertSame(0, KnownDevice::where('user_id', $due->id)->count());
         $this->assertSame(1, KnownDevice::where('user_id', $other->id)->count());
     }
+
+    // ── Review-driven hardening: account-wide device ceiling & non-string email ──
+
+    public function test_a_stolen_refresh_token_cannot_multiply_login_forgot_or_reset_budgets(): void
+    {
+        Mail::fake();
+        $user = $this->user('ceiling@example.com');
+        $login = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.1'])
+            ->postJson('/auth/login', ['email' => $user->email, 'password' => 'correct-horse'])
+            ->assertOk();
+        $refreshToken = $login->json('refresh_token');
+        $firstDevice = $login->json('device_token');
+
+        // Spend the full 10 failed login attempts on the first recognized device.
+        for ($i = 0; $i < 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.2'])
+                ->postJson('/auth/login', ['email' => $user->email, 'password' => 'wrong'], [KnownDevices::HEADER => $firstDevice])
+                ->assertStatus(401);
+        }
+
+        // Refresh WITHOUT sending X-Device-Token to mint a second device row.
+        $refreshed = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.3'])
+            ->postJson('/auth/refresh', ['refresh_token' => $refreshToken])
+            ->assertOk();
+        $secondDevice = $refreshed->json('device_token');
+        $this->assertNotSame($firstDevice, $secondDevice);
+
+        // The account-wide recognized-device ceiling still blocks further login guesses.
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.4'])
+            ->postJson('/auth/login', ['email' => $user->email, 'password' => 'wrong'], [KnownDevices::HEADER => $secondDevice])
+            ->assertStatus(429);
+
+        // Same ceiling for forgot-password (5/hr across all recognized devices).
+        for ($i = 0; $i < 5; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.5'])
+                ->postJson('/auth/forgot-password', ['email' => $user->email, 'bind' => true], [KnownDevices::HEADER => $firstDevice])
+                ->assertOk();
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.6'])
+            ->postJson('/auth/forgot-password', ['email' => $user->email, 'bind' => true], [KnownDevices::HEADER => $secondDevice])
+            ->assertStatus(429);
+
+        // Same ceiling for password-reset (10/hr across all recognized devices).
+        for ($i = 0; $i < 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])
+                ->postJson('/auth/reset-password', [
+                    'email' => $user->email,
+                    'code' => '000000',
+                    'password' => 'newpassword99',
+                ], [KnownDevices::HEADER => $firstDevice])
+                ->assertStatus(400);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.8'])
+            ->postJson('/auth/reset-password', [
+                'email' => $user->email,
+                'code' => '000000',
+                'password' => 'newpassword99',
+            ], [KnownDevices::HEADER => $secondDevice])
+            ->assertStatus(429);
+    }
+
+    public function test_non_string_email_returns_422_and_is_still_throttled(): void
+    {
+        // Array email must never throw "Array to string conversion" (500)
+        // inside any auth rate limiter, and must still count toward the IP limit.
+        for ($i = 0; $i < 5; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.41'])
+                ->postJson('/auth/forgot-password', ['email' => ['x']])
+                ->assertStatus(422);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.41'])
+            ->postJson('/auth/forgot-password', ['email' => ['x']])
+            ->assertStatus(429);
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.42'])
+                ->postJson('/auth/reset-password', ['email' => ['x'], 'code' => '123456', 'password' => 'newpassword99'])
+                ->assertStatus(422);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.42'])
+            ->postJson('/auth/reset-password', ['email' => ['x'], 'code' => '123456', 'password' => 'newpassword99'])
+            ->assertStatus(429);
+
+        for ($i = 0; $i < 20; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.43'])
+                ->postJson('/auth/login', ['email' => ['x'], 'password' => 'secret'])
+                ->assertStatus(422);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.43'])
+            ->postJson('/auth/login', ['email' => ['x'], 'password' => 'secret'])
+            ->assertStatus(429);
+    }
 }

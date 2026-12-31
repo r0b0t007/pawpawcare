@@ -30,6 +30,9 @@ class SentryScrubber
     /** Contexts the SDK fills with non-user data we want to keep intact. */
     private const SAFE_CONTEXTS = ['trace', 'os', 'runtime', 'device', 'app'];
 
+    /** Associative array keys whose values must always be redacted. */
+    private const REDACTED_KEYS = ['device_token', 'x-device-token'];
+
     public static function beforeSend(Event $event, ?EventHint $hint = null): ?Event
     {
         return self::scrub($event);
@@ -138,14 +141,23 @@ class SentryScrubber
         return $crumb;
     }
 
-    /** Recursively scrub strings inside arrays; other scalars pass through. */
+    /** Recursively scrub strings inside arrays (and sensitive keys); other scalars pass through. */
     public static function scrubValue(mixed $value): mixed
     {
         if (is_string($value)) {
             return self::scrubText($value);
         }
         if (is_array($value)) {
-            return array_map(self::scrubValue(...), $value);
+            $out = [];
+            foreach ($value as $key => $item) {
+                if (is_string($key) && in_array(strtolower($key), self::REDACTED_KEYS, true)) {
+                    $out[$key] = '[redacted]';
+                } else {
+                    $out[$key] = self::scrubValue($item);
+                }
+            }
+
+            return $out;
         }
 
         return $value;
@@ -175,7 +187,11 @@ class SentryScrubber
             $text,
         );
         $text = (string) preg_replace('/\bBearer\s+[A-Za-z0-9._~+\/=-]+/i', 'Bearer [redacted]', $text);
-        $text = (string) preg_replace('/\bX-Device-Token\s*:\s*[A-Za-z0-9._~+\/=-]+/i', 'X-Device-Token: [redacted]', $text);
+        $text = (string) preg_replace(
+            '/(["\']?)\b(X-Device-Token|device_token)\b\1\s*:\s*(["\']?)[A-Za-z0-9._~+\/=-]+\3/i',
+            '$1$2$1: $3[redacted]$3',
+            $text,
+        );
         // Raw JWTs (access/refresh tokens are not always prefixed by Bearer).
         $text = (string) preg_replace('/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/', '[jwt]', $text);
         $text = (string) preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', '[email]', $text);

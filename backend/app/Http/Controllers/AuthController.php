@@ -96,17 +96,27 @@ class AuthController extends Controller
         $deviceToken = KnownDevices::fromRequest($request);
         $deviceId = KnownDevices::match($user, $deviceToken);
         $sharedKey = self::loginFailKey($data['email']);
+        $deviceCeilingKey = $deviceId !== null ? $sharedKey.'|devices:'.$user->id : null;
         $failKey = match (true) {
             $deviceId !== null => $sharedKey.'|d:'.$deviceId,
             KnownNetworks::has($user, $network) => $sharedKey.'|'.$network,
             default => $sharedKey,
         };
         $locked = __('Too many failed sign-in attempts for this account. Try again in 15 minutes or reset your password.');
-        if (RateLimiter::tooManyAttempts($failKey, self::LOGIN_FAILURES_PER_WINDOW)) {
-            abort(429, $locked);
+        // Recognized devices also share an account-wide recognized-device
+        // ceiling so a stolen refresh token can't mint new device rows to
+        // multiply password guesses, while strangers without a device token
+        // can't touch it.
+        $failKeys = $deviceCeilingKey !== null ? [$failKey, $deviceCeilingKey] : [$failKey];
+        foreach ($failKeys as $key) {
+            if (RateLimiter::tooManyAttempts($key, self::LOGIN_FAILURES_PER_WINDOW)) {
+                abort(429, $locked);
+            }
         }
-        if (RateLimiter::hit($failKey, self::LOGIN_FAILURE_WINDOW_SECONDS) > self::LOGIN_FAILURES_PER_WINDOW) {
-            abort(429, $locked);
+        foreach ($failKeys as $key) {
+            if (RateLimiter::hit($key, self::LOGIN_FAILURE_WINDOW_SECONDS) > self::LOGIN_FAILURES_PER_WINDOW) {
+                abort(429, $locked);
+            }
         }
 
         // Equalize timing for unknown emails and passwordless social accounts
@@ -121,6 +131,9 @@ class AuthController extends Controller
         }
 
         RateLimiter::clear($failKey);
+        if ($deviceCeilingKey !== null) {
+            RateLimiter::clear($deviceCeilingKey);
+        }
         RateLimiter::clear($sharedKey);
 
         $reactivated = $this->reactivateOrRejectDisabled($user, 'password');
@@ -452,6 +465,7 @@ class AuthController extends Controller
         $network = ClientNetwork::of($request);
         RateLimiter::clear(self::loginFailKey($user->email));
         RateLimiter::clear(self::loginFailKey($user->email).'|'.$network);
+        RateLimiter::clear(self::loginFailKey($user->email).'|devices:'.$user->id);
         KnownNetworks::remember($user, $network);
         $deviceToken = KnownDevices::issueOrTouch($user);
 

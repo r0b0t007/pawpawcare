@@ -85,6 +85,19 @@ final class KnownDevices
      */
     public static function matchForEmail(string $email, ?string $rawToken): ?string
     {
+        return self::matchForEmailWithUser($email, $rawToken)['device_id'] ?? null;
+    }
+
+    /**
+     * Like matchForEmail(), returning both the matched device UUID and owning
+     * user UUID so rate limiters can apply an account-wide ceiling across all
+     * recognized devices (stopping a stolen refresh token from minting fresh
+     * device rows to multiply guessing budgets).
+     *
+     * @return array{device_id: string, user_id: string}|null
+     */
+    public static function matchForEmailWithUser(string $email, ?string $rawToken): ?array
+    {
         if ($rawToken === null || ! self::isValidToken($rawToken)) {
             return null;
         }
@@ -111,7 +124,10 @@ final class KnownDevices
             return null;
         }
 
-        return (string) $row->id;
+        return [
+            'device_id' => (string) $row->id,
+            'user_id' => (string) $row->user_id,
+        ];
     }
 
     /**

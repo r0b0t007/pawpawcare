@@ -313,14 +313,16 @@ export function AuthProvider({ children }) {
   // Store the new session, then load the account. If loading it fails, the
   // session is dropped again: the user sees the error and stays signed out,
   // rather than holding a session the next launch would silently restore.
+  // Persist the device_token as soon as the server issues it (it grants no
+  // session on its own, and dropping it on a transient /users/me error would
+  // orphan the server row and cause retries to mint duplicates).
   const startSession = async (tokens) => {
     await storeTokens(tokens.access_token, tokens.refresh_token);
+    if (tokens.device_token) {
+      await storeDeviceToken(tokens.device_token).catch(() => {});
+    }
     try {
-      const user = await get('/users/me');
-      if (tokens.device_token) {
-        await storeDeviceToken(tokens.device_token).catch(() => {});
-      }
-      return user;
+      return await get('/users/me');
     } catch (err) {
       await clearTokens().catch(() => {});
       throw err;

@@ -30,7 +30,7 @@ export function scrubText(text) {
     .replace(/\bhttps?:\/\/[^\s"'<>)]+/gi, (m) => scrubUrl(m))
     .replace(CREDENTIAL_PARAM, '$1[redacted]')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
-    .replace(/\bX-Device-Token\s*:\s*[A-Za-z0-9._~+/=-]+/gi, 'X-Device-Token: [redacted]')
+    .replace(/(["']?)\b(X-Device-Token|device_token)\b\1\s*:\s*(["']?)[A-Za-z0-9._~+/=-]+\3/gi, '$1$2$1: $3[redacted]$3')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, '[jwt]')
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]');
 }

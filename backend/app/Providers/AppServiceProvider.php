@@ -110,18 +110,20 @@ class AppServiceProvider extends ServiceProvider
         // independent limits — a rotating-IP attacker still can't mail-bomb
         // one address (or keep invalidating a victim's fresh codes), and one
         // host still can't probe many addresses. A recognized device
-        // (KnownDevices) gets its own per-device/per-email budgets plus a
-        // generous per-network ceiling so CGNAT strangers and IP changes can't
-        // block the owner; otherwise a known network (KnownNetworks) gets its
-        // own per-email budget.
+        // (KnownDevices) gets its own per-device budget under an account-wide
+        // recognized-devices ceiling (so a stolen refresh token can't mint new
+        // device rows to multiply budgets, while strangers can't spend it)
+        // plus a generous per-network ceiling; otherwise a known network
+        // (KnownNetworks) gets its own per-email budget.
         RateLimiter::for('forgot-password', function (Request $request) {
-            $email = strtolower(trim((string) $request->input('email')));
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
             $network = ClientNetwork::of($request);
-            $deviceId = KnownDevices::matchForEmail($email, KnownDevices::fromRequest($request));
-            if ($deviceId !== null) {
+            $matched = KnownDevices::matchForEmailWithUser($email, KnownDevices::fromRequest($request));
+            if ($matched !== null) {
                 return [
-                    Limit::perHour(5)->by('forgot-email|'.$email.'|d:'.$deviceId),
-                    Limit::perHour(5)->by('forgot-device|'.$deviceId),
+                    Limit::perHour(5)->by('forgot-devices|'.$matched['user_id']),
+                    Limit::perHour(5)->by('forgot-device|'.$matched['device_id']),
                     Limit::perHour(60)->by('forgot-net|'.$network),
                 ];
             }
@@ -138,17 +140,19 @@ class AppServiceProvider extends ServiceProvider
 
         // Reset attempts: capped per IP *and* per target email so 6-digit
         // code brute-forcing can't be spread across rotating source IPs. A
-        // recognized device (KnownDevices) gets its own per-device/per-email
-        // budgets plus a generous per-network ceiling; otherwise a known
-        // network (KnownNetworks) gets its own per-email budget.
+        // recognized device (KnownDevices) gets its own per-device budget
+        // under an account-wide recognized-devices ceiling plus a generous
+        // per-network ceiling; otherwise a known network (KnownNetworks) gets
+        // its own per-email budget.
         RateLimiter::for('password-reset', function (Request $request) {
-            $email = strtolower(trim((string) $request->input('email')));
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
             $network = ClientNetwork::of($request);
-            $deviceId = KnownDevices::matchForEmail($email, KnownDevices::fromRequest($request));
-            if ($deviceId !== null) {
+            $matched = KnownDevices::matchForEmailWithUser($email, KnownDevices::fromRequest($request));
+            if ($matched !== null) {
                 return [
-                    Limit::perHour(10)->by('reset-device|'.$deviceId),
-                    Limit::perHour(10)->by('reset-email|'.$email.'|d:'.$deviceId),
+                    Limit::perHour(10)->by('reset-devices|'.$matched['user_id']),
+                    Limit::perHour(10)->by('reset-device|'.$matched['device_id']),
                     Limit::perHour(120)->by('reset-net|'.$network),
                 ];
             }
@@ -163,17 +167,20 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        // Login: per recognized device (plus a generous per-network ceiling so
-        // strangers behind the same CGNAT IP can't block the owner), or per
-        // source network (ClientNetwork: IPv6 grouped by /64) for unknown
-        // callers. (The per-account failure budget lives in AuthController::login.)
+        // Login: per recognized device under an account-wide recognized-device
+        // ceiling (plus a generous per-network ceiling so strangers behind the
+        // same CGNAT IP can't block the owner), or per source network
+        // (ClientNetwork: IPv6 grouped by /64) for unknown callers. (The
+        // per-account failure budget lives in AuthController::login.)
         RateLimiter::for('login', function (Request $request) {
-            $email = strtolower(trim((string) $request->input('email')));
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
             $network = ClientNetwork::of($request);
-            $deviceId = KnownDevices::matchForEmail($email, KnownDevices::fromRequest($request));
-            if ($deviceId !== null) {
+            $matched = KnownDevices::matchForEmailWithUser($email, KnownDevices::fromRequest($request));
+            if ($matched !== null) {
                 return [
-                    Limit::perMinute(20)->by('login-device|'.$deviceId),
+                    Limit::perMinute(20)->by('login-devices|'.$matched['user_id']),
+                    Limit::perMinute(20)->by('login-device|'.$matched['device_id']),
                     Limit::perMinute(120)->by('login-net|'.$network),
                 ];
             }

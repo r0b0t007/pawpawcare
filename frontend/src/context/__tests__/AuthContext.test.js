@@ -639,16 +639,18 @@ describe('AuthContext device token persistence (#195)', () => {
     expect(storeDeviceToken).toHaveBeenCalledWith('dev-tok-1');
   });
 
-  it('does not persist device_token when /users/me fails during startSession', async () => {
+  it('still persists device_token when /users/me fails during startSession so retries reuse the server row', async () => {
     await mount();
-    post.mockResolvedValueOnce({ access_token: 'a', refresh_token: 'r', device_token: 'dev-tok-bad' });
+    post.mockResolvedValueOnce({ access_token: 'a', refresh_token: 'r', device_token: 'dev-tok-1' });
     get.mockRejectedValueOnce(new Error('Server error'));
 
     await act(async () => {
       await auth.login({ email: 'a@b.c', password: 'secret' });
     });
 
-    expect(storeDeviceToken).not.toHaveBeenCalled();
+    expect(storeDeviceToken).toHaveBeenCalledWith('dev-tok-1');
+    expect(clearTokens).toHaveBeenCalled();
+    expect(clearDeviceToken).not.toHaveBeenCalled();
   });
 
   it('preserves device token on logout and clears it on deleteAccount', async () => {

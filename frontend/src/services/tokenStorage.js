@@ -106,10 +106,11 @@ export async function clearPendingLogout() {
   await deleteItem(PENDING_LOGOUT_KEY);
 }
 
-// Device-recognition token (OWASP device-cookie pattern, #195): persists
-// across logout() and SESSION_EXPIRED so Login and ForgotPassword still
-// recognize this phone across IP changes and behind carrier NAT. Cleared
-// only when the user deletes their account.
+// Device-recognition token (OWASP device-cookie pattern, #195): one slot per
+// installation (signing into a different account replaces it). Persists across
+// logout() and SESSION_EXPIRED so Login and ForgotPassword still recognize
+// this phone across IP changes and behind carrier NAT; cleared on account
+// deletion.
 const DEVICE_TOKEN_KEY = 'pawpawcare.device_token';
 
 let cachedDeviceToken; // undefined = not loaded yet; null = loaded & empty
