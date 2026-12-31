@@ -462,11 +462,15 @@ class AuthController extends Controller
                 $user->forceFill(['email_verified_at' => now()])->save();
             }
             $user->revokeAllSessions();
-            KnownDevices::forgetForUser($user);
             if ($neverVerified) {
                 $user->revokeDelegatedAccess();
             }
         });
+        // Run best-effort cleanup AFTER commit (the new hashed_password already
+        // invalidates all old credential_hash rows immediately, and keeping
+        // catch-all cleanup outside the transaction avoids swallowing a MySQL
+        // deadlock rollback).
+        KnownDevices::forgetForUser($user);
 
         // ...so also cancel a pending self-deletion: the user can simply log
         // in with the new password.
@@ -672,11 +676,11 @@ class AuthController extends Controller
                         'email_verified_at' => $existing->email_verified_at ?? now(),
                     ])->save();
                     $existing->revokeAllSessions();
-                    KnownDevices::forgetForUser($existing);
                     if ($neverVerified) {
                         $existing->revokeDelegatedAccess();
                     }
                 });
+                KnownDevices::forgetForUser($existing);
                 $user = $existing;
             }
         }
