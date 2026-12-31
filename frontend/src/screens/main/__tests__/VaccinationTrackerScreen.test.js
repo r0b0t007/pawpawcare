@@ -42,7 +42,7 @@ jest.mock('../../../context/DataContext', () => ({
 }));
 
 import React from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import VaccinationTrackerScreen from '../VaccinationTrackerScreen';
 import { showToast } from '../../../components/Toast';
@@ -172,10 +172,13 @@ test('omits redundant right-hand relative date when a vaccine is 56+ days away',
   act(() => tree.unmount());
 });
 
-test('reschedule sheet keeps picker and Save inside a scrollable view, avoids name autoFocus, and scrolls to the inline picker', () => {
+test('reschedule sheet keeps picker and Save inside a scrollable view, avoids name autoFocus, and scrolls to the inline picker on iOS only', () => {
+  const originalOS = Platform.OS;
+  const setOS = (os) => Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
   const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
   let tree;
   try {
+    setOS('ios');
     act(() => {
       tree = TestRenderer.create(
         <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
@@ -190,8 +193,6 @@ test('reschedule sheet keeps picker and Save inside a scrollable view, avoids na
     const sheet = tree.root.find((n) => n.props.testID === 'sheet');
     const sheetScroll = sheet.findByType(ScrollView);
     expect(sheetScroll.props.keyboardShouldPersistTaps).toBe('handled');
-    // Save button lives inside the ScrollView so the inline picker gets full viewport room on SE.
-    expect(sheetScroll.find((n) => n.props.label === 'Save date')).toBeTruthy();
     // Rescheduling should not steal focus / pop the keyboard on the already-filled vaccine name.
     expect(sheet.findByType(TextField).props.autoFocus).toBe(false);
 
@@ -205,10 +206,35 @@ test('reschedule sheet keeps picker and Save inside a scrollable view, avoids na
     }
     act(() => dueDateWrap.props.onLayout({ nativeEvent: { layout: { y: 150, height: 130 } } }));
     act(() => dueDateBtn.props.onPress());
-    act(() => sheetScroll.props.onContentSizeChange(327, 680));
+    // With the inline iOS picker open, Save moves inside the ScrollView so the picker gets full viewport room.
+    expect(sheet.findByType(ScrollView).find((n) => n.props.label === 'Save date')).toBeTruthy();
+    act(() => sheet.findByType(ScrollView).props.onContentSizeChange(327, 680));
 
     expect(scrollTo).toHaveBeenCalledWith({ y: 280, animated: true });
+    act(() => tree.unmount());
+    tree = null;
+
+    // On Android the picker is a native modal dialog, so opening it does not trigger scrollTo.
+    scrollTo.mockClear();
+    setOS('android');
+    act(() => {
+      tree = TestRenderer.create(
+        <VaccinationTrackerScreen route={{ params: { petId: 'p1' } }} navigation={navigation} />,
+      );
+    });
+    const androidReschedule = tree.root.find(
+      (n) => n.props.accessibilityLabel === 'Reschedule Rabies' && typeof n.props.onPress === 'function',
+    );
+    act(() => androidReschedule.props.onPress());
+    const androidScroll = tree.root.find((n) => n.props.testID === 'sheet').findByType(ScrollView);
+    const androidDueBtn = androidScroll.find(
+      (n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Due date,'),
+    );
+    act(() => androidDueBtn.props.onPress());
+    act(() => androidScroll.props.onContentSizeChange(327, 420));
+    expect(scrollTo).not.toHaveBeenCalled();
   } finally {
+    setOS(originalOS);
     act(() => tree?.unmount());
     scrollTo.mockRestore();
   }

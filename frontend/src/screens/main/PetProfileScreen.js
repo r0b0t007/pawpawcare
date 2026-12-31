@@ -203,6 +203,7 @@ function PetProfileScreenBody({ navigation, route }) {
   const [inviteError, setInviteError] = useState(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [photoError, setPhotoError] = useState(false);
+  const [heroTextHeight, setHeroTextHeight] = useState(0);
   const menuTimerRef = useRef(null);
 
   // Screen-level confirm (for actions triggered outside any sheet). Sheets
@@ -1121,7 +1122,10 @@ function PetProfileScreenBody({ navigation, route }) {
               />
               <LinearGradient
                 colors={scrim.bottom}
-                style={styles.scrimBottom}
+                style={[
+                  styles.scrimBottom,
+                  { height: Math.max(230, heroTextHeight > 0 ? heroTextHeight + 132 : (largeText ? 340 : 230)) },
+                ]}
                 pointerEvents="none"
               />
             </>
@@ -1155,7 +1159,13 @@ function PetProfileScreenBody({ navigation, route }) {
             </Pressable>
           </View>
 
-          <View style={styles.heroText}>
+          <View
+            style={styles.heroText}
+            onLayout={(e) => {
+              const measured = Math.ceil(e.nativeEvent.layout.height);
+              if (measured > 0) setHeroTextHeight((prev) => (prev === measured ? prev : measured));
+            }}
+          >
             <View style={styles.heroPills}>
               <View style={[styles.speciesPill, { backgroundColor: photoUri ? pair.bg : ui.surface }]}>
                 <MaterialCommunityIcons name={speciesIcon(pet.type)} size={14} color={pair.fg} />

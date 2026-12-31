@@ -96,16 +96,15 @@ test('a failed save rolls the device back and tells the user', async () => {
   expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/Couldn't save/));
 });
 
-test('account card keeps email on one fitted line at normal scale and caps avatar initial scaling', async () => {
+test('account card keeps email on one middle-ellipsized line at normal scale and caps avatar initial scaling', async () => {
   const RN = require('react-native');
   jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 393, height: 852, scale: 3, fontScale: 1.0 });
   try {
     const tree = await render();
     const emailNode = tree.root.findAllByType(Text).find((n) => n.props.children === 's@example.com');
     expect(emailNode.props.numberOfLines).toBe(1);
-    expect(emailNode.props.ellipsizeMode).toBe('tail');
-    expect(emailNode.props.adjustsFontSizeToFit).toBe(true);
-    expect(emailNode.props.minimumFontScale).toBeLessThanOrEqual(0.9);
+    expect(emailNode.props.ellipsizeMode).toBe('middle');
+    expect(emailNode.props.adjustsFontSizeToFit).toBeUndefined();
 
     const initialNode = tree.root.findAllByType(Text).find((n) => n.props.children === 'S');
     expect(initialNode.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.3);

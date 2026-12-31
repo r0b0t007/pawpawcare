@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions,
+  Platform, View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
@@ -46,6 +47,7 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale >= 1.3;
+  const reduced = useReducedMotion();
   const { petId, rescheduleVaccinationId } = route.params;
   const { addVaccination, rescheduleVaccination, markVaccinationComplete, deleteVaccination, takeFailureNote } = useData();
   const pets = usePetRecords();
@@ -123,11 +125,13 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
 
   const openDatePicker = () => {
     if (showDatePicker) {
-      sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: true });
+      if (Platform.OS === 'ios') {
+        sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
+      }
       return;
     }
     setSavedDueDate(form.dueDate);
-    pendingPickerScrollRef.current = true;
+    if (Platform.OS === 'ios') pendingPickerScrollRef.current = true;
     setShowDatePicker(true);
   };
 
@@ -322,6 +326,16 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
       </ScrollView>
 
       {/* Add or reschedule vaccine sheet */}
+      {(() => {
+        const scrollSave = largeText || (Platform.OS === 'ios' && showDatePicker);
+        const saveBtn = (
+          <Button
+            label={editingVax ? t('vaccines.sheet.rescheduleSave') : t('vaccines.sheet.schedule')}
+            onPress={handleSave}
+            disabled={!form.name.trim() || !form.dueDate || isBusy('save')}
+          />
+        );
+        return (
       <Sheet
         visible={modal}
         onClose={closeSheet}
@@ -335,9 +349,9 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator
           onContentSizeChange={() => {
-            if (pendingPickerScrollRef.current && showDatePicker) {
+            if (Platform.OS === 'ios' && pendingPickerScrollRef.current && showDatePicker) {
               pendingPickerScrollRef.current = false;
-              sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: true });
+              sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
             }
           }}
         >
@@ -385,13 +399,12 @@ export default function VaccinationTrackerScreen({ navigation, route }) {
           }}
         />
 
-        <Button
-          label={editingVax ? t('vaccines.sheet.rescheduleSave') : t('vaccines.sheet.schedule')}
-          onPress={handleSave}
-          disabled={!form.name.trim() || !form.dueDate || isBusy('save')}
-        />
+        {scrollSave ? saveBtn : null}
         </ScrollView>
+        {!scrollSave ? saveBtn : null}
       </Sheet>
+        );
+      })()}
 
       <ConfirmDialog
         visible={!!confirm}

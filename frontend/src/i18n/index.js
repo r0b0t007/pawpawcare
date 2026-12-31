@@ -201,7 +201,8 @@ if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') {
   const resolver = i18n.services?.pluralResolver;
   if (resolver) {
     resolver.clearCache?.();
-    resolver.getRule = (code, options = {}) => new Fallback(code === 'dev' ? 'en' : code, options);
+    resolver.getRule = (code, options = {}) =>
+      new Fallback(code === 'dev' ? 'en' : code, { type: options?.ordinal ? 'ordinal' : 'cardinal' });
   }
 }
 

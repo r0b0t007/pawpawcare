@@ -203,9 +203,7 @@ export default function ProfileScreen({ navigation }) {
               <Text
                 style={styles.userEmail}
                 numberOfLines={largeText ? undefined : 1}
-                ellipsizeMode="tail"
-                adjustsFontSizeToFit={!largeText}
-                minimumFontScale={0.85}
+                ellipsizeMode="middle"
                 selectable
               >
                 {user?.email}
@@ -451,8 +449,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: ui.background },
   scroll: { paddingBottom: 36 },
   title: { color: ui.ink, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 16 },
-  userCard: { marginHorizontal: 20, marginBottom: 26, padding: 18, gap: 14 },
-  userRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  userCard: { marginHorizontal: 20, marginBottom: 26, paddingVertical: 18, paddingHorizontal: 16, gap: 14 },
+  userRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: {
     width: 60,
     height: 60,

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet, useWindowDimensions,
+  Platform, View, Text, ScrollView, TextInput, Pressable, RefreshControl, StyleSheet, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeOut } from 'react-native-reanimated';
+import Animated, { FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
@@ -144,6 +144,7 @@ export default function HealthHubScreen({ navigation }) {
   const [recName, setRecName] = useState('');
   const [recDate, setRecDate] = useState(defaultDueDate);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const reduced = useReducedMotion();
   const sheetScrollRef = useRef(null);
   const dueDateBottomRef = useRef(0);
   const pendingPickerScrollRef = useRef(false);
@@ -283,10 +284,12 @@ export default function HealthHubScreen({ navigation }) {
 
   const openDatePicker = () => {
     if (showDatePicker) {
-      sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: true });
+      if (Platform.OS === 'ios') {
+        sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
+      }
       return;
     }
-    pendingPickerScrollRef.current = true;
+    if (Platform.OS === 'ios') pendingPickerScrollRef.current = true;
     setShowDatePicker(true);
   };
 
@@ -596,6 +599,18 @@ export default function HealthHubScreen({ navigation }) {
         <Button pill icon="plus" label={t('health.addRecord')} onPress={openSheet} style={styles.fab} />
       )}
 
+      {(() => {
+        const scrollAction = largeText || (Platform.OS === 'ios' && showDatePicker);
+        const sheetAction = recType === 'vaccine' ? (
+          <Button
+            label={t('health.sheet.saveOn', { date: fmtShort(recDate) })}
+            onPress={saveVaccine}
+            disabled={!recName.trim() || isBusy('record')}
+          />
+        ) : (
+          <Button label={t('health.sheet.continue')} onPress={continueElsewhere} />
+        );
+        return (
       <Sheet
         visible={sheetOpen}
         onClose={() => {
@@ -613,9 +628,9 @@ export default function HealthHubScreen({ navigation }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator
           onContentSizeChange={() => {
-            if (pendingPickerScrollRef.current && showDatePicker) {
+            if (Platform.OS === 'ios' && pendingPickerScrollRef.current && showDatePicker) {
               pendingPickerScrollRef.current = false;
-              sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: true });
+              sheetScrollRef.current?.scrollTo({ y: Math.max(0, dueDateBottomRef.current), animated: !reduced });
             }
           }}
         >
@@ -696,17 +711,12 @@ export default function HealthHubScreen({ navigation }) {
           </Text>
         )}
 
-        {recType === 'vaccine' ? (
-          <Button
-            label={t('health.sheet.saveOn', { date: fmtShort(recDate) })}
-            onPress={saveVaccine}
-            disabled={!recName.trim() || isBusy('record')}
-          />
-        ) : (
-          <Button label={t('health.sheet.continue')} onPress={continueElsewhere} />
-        )}
+        {scrollAction ? sheetAction : null}
         </ScrollView>
+        {!scrollAction ? sheetAction : null}
       </Sheet>
+        );
+      })()}
       {notificationsPrompt}
     </SafeAreaView>
   );

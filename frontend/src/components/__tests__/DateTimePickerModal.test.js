@@ -203,6 +203,27 @@ describe('DateTimePickerModal on iOS', () => {
     expect(modalTree.root.findAllByType(Modal)).toHaveLength(1);
     act(() => modalTree.unmount());
   });
+
+  it('stacks the picker title above Cancel/Done at large Dynamic Type without capping button scaling', () => {
+    const RN = require('react-native');
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
+    const initial = new Date(2026, 9, 15, 9, 0, 0);
+    let tree;
+    act(() => {
+      tree = TestRenderer.create(
+        <DateTimePickerModal visible value={initial} mode="date" inline title="Due date" onConfirm={jest.fn()} onClose={jest.fn()} />,
+      );
+    });
+    const textNodes = tree.root.findAllByType(Text);
+    const titleNode = textNodes.find((n) => n.props.children === 'Due date');
+    const cancelNode = textNodes.find((n) => n.props.children === 'Cancel');
+    const doneNode = textNodes.find((n) => n.props.children === 'Done');
+    expect(cancelNode.props.maxFontSizeMultiplier).toBeUndefined();
+    expect(doneNode.props.maxFontSizeMultiplier).toBeUndefined();
+    // Title sits in its own stacked row, not sharing the Cancel/Done parent row.
+    expect(titleNode.parent).not.toBe(cancelNode.parent.parent);
+    act(() => tree.unmount());
+  });
 });
 
 describe('DateTimePickerModal on Android', () => {

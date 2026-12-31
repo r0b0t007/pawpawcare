@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet, TextInput,
+  Platform, View, Text, ScrollView, Pressable, StyleSheet, TextInput,
   RefreshControl, Linking, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useData } from '../../context/DataContext';
 import { usePetRecords } from '../../hooks/usePetRecords';
@@ -525,13 +526,13 @@ function QuietLink({ icon, label, onPress }) {
 // screens (e.g. iPhone SE).
 function FormSheet({
   visible, title, onClose, onSave, busy, saveLabel, busyLabel, error, saveDisabled,
-  scrollRef, onContentSizeChange, children,
+  scrollRef, onContentSizeChange, scrollActions = false, children,
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
-  const largeText = fontScale >= 1.3;
+  const inScrollActions = fontScale >= 1.3 || scrollActions;
   const actions = (
-    <View style={[styles.sheetActions, largeText && styles.sheetActionsInScroll]}>
+    <View style={[styles.sheetActions, inScrollActions && styles.sheetActionsInScroll]}>
       <Button variant="soft" label={t('records.form.cancel')} onPress={onClose} style={{ flex: 1 }} />
       <Button
         label={busy ? busyLabel ?? t('records.form.saving') : saveLabel}
@@ -552,9 +553,9 @@ function FormSheet({
       >
         {children}
         {!!error && <Text style={styles.error} selectable>{error}</Text>}
-        {largeText ? actions : null}
+        {inScrollActions ? actions : null}
       </ScrollView>
-      {!largeText ? actions : null}
+      {!inScrollActions ? actions : null}
     </Sheet>
   );
 }
@@ -627,6 +628,7 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
   const [notes, setNotes] = useState('');
   const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState(null);
+  const reduced = useReducedMotion();
   const scrollRef = useRef(null);
   const pickerBtnBottomRef = useRef(0);
   const pendingPickerScrollRef = useRef(false);
@@ -647,10 +649,12 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
 
   const openPicker = () => {
     if (showPicker) {
-      scrollRef.current?.scrollTo({ y: Math.max(0, pickerBtnBottomRef.current), animated: true });
+      if (Platform.OS === 'ios') {
+        scrollRef.current?.scrollTo({ y: Math.max(0, pickerBtnBottomRef.current), animated: !reduced });
+      }
       return;
     }
-    pendingPickerScrollRef.current = true;
+    if (Platform.OS === 'ios') pendingPickerScrollRef.current = true;
     setShowPicker(true);
   };
 
@@ -683,10 +687,11 @@ function AppointmentModal({ visible, clinics, onClose, onSave }) {
       error={error}
       saveDisabled={!title.trim()}
       scrollRef={scrollRef}
+      scrollActions={Platform.OS === 'ios' && showPicker}
       onContentSizeChange={() => {
-        if (pendingPickerScrollRef.current && showPicker) {
+        if (Platform.OS === 'ios' && pendingPickerScrollRef.current && showPicker) {
           pendingPickerScrollRef.current = false;
-          scrollRef.current?.scrollTo({ y: Math.max(0, pickerBtnBottomRef.current), animated: true });
+          scrollRef.current?.scrollTo({ y: Math.max(0, pickerBtnBottomRef.current), animated: !reduced });
         }
       }}
     >

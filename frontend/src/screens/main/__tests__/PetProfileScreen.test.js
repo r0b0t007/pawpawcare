@@ -410,6 +410,33 @@ describe('Dynamic Type safety on Pet Profile hero, Health tab, and Weight sheet'
     }
   });
 
+  it('expands the bottom photo scrim to cover wrapped hero text at large fontScale', () => {
+    const { LinearGradient } = require('expo-linear-gradient');
+    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
+    mockPets = [{ ...LUNA, avatarUrl: 'https://example.com/luna.jpg' }];
+    let tree;
+    try {
+      act(() => {
+        tree = TestRenderer.create(<PetProfileScreen {...props} />);
+      });
+      const gradients = () => tree.root.findAllByType(LinearGradient);
+      const bottomScrim = () => gradients()[gradients().length - 1];
+      // Before onLayout fires, largeText already lifts the scrim above the 230pt default.
+      expect(StyleSheet.flatten(bottomScrim().props.style).height).toBeGreaterThan(230);
+
+      // Measuring a tall 2-line heroText expands the scrim to cover its full height + padding + fade.
+      const nameNode = tree.root.findAllByType(Text).find((n) => [].concat(n.props.children).join('') === 'Luna');
+      let heroTextWrap = nameNode.parent;
+      while (heroTextWrap && typeof heroTextWrap.props?.onLayout !== 'function') {
+        heroTextWrap = heroTextWrap.parent;
+      }
+      act(() => heroTextWrap.props.onLayout({ nativeEvent: { layout: { height: 280 } } }));
+      expect(StyleSheet.flatten(bottomScrim().props.style).height).toBe(412);
+    } finally {
+      act(() => tree?.unmount());
+    }
+  });
+
   it('stacks Health upcoming vaccine status pills and MedicationRow actions below text when fontScale >= 1.3', () => {
     jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 2.0 });
     const { StatusPill } = require('../../../components');
