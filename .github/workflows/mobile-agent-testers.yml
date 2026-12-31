@@ -540,6 +540,56 @@ jobs:
           npm ci
           # ExpoObserve Swift 5 compatibility for Xcode 26.3 is applied via
           # frontend/plugins/withExpoObserveSwift5.js during expo prebuild.
+          #
+          # Upstream expo/expo#52754 (PR #54073): Xcode 26.2/26.3 (Swift 6.2.x,
+          # the newest Xcode on macos-15) rejects capturing `nonisolated(unsafe) let slot`
+          # inside JavaScriptActor.assumeIsolated in expo-modules-jsi@58.0.24.
+          # Patch strictly inside this ephemeral Simulator build (zero EAS
+          # fingerprint impact) until expo-modules-jsi ships the upstream fix.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift")
+          if not p.is_file():
+              print("::warning::expo-modules-jsi JavaScriptObject.swift not found; review expo/expo#52754 workaround")
+          else:
+              src = p.read_text(encoding="utf-8")
+              old = (
+                  "    nonisolated(unsafe) let slot = buffer.baseAddress!\n"
+                  "    expo.emplaceUndefined(slot)\n"
+                  "    defer {\n"
+                  "      expo.destroyValues(slot, 1)\n"
+                  "    }\n"
+                  "    // The runtime can't be deallocated during a call on its JavaScript thread, so it's borrowed without\n"
+                  "    // a retain.\n"
+                  "    try runtime._withUnsafeGuaranteedRef { runtime in\n"
+                  "      try JavaScriptActor.assumeIsolated {\n"
+                  "        try encode(JavaScriptValue.Slot(slot), runtime)\n"
+                  "      }\n"
+                  "    }\n"
+              )
+              new = (
+                  "    let slot = buffer.baseAddress!\n"
+                  "    let slotPointer = UncheckedSendable(slot)\n"
+                  "    expo.emplaceUndefined(slot)\n"
+                  "    defer {\n"
+                  "      expo.destroyValues(slot, 1)\n"
+                  "    }\n"
+                  "    // The runtime can't be deallocated during a call on its JavaScript thread, so it's borrowed without\n"
+                  "    // a retain.\n"
+                  "    try runtime._withUnsafeGuaranteedRef { runtime in\n"
+                  "      try JavaScriptActor.assumeIsolated {\n"
+                  "        try encode(JavaScriptValue.Slot(slotPointer.value), runtime)\n"
+                  "      }\n"
+                  "    }\n"
+              )
+              if old in src:
+                  p.write_text(src.replace(old, new, 1), encoding="utf-8")
+                  print("Patched expo-modules-jsi JavaScriptObject.swift (expo/expo#52754)")
+              elif "UncheckedSendable(slot)" in src:
+                  print("expo-modules-jsi JavaScriptObject.swift already fixed upstream")
+              else:
+                  print("::warning::expo-modules-jsi JavaScriptObject.swift did not match expected pattern; review expo/expo#52754 workaround")
+          PY
           CI=1 npx expo prebuild --platform ios --no-install
           cd ios
           pod install

@@ -166,6 +166,12 @@ describe('mobile-agent-testers GitHub Actions workflow', () => {
       pluginNames.includes('./plugins/withExpoObserveSwift5'),
       'frontend/app.json must register ./plugins/withExpoObserveSwift5 once the CI podspec workaround is removed',
     );
+    assert.match(
+      workflow,
+      /expo-modules-jsi\/apple\/Sources\/ExpoModulesJSI\/Runtime\/Values\/JavaScriptObject\.swift/,
+      'iOS Simulator build should include the ephemeral expo/expo#52754 workaround for Xcode 26.2/26.3',
+    );
+    assert.match(workflow, /UncheckedSendable\(slot\)/);
     assert.match(workflow, /CODE_SIGN_IDENTITY=-\s+CODE_SIGNING_REQUIRED=NO\s+CODE_SIGNING_ALLOWED=YES/);
     assert.match(workflow, /codesign --verify "\$APP_BUNDLE"/);
     assert.match(workflow, /migrate:fresh/);
