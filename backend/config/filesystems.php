@@ -71,6 +71,7 @@ return [
             'bucket' => env('BACKUP_R2_BUCKET'),
             'endpoint' => env('BACKUP_R2_ENDPOINT'),
             'use_path_style_endpoint' => true,
+            'stream_reads' => true,
             // R2 rejects some of the AWS SDK's newer default checksum headers.
             'request_checksum_calculation' => 'when_required',
             'response_checksum_validation' => 'when_required',
@@ -93,6 +94,7 @@ return [
             'endpoint' => env('UPLOADS_R2_ENDPOINT'),
             'url' => env('MEDIA_URL'),
             'use_path_style_endpoint' => true,
+            'stream_reads' => true,
             'request_checksum_calculation' => 'when_required',
             'response_checksum_validation' => 'when_required',
             'visibility' => 'private',
@@ -108,6 +110,7 @@ return [
             'bucket' => env('UPLOADS_R2_DOCUMENTS_BUCKET'),
             'endpoint' => env('UPLOADS_R2_ENDPOINT'),
             'use_path_style_endpoint' => true,
+            'stream_reads' => true,
             'request_checksum_calculation' => 'when_required',
             'response_checksum_validation' => 'when_required',
             'visibility' => 'private',

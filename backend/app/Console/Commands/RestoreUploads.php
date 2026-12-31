@@ -44,7 +44,7 @@ class RestoreUploads extends Command
     private function restoreFromBackupDisk(): int
     {
         try {
-            Backups::assertEncryptable();
+            Backups::assertUploadsEncryptable();
             $remote = UploadsBackup::remoteDisks();
         } catch (RuntimeException $e) {
             $this->error($e->getMessage());
@@ -64,7 +64,7 @@ class RestoreUploads extends Command
         $password = trim((string) config('backup.backup.password'));
         $tempDir = $dry ? null : UploadsBackup::makeTempDir('uploads-dec');
 
-        $restored = $present = $unreferenced = $skipped = 0;
+        $restored = $present = $unreferenced = $skipped = $failed = 0;
 
         try {
             foreach (['r2-documents', 'r2-media'] as $name) {
@@ -165,8 +165,9 @@ class RestoreUploads extends Command
                         $uploadIn = null;
                     } catch (Throwable $e) {
                         $this->error("{$name}:{$key}: {$e->getMessage()}");
+                        $failed++;
 
-                        return self::FAILURE;
+                        continue;
                     } finally {
                         if (is_resource($encIn)) {
                             fclose($encIn);
@@ -186,8 +187,9 @@ class RestoreUploads extends Command
                         // Remove it, or a rerun would count the bad copy as "already on R2".
                         $targetDisk->delete($key);
                         $this->error("{$name}:{$key}: size on R2 didn't match the backup copy, so it was removed again; re-run to retry.");
+                        $failed++;
 
-                        return self::FAILURE;
+                        continue;
                     }
                     $restored++;
                 }
@@ -199,12 +201,12 @@ class RestoreUploads extends Command
         }
 
         $this->info(sprintf(
-            '%s %d file(s); %d already on R2 and left alone; %d no record points at%s; %d skipped.',
+            '%s %d file(s); %d already on R2 and left alone; %d no record points at%s; %d skipped%s.',
             $dry ? 'Would restore' : 'Restored', $restored, $present, $unreferenced,
-            $all ? '' : ' (left out)', $skipped,
+            $all ? '' : ' (left out)', $skipped, $failed > 0 ? "; {$failed} failed" : '',
         ));
 
-        return self::SUCCESS;
+        return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 
     /** Legacy restore from an unzipped pre-migration archive folder. */
@@ -227,7 +229,7 @@ class RestoreUploads extends Command
 
         $dry = (bool) $this->option('dry-run');
         $all = (bool) $this->option('include-unreferenced');
-        $restored = $present = $unreferenced = $skipped = 0;
+        $restored = $present = $unreferenced = $skipped = $failed = 0;
         foreach (array_keys(UploadsBackup::DIRS) as $name) {
             $source = $root.DIRECTORY_SEPARATOR.$name;
             if (! is_dir($source)) {

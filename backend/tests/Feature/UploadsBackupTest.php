@@ -159,6 +159,19 @@ class UploadsBackupTest extends TestCase
         }
     }
 
+    /** Attach one or more `r2-media` keys to pet avatars so they count as referenced live media. */
+    private function attachMedia(string ...$keys): void
+    {
+        $owner = User::create([
+            'name' => 'M', 'email' => 'm'.uniqid().'@example.com',
+            'hashed_password' => Hash::make('secret123'), 'timezone' => 'UTC',
+        ]);
+        foreach ($keys as $key) {
+            $pet = Pet::create(['owner_id' => $owner->id, 'name' => 'Pet', 'weight_unit' => 'kg']);
+            $pet->forceFill(['avatar_url' => 'https://media.pawpawcare.app/'.$key])->saveQuietly();
+        }
+    }
+
     /** Records pointing at PHOTO and DOC, as in a database restored from the same backup. */
     private function records(): void
     {
@@ -189,6 +202,7 @@ class UploadsBackupTest extends TestCase
     public function test_uploads_backup_encrypts_each_object_once_and_skips_on_rerun(): void
     {
         $this->onR2();
+        $this->attachMedia(self::PHOTO);
         Storage::disk('r2-documents')->put(self::DOC, 'confidential rabies lab result');
         Storage::disk('r2-media')->put(self::PHOTO, 'secret photo bytes');
 
@@ -210,9 +224,10 @@ class UploadsBackupTest extends TestCase
         $this->assertStringNotContainsString('secret photo bytes', $photoCipher);
         $this->assertSame('confidential rabies lab result', $this->decryptBytes($docCipher, 'r2-documents', self::DOC));
         $this->assertSame('secret photo bytes', $this->decryptBytes($photoCipher, 'r2-media', self::PHOTO));
-        $this->assertDirectoryDoesNotExist(UploadsBackup::stagingRoot());
+        $this->assertDirectoryDoesNotExist(UploadsBackup::tempRoot());
 
         // Re-running skips already-backed-up objects without calling readStream() again.
+        $this->attachMedia(self::PHOTO_2);
         $docMock = Mockery::mock(FilesystemAdapter::class);
         $docMock->shouldReceive('listContents')->with('documents', true)->once()
             ->andReturn(new DirectoryListing([new FileAttributes(self::DOC, 30)]));
@@ -341,6 +356,7 @@ class UploadsBackupTest extends TestCase
     public function test_deleted_upload_is_tombstoned_kept_87_days_and_purged_at_day_88(): void
     {
         $this->onR2();
+        $this->attachMedia(self::PHOTO);
         Storage::disk('r2-documents')->put(self::DOC, 'lab result');
         Storage::disk('r2-media')->put(self::PHOTO, 'photo bytes');
 
@@ -537,6 +553,7 @@ class UploadsBackupTest extends TestCase
         $this->travel(88)->days();
 
         // Now r2-documents has a transient R2 outage, while r2-media has a new photo.
+        $this->attachMedia(self::PHOTO);
         $broken = Mockery::mock(FilesystemAdapter::class);
         $broken->shouldReceive('listContents')->andThrow(new RuntimeException('R2 said 503'));
         Storage::set('r2-documents', $broken);
@@ -565,6 +582,7 @@ class UploadsBackupTest extends TestCase
         $this->onR2();
         $logs = $this->captureLogs();
         $gone = 'uploads/GoNeGoNeGoNeGoNeGoNeGoNeGoNeGoNeGoNeGoNe.jpg';
+        $this->attachMedia($gone, self::PHOTO);
         $disk = Mockery::mock(FilesystemAdapter::class);
         $disk->shouldReceive('listContents')->andReturn(new DirectoryListing([
             new FileAttributes($gone, 5),
@@ -590,6 +608,7 @@ class UploadsBackupTest extends TestCase
     {
         $this->onR2();
         $logs = $this->captureLogs();
+        $this->attachMedia(self::PHOTO, self::PHOTO_2);
 
         $flaky = Mockery::mock(FilesystemAdapter::class);
         $flaky->shouldReceive('listContents')->andReturn(new DirectoryListing([
@@ -804,7 +823,10 @@ class UploadsBackupTest extends TestCase
             ->expectsOutputToContain('failed authentication')
             ->assertFailed();
         $this->assertFalse(Storage::disk('r2-documents')->exists(self::DOC));
-        $this->assertDirectoryDoesNotExist(UploadsBackup::stagingRoot());
+        // A single corrupted file must not block restoring the remaining healthy files.
+        $this->assertTrue(Storage::disk('r2-media')->exists(self::PHOTO));
+        $this->assertSame('backup photo', Storage::disk('r2-media')->get(self::PHOTO));
+        $this->assertDirectoryDoesNotExist(UploadsBackup::tempRoot());
 
         // Swapped ciphertext object placed under another key fails AAD verification without touching R2.
         $swappedCipher = $this->encryptBytes('wrong key file', 'r2-media', self::PHOTO_2);
@@ -814,7 +836,7 @@ class UploadsBackupTest extends TestCase
             ->expectsOutputToContain('failed authentication')
             ->assertFailed();
         $this->assertFalse(Storage::disk('r2-documents')->exists(self::DOC));
-        $this->assertDirectoryDoesNotExist(UploadsBackup::stagingRoot());
+        $this->assertDirectoryDoesNotExist(UploadsBackup::tempRoot());
     }
 
     public function test_encrypted_restore_refuses_when_uploads_are_not_on_r2_or_password_missing(): void
@@ -898,5 +920,100 @@ class UploadsBackupTest extends TestCase
             ->expectsOutputToContain("uploads don't use r2-media")
             ->assertFailed();
         $this->artisan('uploads:restore', ['path' => "{$this->tmp}/missing"])->assertFailed();
+    }
+
+    // ── Security & operational hardening tests ───────────────────────────────
+
+    public function test_unreferenced_media_files_are_not_backed_up_until_attached(): void
+    {
+        $this->onR2();
+        $this->attachMedia(self::PHOTO);
+        Storage::disk('r2-media')->put(self::PHOTO, 'attached pet photo');
+        Storage::disk('r2-media')->put(self::PHOTO_2, 'abandoned unattached upload');
+
+        $this->artisan('uploads:backup')
+            ->expectsOutputToContain('Backed up 1 new upload(s)')
+            ->assertSuccessful();
+
+        $backup = Storage::disk('backups-local');
+        $this->assertTrue($backup->exists(UploadsBackup::backupKey('r2-media', self::PHOTO)));
+        $this->assertFalse($backup->exists(UploadsBackup::backupKey('r2-media', self::PHOTO_2)));
+    }
+
+    public function test_corrupt_size_backup_copy_is_detected_and_recopied_on_rerun(): void
+    {
+        $this->onR2();
+        Storage::disk('r2-documents')->put(self::DOC, 'fresh lab report');
+
+        // Pre-seed a truncated `.enc` object (as if a previous failed upload couldn't be deleted).
+        $backupPath = UploadsBackup::backupKey('r2-documents', self::DOC);
+        Storage::disk('backups-local')->put($backupPath, 'short');
+
+        $this->artisan('uploads:backup')
+            ->expectsOutputToContain('Backed up 1 new upload(s) (0 already backed up)')
+            ->assertSuccessful();
+
+        $stored = (string) Storage::disk('backups-local')->get($backupPath);
+        $this->assertSame(UploadCipher::expectedCiphertextSize(strlen('fresh lab report')), strlen($stored));
+        $this->assertSame('fresh lab report', $this->decryptBytes($stored, 'r2-documents', self::DOC));
+    }
+
+    public function test_inactive_r2_disk_still_purges_expired_tombstones_and_alerts_on_remaining_copies(): void
+    {
+        $logs = $this->captureLogs();
+        // Uploads switched back to local (default), but old R2 backups and an expired tombstone remain.
+        $expired = 'documents/'.str_repeat('e', 40).'.pdf';
+        $kept = self::DOC;
+        $backup = Storage::disk('backups-local');
+        $backup->put(UploadsBackup::backupKey('r2-documents', $expired), $this->encryptBytes('old', 'r2-documents', $expired));
+        $backup->put(UploadsBackup::tombstoneKey('r2-documents', $expired), json_encode([
+            'deleted_at' => now()->subDays(90)->toIso8601String(),
+            'timestamp' => now()->subDays(90)->getTimestamp(),
+        ]));
+        $backup->put(UploadsBackup::backupKey('r2-documents', $kept), $this->encryptBytes('leftover', 'r2-documents', $kept));
+
+        $this->artisan('uploads:backup', ['--prune-only' => true])->assertFailed();
+
+        // Expired copy still purged despite inactive disk; remaining copy logged an alert.
+        $this->assertFalse($backup->exists(UploadsBackup::backupKey('r2-documents', $expired)));
+        $this->assertFalse($backup->exists(UploadsBackup::tombstoneKey('r2-documents', $expired)));
+        $this->assertCount(1, self::only($logs(), 'Upload backups exist for an inactive disk'));
+    }
+
+    public function test_mass_tombstoning_and_storage_alert_threshold_log_errors(): void
+    {
+        $this->onR2();
+        $logs = $this->captureLogs();
+        $backup = Storage::disk('backups-local');
+
+        // Seed 10 backed-up documents on backup disk, then empty the live bucket.
+        for ($i = 0; $i < 10; $i++) {
+            $key = 'documents/'.str_pad((string) $i, 40, 'a', STR_PAD_LEFT).'.pdf';
+            $backup->put(UploadsBackup::backupKey('r2-documents', $key), $this->encryptBytes(str_repeat('x', 120000), 'r2-documents', $key));
+        }
+
+        // Alert threshold of 1 MB (10 * ~120 KB ≈ 1.2 MB > 1 MB).
+        config(['backup.uploads.alert_megabytes' => 1]);
+
+        $this->artisan('uploads:backup')->assertSuccessful();
+
+        $this->assertCount(1, self::only($logs(), 'Backup tombstoned a large share of uploads'));
+        $this->assertCount(1, self::only($logs(), 'Upload backups exceeded alert threshold'));
+    }
+
+    public function test_sweep_backup_temp_also_sweeps_abandoned_upload_temp_folder(): void
+    {
+        $root = UploadsBackup::tempRoot();
+        File::ensureDirectoryExists("{$root}/uploads-enc-deadbeef");
+        $file = "{$root}/uploads-enc-deadbeef/partial.enc";
+        File::put($file, 'ciphertext');
+
+        $old = now()->subHours(7)->getTimestamp();
+        touch($file, $old);
+        touch("{$root}/uploads-enc-deadbeef", $old);
+        touch($root, $old);
+
+        $this->artisan('backup:sweep-temp')->assertSuccessful();
+        $this->assertDirectoryDoesNotExist($root);
     }
 }

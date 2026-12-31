@@ -80,6 +80,17 @@ class Backups
         return self::missing() === [];
     }
 
+    /** Everything that stops incremental encrypted upload backups or restores. */
+    public static function uploadsMissing(): array
+    {
+        return [...self::uploadsEncryptionMissing(), ...self::destinationMissing(), ...self::separationMissing()];
+    }
+
+    public static function uploadsReady(): bool
+    {
+        return self::uploadsMissing() === [];
+    }
+
     public static function destinationReady(): bool
     {
         return self::destinationMissing() === [];
@@ -93,6 +104,14 @@ class Backups
         }
     }
 
+    /** Throws before syncing or restoring encrypted R2 upload copies unless password, ext-sodium, and destination are ready. */
+    public static function assertUploadsEncryptable(): void
+    {
+        if ($missing = self::uploadsMissing()) {
+            throw new RuntimeException('Refusing to back up uploads: missing or invalid '.implode(', ', $missing));
+        }
+    }
+
     private static function encryptionMissing(): array
     {
         $missing = [];
@@ -103,6 +122,17 @@ class Backups
 
         if (config('backup.backup.encryption') !== 'aes256' || Encryption::Aes256->algorithm() === null) {
             $missing[] = 'AES-256 zip support (ext-zip built with libzip encryption)';
+        }
+
+        return $missing;
+    }
+
+    private static function uploadsEncryptionMissing(): array
+    {
+        $missing = [];
+
+        if (mb_strlen(trim((string) config('backup.backup.password'))) < self::MIN_PASSWORD_LENGTH) {
+            $missing[] = 'BACKUP_ARCHIVE_PASSWORD';
         }
 
         if (! extension_loaded('sodium') || ! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {

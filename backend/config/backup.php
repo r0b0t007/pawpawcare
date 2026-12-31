@@ -75,6 +75,16 @@ return [
     ],
 
     /*
+     * Incremental encrypted R2 upload backups (App\Support\UploadsBackup;
+     * spatie ignores this key). No files are dropped past alert_megabytes:
+     * it only emits a Sentry error so storage growth is caught well inside
+     * R2's 10 GB free tier.
+     */
+    'uploads' => [
+        'alert_megabytes' => (int) env('BACKUP_UPLOADS_ALERT_MB', 4000),
+    ],
+
+    /*
      * No mail: failures surface through the listeners in AppServiceProvider
      * (Log::error → Sentry) and the backup:run Sentry cron monitor.
      */

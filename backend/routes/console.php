@@ -59,8 +59,11 @@ Schedule::command('backup:run')->dailyAt('03:15')->withoutOverlapping(120)
     ->when(fn () => Backups::ready())
     ->sentryMonitor(checkInMargin: 30, maxRuntime: 60, failureIssueThreshold: 1, recoveryThreshold: 1);
 Schedule::command('uploads:backup')->dailyAt('03:30')->withoutOverlapping(120)
-    ->when(fn () => Backups::ready())
+    ->when(fn () => Backups::uploadsReady())
     ->sentryMonitor(checkInMargin: 30, maxRuntime: 60, failureIssueThreshold: 1, recoveryThreshold: 1);
+Schedule::call(fn () => Log::error('Upload backups are not configured', ['missing' => Backups::uploadsMissing()]))
+    ->name('uploads:backup-not-configured')->dailyAt('03:30')
+    ->when(fn () => Backups::ready() && ! Backups::uploadsReady());
 Schedule::command('backup:monitor')->dailyAt('09:00')
     ->when(fn () => Backups::ready());
 // A killed run leaves the SQL dump (or a temp file) in backup-temp; spatie

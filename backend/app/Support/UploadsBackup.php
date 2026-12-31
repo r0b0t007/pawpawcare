@@ -52,6 +52,11 @@ class UploadsBackup
     /** Medical records first: they matter most if a run hits an error partway through. */
     private const PRIORITY = ['r2-documents', 'r2-media'];
 
+    /** Minimum tombstones (and share) in a single run that triggers a mass-deletion alert. */
+    private const MASS_TOMBSTONE_MIN_COUNT = 10;
+
+    private const MASS_TOMBSTONE_MIN_SHARE = 0.5;
+
     /**
      * Copy any new R2 uploads (stream-encrypted, never writing plaintext to disk),
      * reconcile deletion tombstones, and purge copies past RETENTION_DAYS.
@@ -60,7 +65,7 @@ class UploadsBackup
      */
     public static function sync(): array
     {
-        Backups::assertEncryptable();
+        Backups::assertUploadsEncryptable();
 
         return self::reconcile(copyNew: true);
     }
@@ -115,12 +120,24 @@ class UploadsBackup
     }
 
     /**
-     * Create a private 0700 working directory under stagingRoot() and register
+     * Sibling working folder for `uploads:backup` and `uploads:restore` so
+     * spatie's `backup:run` cleanup of `stagingRoot()` can never delete files
+     * out from under an overlapping upload backup or manual restore.
+     */
+    public static function tempRoot(): string
+    {
+        $base = trim((string) config('backup.backup.temporary_directory'));
+
+        return rtrim($base !== '' ? $base : storage_path('app/backup-temp'), '/\\').DIRECTORY_SEPARATOR.'uploads';
+    }
+
+    /**
+     * Create a private 0700 working directory under tempRoot() and register
      * a shutdown cleanup so a PHP fatal error never leaves temp files behind.
      */
     public static function makeTempDir(string $purpose): string
     {
-        $root = self::stagingRoot();
+        $root = self::tempRoot();
         $dir = $root.DIRECTORY_SEPARATOR.$purpose.'-'.bin2hex(random_bytes(8));
         File::makeDirectory($dir, 0700, true);
         @chmod($root, 0700);
@@ -137,14 +154,14 @@ class UploadsBackup
 
     /**
      * Remove a private working directory created by makeTempDir() and prune
-     * stagingRoot() if nothing else is inside it.
+     * tempRoot() if nothing else is inside it.
      */
     public static function removeTempDir(string $dir): void
     {
         if (is_dir($dir)) {
             File::deleteDirectory($dir);
         }
-        $root = self::stagingRoot();
+        $root = self::tempRoot();
         if (is_dir($root) && @scandir($root) === ['.', '..']) {
             @rmdir($root);
         }
@@ -165,19 +182,50 @@ class UploadsBackup
             'errors' => 0,
         ];
 
-        $disks = self::remoteDisks();
-        if ($disks === []) {
-            return $stats;
-        }
-        usort($disks, fn ($a, $b) => array_search($a, self::PRIORITY, true) <=> array_search($b, self::PRIORITY, true));
-
+        $activeDisks = self::remoteDisks();
         $backupDisk = Storage::disk(Backups::disk());
         $password = $copyNew ? trim((string) config('backup.backup.password')) : '';
         $cutoff = now()->subDays(self::RETENTION_DAYS)->getTimestamp();
-        $tempDir = $copyNew ? self::makeTempDir('uploads-enc') : null;
+        $tempDir = ($copyNew && $activeDisks !== []) ? self::makeTempDir('uploads-enc') : null;
+        $totalBackupBytes = 0;
 
         try {
-            foreach ($disks as $name) {
+            // Walk every known upload disk (r2-documents first), even if uploads
+            // were switched off R2: expired tombstones still purge so the 88-day
+            // privacy promise never stalls silently.
+            foreach (self::PRIORITY as $name) {
+                $isActive = in_array($name, $activeDisks, true);
+
+                try {
+                    $existingBackups = self::listBackupObjects($backupDisk, $name);
+                    $tombstones = self::listTombstones($backupDisk, $name);
+                } catch (Throwable $e) {
+                    if ($isActive) {
+                        Log::error('Backup is missing uploads', ['disk' => $name, 'error' => $e->getMessage()]);
+                        $stats['ok'] = false;
+                        $stats['errors']++;
+                    }
+
+                    continue;
+                }
+
+                if (! $isActive) {
+                    if ($existingBackups !== []) {
+                        Log::error('Upload backups exist for an inactive disk', [
+                            'disk' => $name,
+                            'copies' => count($existingBackups),
+                        ]);
+                        $stats['ok'] = false;
+                        $stats['errors']++;
+                    }
+                    self::purgeExpiredTombstones($backupDisk, $name, $existingBackups, $tombstones, $cutoff, $stats);
+                    foreach ($existingBackups as $meta) {
+                        $totalBackupBytes += $meta['size'];
+                    }
+
+                    continue;
+                }
+
                 $live = null;
                 try {
                     $live = self::listObjects(Storage::disk($name), $name);
@@ -187,30 +235,36 @@ class UploadsBackup
                     $stats['errors']++;
                 }
 
-                try {
-                    $existingBackups = self::listBackupObjects($backupDisk, $name);
-                    $tombstones = self::listTombstones($backupDisk, $name);
-                } catch (Throwable $e) {
-                    Log::error('Backup is missing uploads', ['disk' => $name, 'error' => $e->getMessage()]);
-                    $stats['ok'] = false;
-                    $stats['errors']++;
-
-                    continue;
-                }
-
                 if ($live !== null) {
+                    $referencedMedia = ($copyNew && $name === 'r2-media') ? Uploads::referencedPublicPaths() : null;
+
                     if ($copyNew && $tempDir !== null) {
                         $sourceDisk = Storage::disk($name);
                         foreach ($live as $key => [$size]) {
-                            if (isset($existingBackups[$key])) {
+                            // Never back up unattached media (abandoned POST /uploads
+                            // picks waiting for uploads:prune): prevents an abuser from
+                            // flooding uploads-backup/ with unreferenced photos kept
+                            // for 88 days. Already-backed-up copies stay untouched until
+                            // the live object is deleted.
+                            if ($referencedMedia !== null && ! isset($referencedMedia[$key]) && ! isset($existingBackups[$key])) {
+                                $stats['skipped']++;
+
+                                continue;
+                            }
+
+                            $expectedEncSize = UploadCipher::expectedCiphertextSize($size);
+                            if (isset($existingBackups[$key]) && $existingBackups[$key]['size'] === $expectedEncSize) {
                                 $stats['skipped']++;
 
                                 continue;
                             }
                             try {
-                                $copied = self::backupOne($sourceDisk, $backupDisk, $name, $key, $size, $password, $tempDir);
-                                if ($copied) {
-                                    $existingBackups[$key] = self::backupKey($name, $key);
+                                $encSize = self::backupOne($sourceDisk, $backupDisk, $name, $key, $size, $password, $tempDir);
+                                if ($encSize !== null) {
+                                    $existingBackups[$key] = [
+                                        'path' => self::backupKey($name, $key),
+                                        'size' => $encSize,
+                                    ];
                                     $stats['copied']++;
                                 }
                             } catch (Throwable $e) {
@@ -246,6 +300,8 @@ class UploadsBackup
                     }
 
                     // Mark tombstones for backed-up objects no longer present in the live bucket.
+                    $existingCount = count($existingBackups);
+                    $diskTombstoned = 0;
                     foreach (array_keys($existingBackups) as $key) {
                         if (isset($live[$key]) || isset($tombstones[$key])) {
                             continue;
@@ -263,6 +319,7 @@ class UploadsBackup
                                 'last_modified' => $now->getTimestamp(),
                             ];
                             $stats['tombstoned']++;
+                            $diskTombstoned++;
                         } catch (Throwable $e) {
                             Log::error('Backup is missing uploads', [
                                 'disk' => $name,
@@ -273,10 +330,31 @@ class UploadsBackup
                             $stats['errors']++;
                         }
                     }
+
+                    if ($existingCount >= self::MASS_TOMBSTONE_MIN_COUNT
+                        && $diskTombstoned >= self::MASS_TOMBSTONE_MIN_COUNT
+                        && ($diskTombstoned / $existingCount) >= self::MASS_TOMBSTONE_MIN_SHARE) {
+                        Log::error('Backup tombstoned a large share of uploads', [
+                            'disk' => $name,
+                            'tombstoned' => $diskTombstoned,
+                            'existing' => $existingCount,
+                        ]);
+                    }
                 }
 
                 // Purge expired tombstones (>= 88 days) and orphan tombstones even when the live bucket failed to list.
                 self::purgeExpiredTombstones($backupDisk, $name, $existingBackups, $tombstones, $cutoff, $stats);
+                foreach ($existingBackups as $meta) {
+                    $totalBackupBytes += $meta['size'];
+                }
+            }
+
+            $alertMb = (int) config('backup.uploads.alert_megabytes', 4000);
+            if ($alertMb > 0 && $totalBackupBytes > ($alertMb * 1048576)) {
+                Log::error('Upload backups exceeded alert threshold', [
+                    'used_mb' => round($totalBackupBytes / 1048576, 1),
+                    'alert_mb' => $alertMb,
+                ]);
             }
         } finally {
             if ($tempDir !== null) {
@@ -290,7 +368,8 @@ class UploadsBackup
     /**
      * Stream-read one live upload, encrypt straight to a private 0600 temp file
      * (never writing plaintext to disk), upload the ciphertext stream, and verify
-     * the stored ciphertext size. Returns false when the file was deleted mid-run.
+     * the stored ciphertext size. Returns the stored ciphertext size, or null
+     * when the file was deleted mid-run.
      */
     private static function backupOne(
         Filesystem $sourceDisk,
@@ -300,7 +379,7 @@ class UploadsBackup
         int $expectedPlaintextSize,
         string $password,
         string $tempDir,
-    ): bool {
+    ): ?int {
         $e = null;
         try {
             $in = $sourceDisk->readStream($key);
@@ -310,7 +389,7 @@ class UploadsBackup
         if (! is_resource($in)) {
             // Deleted since listing (a user removed it mid-run): skip quietly.
             if (! $sourceDisk->fileExists($key)) {
-                return false;
+                return null;
             }
             throw $e ?? new RuntimeException("couldn't read {$diskName}:{$key}");
         }
@@ -355,12 +434,13 @@ class UploadsBackup
                 try {
                     $backupDisk->delete($backupPath);
                 } catch (Throwable) {
-                    // Best effort cleanup; still throw the mismatch below.
+                    // Best effort cleanup (may be blocked by an object lock);
+                    // expectedCiphertextSize() also catches it on the next run.
                 }
                 throw new RuntimeException("{$diskName}:{$key}: encrypted size on backup disk was {$storedSize}, expected {$encSize}");
             }
 
-            return true;
+            return $storedSize;
         } finally {
             if (is_resource($in)) {
                 fclose($in);
@@ -378,14 +458,14 @@ class UploadsBackup
     }
 
     /**
-     * @param  array<string, string>  $existingBackups  key => backup path
+     * @param  array<string, array{path: string, size: int}>  $existingBackups  key => backup meta
      * @param  array<string, array{path: string, last_modified: int}>  $tombstones  key => meta
      * @param  array{ok: bool, copied: int, skipped: int, tombstoned: int, cleared_tombstones: int, purged: int, errors: int}  $stats
      */
     private static function purgeExpiredTombstones(
         Filesystem $backupDisk,
         string $diskName,
-        array $existingBackups,
+        array &$existingBackups,
         array $tombstones,
         int $cutoff,
         array &$stats,
@@ -460,8 +540,9 @@ class UploadsBackup
 
             try {
                 // Delete the encrypted copy FIRST so a partial failure leaves the tombstone in place for retry.
-                $backupDisk->delete($existingBackups[$key]);
+                $backupDisk->delete($existingBackups[$key]['path']);
                 $backupDisk->delete($tombstonePath);
+                unset($existingBackups[$key]);
                 $stats['purged']++;
             } catch (Throwable $e) {
                 Log::error('Backup is missing uploads', [
@@ -498,7 +579,7 @@ class UploadsBackup
         return $objects;
     }
 
-    /** @return array<string, string> safe live key => full backup path (`uploads-backup/<disk>/<key>.enc`) */
+    /** @return array<string, array{path: string, size: int}> safe live key => backup object meta */
     private static function listBackupObjects(Filesystem $backupDisk, string $diskName): array
     {
         $prefix = self::BACKUP_PREFIX."/{$diskName}/";
@@ -516,7 +597,10 @@ class UploadsBackup
             if (! self::isSafeKey($diskName, $key)) {
                 continue;
             }
-            $objects[$key] = $path;
+            $objects[$key] = [
+                'path' => $path,
+                'size' => (int) ($item->fileSize() ?? $backupDisk->size($path)),
+            ];
         }
 
         return $objects;

@@ -227,7 +227,11 @@ class BackupsTest extends TestCase
     {
         $this->assertSame('aes256', config('backup.backup.encryption'));
         $this->assertSame([], config('backup.notifications.notifications.'.BackupHasFailedNotification::class));
-        $this->assertNull(config('backup.uploads'));
+        $this->assertNull(config('backup.uploads.max_megabytes'));
+        $this->assertGreaterThan(0, config('backup.uploads.alert_megabytes'));
+        $this->assertTrue(config('filesystems.disks.backups.stream_reads'));
+        $this->assertTrue(config('filesystems.disks.r2-media.stream_reads'));
+        $this->assertTrue(config('filesystems.disks.r2-documents.stream_reads'));
 
         // Uploads only: the app root (and its .env of secrets) never goes in.
         foreach (config('backup.backup.source.files.include') as $path) {

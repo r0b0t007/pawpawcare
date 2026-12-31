@@ -22,8 +22,17 @@ class SweepBackupTemp extends Command
 
     public function handle(): int
     {
-        $root = UploadsBackup::stagingRoot();
+        $cutoff = now()->subHours((int) $this->option('hours'))->getTimestamp();
 
+        foreach ([UploadsBackup::stagingRoot(), UploadsBackup::tempRoot()] as $root) {
+            $this->sweep($root, $cutoff);
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function sweep(string $root, int $cutoff): void
+    {
         // A run in progress keeps writing into it; only a folder nothing has
         // touched for hours is a leftover. A run that ends meanwhile deletes
         // the folder itself, which is just as good.
@@ -38,18 +47,16 @@ class SweepBackupTemp extends Command
                 throw new \RuntimeException("Couldn't inspect {$root}.");
             }
 
-            return self::SUCCESS;
+            return;
         }
-        if ($newest > now()->subHours((int) $this->option('hours'))->getTimestamp()) {
+        if ($newest > $cutoff) {
             $this->info('A backup may still be running; left alone.');
 
-            return self::SUCCESS;
+            return;
         }
 
         File::deleteDirectory($root);
         Log::warning('Deleted the leftovers of an interrupted backup run', ['path' => $root]);
         $this->info("Deleted {$root}.");
-
-        return self::SUCCESS;
     }
 }

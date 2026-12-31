@@ -36,6 +36,24 @@ class UploadCipher
     }
 
     /**
+     * Exact ciphertext byte length produced by encryptStream() for a plaintext
+     * of $plaintextBytes. Used to spot truncated/corrupt copies on the backup
+     * disk without re-downloading them.
+     */
+    public static function expectedCiphertextSize(int $plaintextBytes): int
+    {
+        if ($plaintextBytes < 0) {
+            throw new RuntimeException('Plaintext size cannot be negative.');
+        }
+
+        $headerBytes = strlen(self::MAGIC) + self::SALT_BYTES + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES;
+        $chunks = $plaintextBytes === 0 ? 1 : intdiv($plaintextBytes + self::CHUNK_SIZE - 1, self::CHUNK_SIZE);
+        $perChunkOverhead = 4 + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES;
+
+        return $headerBytes + $plaintextBytes + ($chunks * $perChunkOverhead);
+    }
+
+    /**
      * Stream-encrypt $in to $out without buffering the whole object in memory.
      *
      * @param  resource  $in
